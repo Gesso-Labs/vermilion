@@ -14,12 +14,17 @@ import "./agent/agent-tools";
 import "./agent/agent-panel";
 import { startApp } from "./editor/commands";
 
-let started = false;
-
-/** Boots the editor against the DOM rendered by <Studio />. Safe to call more than once. */
+/**
+ * Boots the editor against the DOM rendered by <Studio />.
+ * The engine attaches window/document listeners and builds menus once per page. When dev hot reload
+ * re-evaluates these modules, a second start would duplicate all of that, so reload the page instead.
+ */
 export function startStudio() {
-  if (started) return;
-  started = true;
+  if (window.__designStudioStarted) {
+    window.location.reload();
+    return;
+  }
+  window.__designStudioStarted = true;
   startApp().catch((err) => console.error("Design Studio failed to start", err));
   if (process.env.NODE_ENV !== "production") window.S = S; // handy for debugging in devtools
 }

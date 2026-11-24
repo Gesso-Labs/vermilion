@@ -1,7 +1,7 @@
 /** Creates the omp design session, forwards its events to the studio, and handles studio messages. */
 import { config } from "../config.ts";
 import { DESIGN_SYSTEM_PROMPT } from "../prompt.ts";
-import { broadcast, settleToolCall, type StudioImage, type StudioResult } from "./bridge.ts";
+import { broadcast, setActiveClient, settleToolCall, type Client, type StudioImage, type StudioResult } from "./bridge.ts";
 import type { OmpSdk, ZodLike } from "./omp.ts";
 import { createDesignTools } from "./tools.ts";
 import { buildTranscript, compactArgs, summarizeResult } from "./transcript.ts";
@@ -122,12 +122,13 @@ export async function createDesignSession(sdk: OmpSdk, z: ZodLike) {
 	});
 
 	/** Handles one message from a studio tab. */
-	async function handleMessage(msg: Record<string, unknown>) {
+	async function handleMessage(msg: Record<string, unknown>, from: Client) {
 		switch (msg.type) {
 			case "tool_result":
 				settleToolCall(str(msg.id), msg.result as StudioResult | undefined, msg.error ? str(msg.error) || "The studio reported an error." : undefined);
 				return;
 			case "prompt": {
+				setActiveClient(from);
 				const images = parseImages(msg.images).map((i) => ({ type: "image", ...i }));
 				const context = str(msg.context);
 				const text = context ? `${str(msg.text)}\n\n<studio_context>\n${context}\n</studio_context>` : str(msg.text);

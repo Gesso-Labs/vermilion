@@ -1,6 +1,6 @@
 /**
- * The bridge between the agent and the studio tab(s): design tool calls are sent to the most recently
- * connected tab over its WebSocket and resolved when the tab answers.
+ * The bridge between the agent and the studio tab(s): design tool calls go to the tab that sent the
+ * latest prompt over its WebSocket and resolve when that tab answers. Transcript events go to every tab.
  */
 import type { ServerWebSocket } from "bun";
 
@@ -27,6 +27,7 @@ interface PendingCall {
 const TOOL_TIMEOUT_MS = 120_000;
 const clients = new Set<Client>();
 const pending = new Map<string, PendingCall>();
+/** The tab design tools run in: the one that sent the latest prompt (else the newest connection). */
 let active: Client | null = null;
 
 export function broadcast(msg: unknown) {
@@ -36,6 +37,11 @@ export function broadcast(msg: unknown) {
 
 export function addClient(client: Client) {
 	clients.add(client);
+	active ??= client;
+}
+
+/** The tab that sends a prompt owns the agent's edits for that run. */
+export function setActiveClient(client: Client) {
 	active = client;
 }
 

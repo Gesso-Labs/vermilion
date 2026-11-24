@@ -40,7 +40,7 @@ Bun.serve<{ id: number }>({
 			try {
 				const msg: unknown = JSON.parse(String(raw));
 				if (!msg || typeof msg !== "object") throw new Error("Malformed message");
-				await handleMessage(msg as Record<string, unknown>);
+				await handleMessage(msg as Record<string, unknown>, ws);
 			} catch (err) {
 				ws.send(JSON.stringify({ type: "error", message: errorText(err) }));
 			}
