@@ -21,6 +21,7 @@ const TOOL_LABELS = {
   web_search: "Searching the web",
   todo: "Planning",
   generate_image: "Generating an image",
+  find_product_images: "Finding product photos",
 };
 const SUGGESTIONS = [
   "Design an Instagram post (1080×1080) launching the Nike React Gato: bold, sporty, premium.",

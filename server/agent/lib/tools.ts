@@ -5,6 +5,7 @@
 import { callStudio, type StudioResult } from "./bridge.ts";
 import { resolveImage } from "./images.ts";
 import type { Schema, ZodLike } from "./omp.ts";
+import { findPageImages, previewImage } from "./page-images.ts";
 
 const ARRANGE_ACTIONS = [
 	"front", "back", "forward", "backward", "group", "ungroup",
@@ -137,6 +138,36 @@ export function createDesignTools(z: ZodLike) {
 				return callStudio("design_add_image", { ...rest, data_url: await resolveImage(String(src), signal) }, signal);
 			},
 		),
+		{
+			name: "find_product_images",
+			label: "Find product images",
+			description:
+				"List the real images on a web page (usually a product page found with web_search): product-data images, share images and large page images, as direct URLs ready for design_add_image. The first candidates come back as preview thumbnails with their size and whether they are studio shots on white, so you can pick the right shot by looking. Never guess image URLs; use this. If a chosen URL has a size parameter (e.g. ?width=750), raise it (e.g. 1500) for a sharper image. Brand sites often block automated access; retailer pages (GOAT, StockX, END., Foot Locker, Zalando) usually work.",
+			parameters: z.object({
+				page_url: z.string().describe("A product page URL (brand site or retailer)."),
+				previews: z.number().optional().describe("How many candidates to preview (0–6, default 4)."),
+			}),
+			loadMode: "essential",
+			approval: "read",
+			async execute(_id: string, params: ToolParams, _onUpdate: unknown, _ctx: unknown, signal?: AbortSignal) {
+				const { title, images } = await findPageImages(String(params.page_url), signal);
+				if (!images.length) throw new Error("No usable images found on that page. Try another retailer or the brand's own product page.");
+				const count = Math.max(0, Math.min(6, Number(params.previews ?? 4)));
+				const previews = await Promise.all(images.slice(0, count).map((img) => previewImage(img.url, signal).catch((err: Error) => err)));
+				const lines = images.map((img, i) => {
+					const p = previews[i];
+					const info = p === undefined ? "" : p instanceof Error ? ` (preview failed: ${p.message})` : ` — preview #${previews.slice(0, i + 1).filter((x) => x && !(x instanceof Error)).length}: ${p.width}×${p.height}px, ${p.whiteBorder > 0.85 ? "studio shot on white" : p.whiteBorder > 0.5 ? "mostly light background" : "busy/coloured background"}`;
+					return `${i + 1}. [${img.source}] ${img.url}${img.alt ? ` alt="${img.alt}"` : ""}${img.width ? ` ~${img.width}w` : ""}${info}`;
+				});
+				const shown = previews.filter((p): p is Exclude<typeof p, Error | undefined> => !!p && !(p instanceof Error));
+				return {
+					content: [
+						{ type: "text", text: `${title ? `Page: ${title}\n` : ""}Images (best candidates first):\n${lines.join("\n")}` },
+						...shown.map((p) => ({ type: "image", data: p.data, mimeType: "image/jpeg" })),
+					],
+				};
+			},
+		},
 		tool(
 			"design_lint",
 			"Check design",
