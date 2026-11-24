@@ -18,6 +18,11 @@ Each design below was generated from a single prompt. The agent found the real p
 | ![The North Face Nuptse Story ad](docs/screenshots/03-tnf-nuptse-story.png) | ![New Balance 990v6 ad](docs/screenshots/04-new-balance-990v6.png) |
 | Claude Opus 5.5 · thinking high · 36 tool calls · $1.12 | Claude Opus 5.5 · thinking high · 29 tool calls · $0.61 |
 
+| Salomon XT-6 (1080×1350 feed) | Air Jordan 1 High OG "Chicago" (1080×1920 Story) |
+| --- | --- |
+| ![Salomon XT-6 topographic poster](docs/screenshots/05-salomon-xt6.png) | ![Air Jordan 1 museum exhibit Story](docs/screenshots/06-air-jordan-1-exhibit.png) |
+| Claude Opus 5.5 · thinking high · 78 tool calls · $4.02 | Claude Opus 5.5 · thinking high · 56 tool calls · $1.88 |
+
 <details>
 <summary>Prompts</summary>
 
@@ -36,6 +41,14 @@ Each design below was generated from a single prompt. The agent found the real p
 **New Balance 990v6**
 
 > Design a 1080×1350 Meta feed ad for the real New Balance Made in USA 990v6 in Grey. Use the real product photo. Art direction: quiet-luxury editorial, like a page from a fashion magazine (Aimé Leon Dore × Kinfolk). Warm stone background with subtle grain, generous whitespace, the shoe as the calm hero on a pale stone plinth with a soft contact shadow. Refined serif headline (DM Serif Display) "Grey is a colour. Grey is a mood."; small-caps magazine details like "N° 990 — THE GREY ISSUE"; a hairline rule with specs "Made in USA · Pigskin suede & mesh · FuelCell + ENCAP"; small price "$200"; a minimal outlined CTA "Shop the 990v6 →"; the NB wordmark small. Build, render, critique like a luxury art director, refine at least twice.
+
+**Salomon XT-6**
+
+> Design a 1080×1350 Meta feed ad for the real Salomon XT-6. Use the real product photo. Art direction: "field-tested" gorpcore technical poster. A deep moss/charcoal backdrop covered in fine topographic contour lines (hand-built SVG paths, one highlighted contour in the accent colour), coordinate labels, a compass mark and subtle film grain. The shoe floats large across the middle with a realistic shadow on the terrain. Huge outlined "XT-6" type behind it. Three technical callouts with thin leader lines pointing at real parts of the shoe: Quicklace, SensiFit, Contagrip. Headline "MOUNTAIN-BORN. CITY-WORN.", price $200, CTA "Shop XT-6". Build, render, zoom-render every callout to check the leader lines hit the right parts, critique like a top creative director and refine at least three times.
+
+**Air Jordan 1 High OG**
+
+> Design a 1080×1920 Story ad for the real Air Jordan 1 Retro High OG. Use the real product photo. Art direction: "the shoe as a museum artefact". A near-black gallery room with a dramatic overhead spotlight beam and floating dust, the shoe on a matte stone plinth in a glass vitrine with a crisp contact shadow, and a museum placard in small refined type. Top: an exhibition title in an elegant serif ("EXHIBIT 01 — THE ORIGINAL") with a gold hairline. Bottom: headline "SOME THINGS DON'T AGE.", price $180 and a CTA "Reserve your pair". Respect Story safe zones. Build, render, zoom-render the shoe and placard, critique like a top creative director and refine at least twice.
 
 </details>
 
