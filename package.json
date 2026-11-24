@@ -1,0 +1,31 @@
+{
+  "name": "design-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An HTML/CSS design studio with an omp-powered design agent.",
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail --names web,agent --prefix-colors blue,magenta \"bun run dev:web\" \"bun run dev:agent\"",
+    "dev:web": "next dev",
+    "dev:agent": "bun --watch server/agent/index.ts",
+    "build": "next build",
+    "start": "concurrently --names web,agent --prefix-colors blue,magenta \"next start\" \"bun server/agent/index.ts\"",
+    "start:agent": "bun server/agent/index.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server/agent"
+  },
+  "dependencies": {
+    "codemirror": "^5.65.20",
+    "html-to-image": "1.11.11",
+    "next": "^16.4.6",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/codemirror": "^5.60.15",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "concurrently": "^9.2.0",
+    "typescript": "^5.9.0"
+  }
+}
