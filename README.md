@@ -23,6 +23,11 @@ Each design below was generated from a single prompt. The agent found the real p
 | ![Salomon XT-6 topographic poster](docs/screenshots/05-salomon-xt6.png) | ![Air Jordan 1 museum exhibit Story](docs/screenshots/06-air-jordan-1-exhibit.png) |
 | Claude Opus 5.5 · thinking high · 78 tool calls · $4.02 | Claude Opus 5.5 · thinking high · 56 tool calls · $1.88 |
 
+| Arc'teryx "The Whole Kit" bundle (1080×1350 feed) |
+| --- |
+| ![Arc'teryx complete-the-kit bundle ad](docs/screenshots/07-arcteryx-kit.png) |
+| Claude Opus 5.5 · thinking high · 35 tool calls · $1.05 · three real product photos, prices checked against Arc'teryx US and REI |
+
 <details>
 <summary>Prompts</summary>
 
@@ -49,6 +54,10 @@ Each design below was generated from a single prompt. The agent found the real p
 **Air Jordan 1 High OG**
 
 > Design a 1080×1920 Story ad for the real Air Jordan 1 Retro High OG. Use the real product photo. Art direction: "the shoe as a museum artefact". A near-black gallery room with a dramatic overhead spotlight beam and floating dust, the shoe on a matte stone plinth in a glass vitrine with a crisp contact shadow, and a museum placard in small refined type. Top: an exhibition title in an elegant serif ("EXHIBIT 01 — THE ORIGINAL") with a gold hairline. Bottom: headline "SOME THINGS DON'T AGE.", price $180 and a CTA "Reserve your pair". Respect Story safe zones. Build, render, zoom-render the shoe and placard, critique like a top creative director and refine at least twice.
+
+**Arc'teryx "The Whole Kit"**
+
+> Design a 1080×1350 Meta feed ad selling a "complete the kit" bundle of three real Arc'teryx products: the Beta AR Jacket (hero), the Mantis 2 Waist Pack and the Bird Head Toque. Use a real product photo for each. Art direction: Swiss/International-style retail grid, calm and expensive. Light warm-grey background with a precise grid; the jacket as the large hero on the left two-thirds, the waist pack and toque in two smaller cells on the right, each on its own soft shadow. Each product gets an item number, name and price, with plus signs between items. Headline "THE WHOLE KIT." with a sub-line "Shell, pack, toque. Built for weather you didn't plan for.", a bundle price block with the saving, a black CTA "Shop the kit", a text wordmark and a trust line. Build, render, zoom-render each product cell, critique like a top creative director and refine at least twice.
 
 </details>
 
