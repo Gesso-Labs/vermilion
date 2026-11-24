@@ -679,12 +679,12 @@ function openShortcuts() {
 
 // ---------- Startup ----------
 // Called once by src/lib/studio/index.js after React has rendered the studio shell.
-export function startApp() {
+export async function startApp() {
   S.artboard = S.$("#artboard");
   document.head.append(S.h("style", {}, S.ARTBOARD_BASE_CSS));
   S.loadFonts();
 
-  const saved = S.loadSaved();
+  const saved = await S.loadSaved();
   if (saved?.settings) Object.assign(S.settings, saved.settings);
   try {
     S.applyArtboardHTML(saved?.artboard || TEMPLATE_NIKE());

@@ -45,14 +45,14 @@ body {
 .studio {
   display: grid;
   height: 100vh;
-  grid-template-columns: 240px minmax(0, 1fr) 288px;
+  grid-template-columns: clamp(200px, 15vw, 240px) minmax(0, 1fr) clamp(250px, 18vw, 288px);
   grid-template-rows: 44px minmax(0, 1fr);
   grid-template-areas:
     "top top top"
     "layers center props";
 }
 .studio.agent-open {
-  grid-template-columns: 240px minmax(0, 1fr) 288px 380px;
+  grid-template-columns: clamp(200px, 15vw, 240px) minmax(0, 1fr) clamp(250px, 18vw, 288px) clamp(300px, 24vw, 380px);
   grid-template-areas:
     "top top top top"
     "layers center props agent";
@@ -465,6 +465,7 @@ body {
   grid-template-rows: minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 #viewport {
   position: relative;
@@ -640,6 +641,7 @@ body {
   border-bottom: 1px solid var(--border);
   flex: none;
   min-width: 0;
+  overflow: hidden;
 }
 .dock-title {
   font-weight: 600;

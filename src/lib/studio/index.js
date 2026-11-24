@@ -20,6 +20,6 @@ let started = false;
 export function startStudio() {
   if (started) return;
   started = true;
-  startApp();
+  startApp().catch((err) => console.error("Design Studio failed to start", err));
   if (process.env.NODE_ENV !== "production") window.S = S; // handy for debugging in devtools
 }

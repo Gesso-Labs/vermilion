@@ -379,11 +379,39 @@ S.loadDocument = (html) => {
 };
 
 // ---------- Persistence ----------
-const STORAGE_KEY = "design-studio-v1";
+// The document is autosaved to IndexedDB: localStorage caps out around 5 MB, which a single embedded
+// photo can exceed. Older versions saved to localStorage; that copy is read once and then removed.
+const DB_NAME = "design-studio";
+const DB_STORE = "kv";
+const DOC_KEY = "document";
+const LEGACY_KEY = "design-studio-v1";
 
-S.saveNow = () => {
+let dbPromise = null;
+function openDb() {
+  if (!dbPromise) {
+    const { promise, resolve, reject } = Promise.withResolvers();
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    dbPromise = promise;
+  }
+  return dbPromise;
+}
+
+async function withStore(mode, op) {
+  const tx = (await openDb()).transaction(DB_STORE, mode);
+  const req = op(tx.objectStore(DB_STORE));
+  const { promise, resolve, reject } = Promise.withResolvers();
+  tx.oncomplete = () => resolve(req.result);
+  tx.onerror = tx.onabort = () => reject(tx.error);
+  return promise;
+}
+
+S.saveNow = async () => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ artboard: S.history.current ?? S.snapshot(), settings: S.settings }));
+    await withStore("readwrite", (store) => store.put({ artboard: S.history.current ?? S.snapshot(), settings: S.settings }, DOC_KEY));
+    localStorage.removeItem(LEGACY_KEY);
     S.saveState = "saved";
   } catch (err) {
     S.saveState = "failed";
@@ -394,10 +422,14 @@ S.saveNow = () => {
 S.scheduleSave = S.debounce(S.saveNow, 400);
 S.saveSettings = () => S.scheduleSave();
 
-S.loadSaved = () => {
+S.loadSaved = async () => {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-  } catch {
+    const saved = await withStore("readonly", (store) => store.get(DOC_KEY));
+    if (saved) return saved;
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    return legacy ? JSON.parse(legacy) : null;
+  } catch (err) {
+    console.warn("Couldn't read the saved design", err);
     return null;
   }
 };
