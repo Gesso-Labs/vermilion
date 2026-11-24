@@ -6,19 +6,27 @@ An HTML/CSS design studio with a built-in AI design agent. Every layer on the ca
 
 ## Made with the agent
 
-Each design below was generated from a single prompt. The agent built it on the canvas, rendered it, critiqued it and refined it on its own. The editable project files are in [`docs/designs`](docs/designs) (open them with **File › Open project**).
+Each design below was generated from a single prompt. The agent found the real product photo on the web (`web_search` → `find_product_images` → `design_add_image`), built the ad on the canvas, rendered it, critiqued it and refined it on its own. The editable project files are in [`docs/designs`](docs/designs) (open them with **File › Open project**).
 
-| NORTHLINE Aero Shell (1080×1350 feed ad) |
-| --- |
-| ![Aero Shell launch ad](docs/screenshots/01-aero-shell-launch.png) |
+| Nike React Gato (1080×1350 feed) | adidas Samba OG (1080×1080 feed) |
+| --- | --- |
+| ![Nike React Gato ad](docs/screenshots/01-nike-react-gato.png) | ![adidas Samba OG ad](docs/screenshots/02-adidas-samba-og.png) |
+| Claude Opus 5.5 · thinking high · 64 tool calls · $1.56 | Claude Opus 5.5 · thinking high · 36 tool calls · $1.29 |
 
 <details>
-<summary>Prompt</summary>
+<summary>Prompts</summary>
 
-> Design a 1080×1350 Meta feed ad launching the NORTHLINE "AERO SHELL" running jacket at $189. Art direction: cinematic studio shot. Deep graphite backdrop with a soft overhead spotlight cone and a subtle floor reflection; the jacket is the hero, centered and large. Giant condensed "AERO" set behind the product for depth. Tiny uppercase label top-left ("NEW · RUNNING · SS26"), a simple custom NORTHLINE wordmark top-right. Bottom: headline "WEATHER IS A RUMOUR.", price, trust line "★ 4.9 · 1,800+ reviews · Free returns", and an electric-orange pill CTA "Shop now". It must look like a flagship campaign from a top sportswear brand. Build it, render, critique like a creative director, and refine at least twice.
+**Nike React Gato**
 
-Model: Claude Opus 5.5, thinking high. 25 tool calls, $1.72. NORTHLINE is a fictional brand; the jacket is a vector illustration drawn by the agent.
+> Design a 1080×1350 Meta feed ad for the Nike React Gato indoor football shoe (white / racer blue colourway). Use the real product photo. Art direction: elevate the classic Nike product-ad look: a soft diagonal lavender → periwinkle → deep blue gradient backdrop with a subtle radial glow behind the shoe, a huge bold condensed "NIKE REACT GATO" headline top-left, swoosh under it, the shoe large across the lower half, slightly angled, with a realistic soft floor shadow. Add a small uppercase detail label ("INDOOR · COURT · REACT FOAM"), price $129 and a white pill CTA "Shop now". It must look like a real, premium Nike campaign that makes people want to buy. Build, render, critique like a Nike creative director and refine at least twice.
+
+**adidas Samba OG**
+
+> Design a 1080×1080 Meta feed ad for the real adidas Samba OG (Cloud White / Core Black / Gum). Use the real product photo: find a retailer product page with web_search, then find_product_images, pick the cleanest side-profile studio shot at high resolution. Art direction: terrace-culture streetwear drop. Warm cream background with subtle paper grain; oversized outlined condensed "SAMBA" type repeated in 3 rows behind the shoe (middle row solid black, outer rows outline-only), slightly cropped off the edges; the shoe large and centered, rotated about -8° for energy, with a soft contact shadow. Small tags styled like a release card: "SINCE 1950", "TERRACE ICON", a numbered tag "№ 001", the 3-stripes mark drawn as SVG, price $100, and a black pill CTA "Shop the drop". One accent: gum brown. It should look like a real adidas Originals / END. launch post. Build, render, critique like an Originals art director, refine at least twice.
+
 </details>
+
+> Product photos and brand names belong to their owners and are used here only to demonstrate the tool. Use licensed images for real ads.
 
 ## Features
 
