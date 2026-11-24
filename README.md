@@ -13,6 +13,11 @@ Each design below was generated from a single prompt. The agent found the real p
 | ![Nike React Gato ad](docs/screenshots/01-nike-react-gato.png) | ![adidas Samba OG ad](docs/screenshots/02-adidas-samba-og.png) |
 | Claude Opus 5.5 · thinking high · 64 tool calls · $1.56 | Claude Opus 5.5 · thinking high · 36 tool calls · $1.29 |
 
+| The North Face 1996 Retro Nuptse (1080×1920 Story) | New Balance 990v6 (1080×1350 feed) |
+| --- | --- |
+| ![The North Face Nuptse Story ad](docs/screenshots/03-tnf-nuptse-story.png) | ![New Balance 990v6 ad](docs/screenshots/04-new-balance-990v6.png) |
+| Claude Opus 5.5 · thinking high · 36 tool calls · $1.12 | Claude Opus 5.5 · thinking high · 29 tool calls · $0.61 |
+
 <details>
 <summary>Prompts</summary>
 
@@ -23,6 +28,14 @@ Each design below was generated from a single prompt. The agent found the real p
 **adidas Samba OG**
 
 > Design a 1080×1080 Meta feed ad for the real adidas Samba OG (Cloud White / Core Black / Gum). Use the real product photo: find a retailer product page with web_search, then find_product_images, pick the cleanest side-profile studio shot at high resolution. Art direction: terrace-culture streetwear drop. Warm cream background with subtle paper grain; oversized outlined condensed "SAMBA" type repeated in 3 rows behind the shoe (middle row solid black, outer rows outline-only), slightly cropped off the edges; the shoe large and centered, rotated about -8° for energy, with a soft contact shadow. Small tags styled like a release card: "SINCE 1950", "TERRACE ICON", a numbered tag "№ 001", the 3-stripes mark drawn as SVG, price $100, and a black pill CTA "Shop the drop". One accent: gum brown. It should look like a real adidas Originals / END. launch post. Build, render, critique like an Originals art director, refine at least twice.
+
+**The North Face 1996 Retro Nuptse**
+
+> Design a 1080×1920 Instagram/Facebook Story ad for the real The North Face Men's 1996 Retro Nuptse Jacket in TNF Black (or Summit Gold if that photo is cleaner). Use the real product photo. Art direction: cinematic winter campaign. Deep night-blue to black gradient with a cold rim-light glow behind the jacket, falling snow particles, the jacket huge in the middle third with a soft shadow. Top: "THE NORTH FACE" wordmark plus a small "NEVER STOP EXPLORING" line. Headline: "BUILT FOR −20°." in a bold condensed face. Spec row with thin dividers: "700-fill goose down · Packable · Water-repellent". Price $330 and a full-width white pill CTA "Shop Nuptse". Keep the top 250px and bottom 300px free of key text/buttons (Story safe zones). Build, render, critique like a creative director, refine at least twice.
+
+**New Balance 990v6**
+
+> Design a 1080×1350 Meta feed ad for the real New Balance Made in USA 990v6 in Grey. Use the real product photo. Art direction: quiet-luxury editorial, like a page from a fashion magazine (Aimé Leon Dore × Kinfolk). Warm stone background with subtle grain, generous whitespace, the shoe as the calm hero on a pale stone plinth with a soft contact shadow. Refined serif headline (DM Serif Display) "Grey is a colour. Grey is a mood."; small-caps magazine details like "N° 990 — THE GREY ISSUE"; a hairline rule with specs "Made in USA · Pigskin suede & mesh · FuelCell + ENCAP"; small price "$200"; a minimal outlined CTA "Shop the 990v6 →"; the NB wordmark small. Build, render, critique like a luxury art director, refine at least twice.
 
 </details>
 
