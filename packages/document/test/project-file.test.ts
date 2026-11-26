@@ -5,7 +5,7 @@ import { createProjectFile, PROJECT_VERSION, ProjectFormatError, parseProjectFil
 
 const ARTBOARD =
 	'<div id="artboard" data-name="Spring &amp; &quot;Summer&quot; Drop" style="width: 1080px; height: 1080px;"><div data-type="text">Hi</div></div>';
-const designsDir = path.join(import.meta.dir, "../../../docs/designs");
+const designsDir = path.join(import.meta.dir, "../../../examples/designs");
 
 describe("parseProjectFile", () => {
 	test("migrates every saved version 1 showcase design", () => {

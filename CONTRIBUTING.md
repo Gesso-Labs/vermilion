@@ -20,12 +20,21 @@ bun run dev        # studio on http://localhost:3000, agent server on ws://local
 
 ```
 apps/web               Next.js studio app
-apps/agent-server      Agent server (omp SDK) bridging design tools to the studio
+apps/agent-server      Agent server bridging the studio to the selected agent adapter
 packages/editor-engine Browser editor engine (canvas, panels, file I/O, in-browser agent tools)
 packages/protocol      Versioned studio ↔ agent-server message schemas
 packages/document      Project file format, versioning and migrations
-docs/                  Roadmap, architecture, showcase screenshots and designs
+packages/design-tools  Design tools + system prompt shared by every agent
+packages/agent-core    Agent adapter interface
+packages/agent-omp     omp adapter
+packages/config        Shared tsconfig presets
+examples/designs       Editable showcase designs
+tests/e2e              Browser tests (Playwright)
+scripts                Maintenance scripts (showcase screenshots)
+docs/                  Roadmap, architecture and showcase screenshots
 ```
+
+Folders with only a `README.md` (`apps/docs`, `packages/mcp-server`, `packages/code-projects`, `packages/renderer`, `packages/exporters`, `packages/importers`, `packages/ui`, `kits/`) are planned work: each README describes the intended design and how to start. `packages/agent-claude` (Claude Agent adapter) is in progress.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together and [docs/ROADMAP.md](docs/ROADMAP.md) for where the project is going.
 
@@ -38,6 +47,7 @@ bun run typecheck   # every workspace
 bun run lint        # Biome lint + format check (bun run format fixes formatting)
 bun test            # unit tests
 bun run build       # production build of the studio
+bun run test:e2e    # browser tests (first time: cd tests/e2e && bunx playwright install chromium)
 ```
 
 Guidelines:

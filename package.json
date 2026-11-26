@@ -10,7 +10,8 @@
 	},
 	"workspaces": [
 		"apps/*",
-		"packages/*"
+		"packages/*",
+		"tests/*"
 	],
 	"scripts": {
 		"dev": "bun run --filter '@design-studio/web' --filter '@design-studio/agent-server' dev",
@@ -18,12 +19,16 @@
 		"start": "bun run --filter '@design-studio/web' --filter '@design-studio/agent-server' start",
 		"typecheck": "bun run --filter '*' typecheck",
 		"test": "bun test",
+		"test:e2e": "bun run --cwd tests/e2e test",
+		"screenshots": "bun scripts/screenshots.ts",
 		"lint": "biome check .",
 		"format": "biome check --write ."
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.9",
+		"@playwright/test": "^1.56.0",
 		"@types/bun": "latest",
-		"typescript": "^5.9.0"
+		"typescript": "^5.9.0",
+		"@design-studio/config": "workspace:*"
 	}
 }
