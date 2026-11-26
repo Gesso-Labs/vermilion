@@ -11,11 +11,16 @@ All notable changes to this project are documented here. The format follows [Kee
 - `packages/document`: versioned project file format (v2: pages of artboards) with automatic migration of v1 files.
 - Unit tests, Biome linting and formatting, and GitHub Actions CI.
 - Open-source project files: license, contributing guide, code of conduct, security policy, issue and pull request templates, roadmap and architecture docs.
+- Structure for bring-your-own agents: `packages/design-tools` (design tools and system prompt shared by every agent), `packages/agent-core` (adapter interface), `packages/agent-omp` (omp adapter) and `packages/config` (shared tsconfig presets).
+- Browser tests with Playwright in `tests/e2e` (`bun run test:e2e`), run in CI.
+- `scripts/screenshots.ts` (`bun run screenshots`) regenerates the showcase images from the example designs.
+- README-only folders describing planned work: `apps/docs`, `packages/mcp-server`, `packages/code-projects`, `packages/renderer`, `packages/exporters`, `packages/importers`, `packages/ui` and `kits/`.
 
 ### Changed
 
 - The editor engine is now strict TypeScript.
 - The agent server accepts the studio from any `localhost` port by default (`STUDIO_ORIGINS` pins explicit origins).
+- The showcase project files moved from `docs/designs` to `examples/designs`.
 
 ## [0.1.0] - 2026-11-25
 

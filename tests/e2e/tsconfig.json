@@ -1,0 +1,8 @@
+{
+	"extends": "@design-studio/config/tsconfig/bun.json",
+	"compilerOptions": {
+		// page.evaluate() callbacks run in the browser.
+		"lib": ["ESNext", "DOM", "DOM.Iterable"]
+	},
+	"include": ["**/*.ts"]
+}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { extractPageImages } from "../src/lib/page-images.ts";
+import { extractPageImages } from "../src/server/page-images.ts";
 
 const BASE = "https://shop.example.com/products/samba";
 

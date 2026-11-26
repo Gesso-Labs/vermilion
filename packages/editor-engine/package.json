@@ -17,6 +17,7 @@
 		"html-to-image": "1.11.11"
 	},
 	"devDependencies": {
+		"@design-studio/config": "workspace:*",
 		"@types/codemirror": "^5.60.15",
 		"typescript": "^5.9.0"
 	}

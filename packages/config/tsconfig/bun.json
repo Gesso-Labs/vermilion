@@ -1,0 +1,9 @@
+{
+	"extends": "./base.json",
+	"compilerOptions": {
+		"target": "ESNext",
+		"lib": ["ESNext"],
+		"module": "Preserve",
+		"types": ["bun"]
+	}
+}

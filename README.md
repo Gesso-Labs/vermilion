@@ -11,7 +11,7 @@ Where it's going: websites and apps as real Next.js/React projects, more design 
 
 ## Made with the agent
 
-Each design below was generated from a single prompt. The agent found the real product photo on the web (`web_search` → `find_product_images` → `design_add_image`), built the ad on the canvas, rendered it, critiqued it and refined it on its own. The editable project files are in [`docs/designs`](docs/designs) (open them with **File › Open project**).
+Each design below was generated from a single prompt. The agent found the real product photo on the web (`web_search` → `find_product_images` → `design_add_image`), built the ad on the canvas, rendered it, critiqued it and refined it on its own. The editable project files are in [`examples/designs`](examples/designs) (open them with **File › Open project**).
 
 | Nike React Gato (1080×1350 feed)                               | adidas Samba OG (1080×1080 feed)                               |
 | -------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -95,13 +95,15 @@ Open http://localhost:3000 (Next.js picks the next free port if 3000 is taken). 
 
 Other scripts (from the repository root):
 
-| Script                            | What it does                                  |
-| --------------------------------- | --------------------------------------------- |
-| `bun run build`                   | Production build of the studio                |
-| `bun run start`                   | Run the production build and the agent server |
-| `bun run typecheck`               | Type-check every workspace                    |
-| `bun run lint` / `bun run format` | Biome lint + format check / fix               |
-| `bun test`                        | Unit tests                                    |
+| Script                            | What it does                                                      |
+| --------------------------------- | ----------------------------------------------------------------- |
+| `bun run build`                   | Production build of the studio                                    |
+| `bun run start`                   | Run the production build and the agent server                     |
+| `bun run typecheck`               | Type-check every workspace                                        |
+| `bun run lint` / `bun run format` | Biome lint + format check / fix                                   |
+| `bun test`                        | Unit tests                                                        |
+| `bun run test:e2e`                | Browser tests (Playwright, starts the studio)                     |
+| `bun run screenshots`             | Regenerate the showcase images (see [scripts](scripts/README.md)) |
 
 The agent server accepts `--model <pattern>`, `--thinking <level>` and `--no-image-gen` (run it alone with `bun --filter @design-studio/agent-server dev`). Environment variables are listed in [`.env.example`](.env.example).
 
@@ -110,7 +112,8 @@ The agent server accepts `--model <pattern>`, `--thinking <level>` and `--no-ima
 ```
 apps/
 ├─ web/                    Next.js studio app (React shell, global styles)
-└─ agent-server/           Agent server: omp session, design tools, studio bridge, image search
+├─ agent-server/           Agent server: WebSocket bridge between the studio and the agent adapter
+└─ docs/                   (planned) Documentation site
 packages/
 ├─ editor-engine/          Editor engine (strict TypeScript)
 │  ├─ engine/              Document model, geometry, styles, HTML serializer, history, autosave
@@ -118,9 +121,26 @@ packages/
 │  ├─ io/                  Images, project files, exports
 │  └─ agent/               Agent chat panel and the design tools it runs in the browser
 ├─ protocol/               Versioned, validated studio ↔ agent-server messages
-└─ document/               Project file format (*.studio.json), versioning and migrations
-docs/                      Roadmap, architecture, screenshots and agent-made design files
+├─ document/               Project file format (*.studio.json), versioning and migrations
+├─ design-tools/           Design tools + system prompt shared by every agent
+├─ agent-core/             Agent adapter interface
+├─ agent-omp/              omp adapter
+├─ agent-claude/           (in progress) Claude Agent adapter, own API key
+├─ config/                 Shared tsconfig presets
+├─ mcp-server/             (planned) Design tools over MCP for Claude Code, Cursor, Codex
+├─ code-projects/          (planned) Real Next.js/React/Tailwind projects for websites and apps
+├─ renderer/               (planned) Headless rendering: thumbnails, CI, exports
+├─ exporters/              (planned) PDF, print (bleed, CMYK), React components
+├─ importers/              (planned) Figma, SVG, images
+└─ ui/                     (planned) Shared React components for the studio shell
+kits/                      (planned) Starter templates and agent know-how per design area
+examples/designs/          Editable showcase designs made by the agent
+tests/e2e/                 Browser tests (Playwright)
+scripts/                   Maintenance scripts (showcase screenshots)
+docs/                      Roadmap, architecture and screenshots
 ```
+
+Folders marked _planned_ contain only a README describing the intended design; see the [roadmap](docs/ROADMAP.md).
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
 
@@ -132,7 +152,9 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit togethe
 
 ## Contributing
 
-Contributions are welcome: bug fixes, features, agent adapters, design kits, exporters, docs and example designs. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](SECURITY.md).
+Contributions are welcome: bug fixes, features, agent adapters, design kits, exporters, docs and example designs.
+
+The short version: branch from `dev`, open your pull request into `dev`, and the maintainer reviews and merges it. `main` is production and only receives releases from `dev`. The full workflow is in [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

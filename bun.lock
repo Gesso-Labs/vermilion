@@ -6,6 +6,8 @@
       "name": "design-studio",
       "devDependencies": {
         "@biomejs/biome": "2.6.9",
+        "@design-studio/config": "workspace:*",
+        "@playwright/test": "^1.56.0",
         "@types/bun": "latest",
         "typescript": "^5.9.0",
       },
@@ -14,10 +16,13 @@
       "name": "@design-studio/agent-server",
       "version": "0.1.0",
       "dependencies": {
+        "@design-studio/agent-core": "workspace:*",
+        "@design-studio/agent-omp": "workspace:*",
+        "@design-studio/design-tools": "workspace:*",
         "@design-studio/protocol": "workspace:*",
-        "sharp": "^0.35.5",
       },
       "devDependencies": {
+        "@design-studio/config": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^5.9.0",
       },
@@ -33,9 +38,57 @@
         "react-dom": "^19.2.0",
       },
       "devDependencies": {
+        "@design-studio/config": "workspace:*",
         "@types/node": "^24.0.0",
         "@types/react": "^19.2.0",
         "@types/react-dom": "^19.2.0",
+        "typescript": "^5.9.0",
+      },
+    },
+    "packages/agent-core": {
+      "name": "@design-studio/agent-core",
+      "version": "0.1.0",
+      "dependencies": {
+        "@design-studio/protocol": "workspace:*",
+        "zod": "^4.1.0",
+      },
+      "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@types/bun": "latest",
+        "typescript": "^5.9.0",
+      },
+    },
+    "packages/agent-omp": {
+      "name": "@design-studio/agent-omp",
+      "version": "0.1.0",
+      "dependencies": {
+        "@design-studio/agent-core": "workspace:*",
+        "@design-studio/design-tools": "workspace:*",
+        "@design-studio/protocol": "workspace:*",
+        "zod": "^4.1.0",
+      },
+      "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@types/bun": "latest",
+        "typescript": "^5.9.0",
+      },
+    },
+    "packages/config": {
+      "name": "@design-studio/config",
+      "version": "0.1.0",
+    },
+    "packages/design-tools": {
+      "name": "@design-studio/design-tools",
+      "version": "0.1.0",
+      "dependencies": {
+        "@design-studio/agent-core": "workspace:*",
+        "@design-studio/protocol": "workspace:*",
+        "sharp": "^0.35.5",
+        "zod": "^4.1.0",
+      },
+      "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@types/bun": "latest",
         "typescript": "^5.9.0",
       },
     },
@@ -46,6 +99,7 @@
         "zod": "^4.1.0",
       },
       "devDependencies": {
+        "@design-studio/config": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^5.9.0",
       },
@@ -60,6 +114,7 @@
         "html-to-image": "1.11.11",
       },
       "devDependencies": {
+        "@design-studio/config": "workspace:*",
         "@types/codemirror": "^5.60.15",
         "typescript": "^5.9.0",
       },
@@ -71,6 +126,17 @@
         "zod": "^4.1.0",
       },
       "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@types/bun": "latest",
+        "typescript": "^5.9.0",
+      },
+    },
+    "tests/e2e": {
+      "name": "@design-studio/e2e",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@playwright/test": "^1.56.0",
         "@types/bun": "latest",
         "typescript": "^5.9.0",
       },
@@ -99,9 +165,19 @@
 
     "@biomejs/cli-win32-x64": ["@biomejs/cli-win32-x64@2.6.9", "", { "os": "win32", "cpu": "x64" }, "sha512-mwarNc4GEg5JknsRaJDyJDFr4kICD7snsGM8yYFOoIHimSU1ekWNbcZ44QDa6/30fUZC9077wbBpXE8fp03aug=="],
 
+    "@design-studio/agent-core": ["@design-studio/agent-core@workspace:packages/agent-core"],
+
+    "@design-studio/agent-omp": ["@design-studio/agent-omp@workspace:packages/agent-omp"],
+
     "@design-studio/agent-server": ["@design-studio/agent-server@workspace:apps/agent-server"],
 
+    "@design-studio/config": ["@design-studio/config@workspace:packages/config"],
+
+    "@design-studio/design-tools": ["@design-studio/design-tools@workspace:packages/design-tools"],
+
     "@design-studio/document": ["@design-studio/document@workspace:packages/document"],
+
+    "@design-studio/e2e": ["@design-studio/e2e@workspace:tests/e2e"],
 
     "@design-studio/editor-engine": ["@design-studio/editor-engine@workspace:packages/editor-engine"],
 
@@ -183,6 +259,8 @@
 
     "@next/swc-win32-x64-msvc": ["@next/swc-win32-x64-msvc@16.4.6", "", { "os": "win32", "cpu": "x64" }, "sha512-3ZG15/5WIdlTQsIEvc9sPTTSL5XFrlLklIKmfF4fwsDnoAhu6NcBDXsk3mbGxNyo6aVLEGex+fHCv2MahY7a9g=="],
 
+    "@playwright/test": ["@playwright/test@1.65.1", "", { "dependencies": { "playwright": "1.65.1" }, "bin": { "playwright": "cli.js" } }, "sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw=="],
+
     "@swc/helpers": ["@swc/helpers@0.5.23", "", { "dependencies": { "tslib": "^2.8.0" } }, "sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw=="],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
@@ -220,6 +298,10 @@
     "next": ["next@16.4.6", "", { "dependencies": { "@next/env": "16.4.6", "@swc/helpers": "0.5.23", "baseline-browser-mapping": "^2.9.19", "caniuse-lite": "^1.0.30001579", "postcss": "8.5.23", "styled-jsx": "5.1.6" }, "optionalDependencies": { "@next/swc-darwin-arm64": "16.4.6", "@next/swc-darwin-x64": "16.4.6", "@next/swc-linux-arm64-gnu": "16.4.6", "@next/swc-linux-arm64-musl": "16.4.6", "@next/swc-linux-x64-gnu": "16.4.6", "@next/swc-linux-x64-musl": "16.4.6", "@next/swc-win32-arm64-msvc": "16.4.6", "@next/swc-win32-x64-msvc": "16.4.6", "sharp": "^0.35.5" }, "peerDependencies": { "@opentelemetry/api": "^1.1.0", "@playwright/test": "^1.51.1", "babel-plugin-react-compiler": "*", "react": "^18.2.0 || 19.0.0-rc-de68d2f4-20241204 || ^19.0.0", "react-dom": "^18.2.0 || 19.0.0-rc-de68d2f4-20241204 || ^19.0.0", "sass": "^1.3.0" }, "optionalPeers": ["@opentelemetry/api", "@playwright/test", "babel-plugin-react-compiler", "sass"], "bin": { "next": "dist/bin/next" } }, "sha512-QZJiYhaZLJMo2KpkQGQIwvmd79WVsAWeYIU554a8d7zArS3si/IRy3lBNV/rtYhE70oLwdLYhPAXLPx8HwcwtA=="],
 
     "picocolors": ["picocolors@1.1.1", "", {}, "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA=="],
+
+    "playwright": ["playwright@1.65.1", "", { "dependencies": { "playwright-core": "1.65.1" }, "bin": { "playwright": "cli.js" } }, "sha512-vJ1FuoOrNwOKHUIVEvSt3jT1L+wjjDpwhwIstKtfvTh8XIG4FG4bIFuvNdMxi81LGfAhUgUZleVFaOLY4RIUUw=="],
+
+    "playwright-core": ["playwright-core@1.65.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw=="],
 
     "postcss": ["postcss@8.5.23", "", { "dependencies": { "nanoid": "^3.3.16", "picocolors": "^1.1.1", "source-map-js": "^1.2.1" } }, "sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg=="],
 
