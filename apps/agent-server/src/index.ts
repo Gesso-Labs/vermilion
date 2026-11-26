@@ -3,14 +3,17 @@
  *
  * Runs an omp (oh-my-pi) agent session through the omp SDK: your installed models, credentials, retries,
  * compaction, todo planning, web search and image generation, plus design_* tools that execute inside the
- * open studio tab over a WebSocket. The Next.js app (src/) is the studio UI.
+ * open studio tab over a WebSocket. The studio UI is apps/web.
  *
- *   bun server/agent/index.ts [--port 4317] [--model <pattern>] [--thinking <level>] [--no-image-gen]
+ *   bun src/index.ts [--port 4317] [--model <pattern>] [--thinking <level>] [--no-image-gen]
  */
+import { ClientMessage, describeIssues, type ServerMessage } from "@design-studio/protocol";
 import { config } from "./config.ts";
-import { addClient, removeClient, type Client } from "./lib/bridge.ts";
+import { addClient, type Client, removeClient } from "./lib/bridge.ts";
 import { loadOmp } from "./lib/omp.ts";
 import { createDesignSession, errorText } from "./lib/session.ts";
+
+const send = (ws: Client, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
 console.log("Loading the omp harness…");
 const { sdk, z, source } = await loadOmp();
@@ -34,15 +37,15 @@ Bun.serve<{ id: number }>({
 		maxPayloadLength: 64 * 1024 * 1024,
 		open(ws: Client) {
 			addClient(ws);
-			ws.send(JSON.stringify(state()));
+			send(ws, state());
 		},
 		async message(ws: Client, raw) {
 			try {
-				const msg: unknown = JSON.parse(String(raw));
-				if (!msg || typeof msg !== "object") throw new Error("Malformed message");
-				await handleMessage(msg as Record<string, unknown>, ws);
+				const parsed = ClientMessage.safeParse(JSON.parse(String(raw)));
+				if (!parsed.success) throw new Error(`Invalid message from the studio: ${describeIssues(parsed.error)}`);
+				await handleMessage(parsed.data, ws);
 			} catch (err) {
-				ws.send(JSON.stringify({ type: "error", message: errorText(err) }));
+				send(ws, { type: "error", message: errorText(err) });
 			}
 		},
 		close(ws: Client) {

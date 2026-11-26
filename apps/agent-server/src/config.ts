@@ -16,7 +16,9 @@ export const config = {
 	 */
 	isAllowedOrigin: (origin: string | null): boolean => {
 		if (!origin) return false;
-		const explicit = process.env.STUDIO_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean);
+		const explicit = process.env.STUDIO_ORIGINS?.split(",")
+			.map((o) => o.trim())
+			.filter(Boolean);
 		if (explicit?.length) return explicit.includes(origin);
 		return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 	},

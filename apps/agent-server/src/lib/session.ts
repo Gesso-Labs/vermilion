@@ -1,22 +1,13 @@
 /** Creates the omp design session, forwards its events to the studio, and handles studio messages. */
+import { type ClientMessage, PROTOCOL_VERSION, type StateMessage } from "@design-studio/protocol";
 import { config } from "../config.ts";
 import { DESIGN_SYSTEM_PROMPT } from "../prompt.ts";
-import { broadcast, setActiveClient, settleToolCall, type Client, type StudioImage, type StudioResult } from "./bridge.ts";
+import { broadcast, type Client, setActiveClient, settleToolCall } from "./bridge.ts";
 import type { OmpSdk, ZodLike } from "./omp.ts";
 import { createDesignTools } from "./tools.ts";
 import { buildTranscript, compactArgs, summarizeResult } from "./transcript.ts";
 
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-
-function parseImages(value: unknown): StudioImage[] {
-	if (!Array.isArray(value)) return [];
-	return value.flatMap((i: unknown) => {
-		if (!i || typeof i !== "object") return [];
-		const { data, mimeType } = i as Record<string, unknown>;
-		return typeof data === "string" && typeof mimeType === "string" && mimeType.startsWith("image/") ? [{ data, mimeType }] : [];
-	});
-}
 
 export async function createDesignSession(sdk: OmpSdk, z: ZodLike) {
 	await Bun.write(`${config.workDir}/.keep`, "");
@@ -52,10 +43,11 @@ export async function createDesignSession(sdk: OmpSdk, z: ZodLike) {
 	let running = false;
 
 	/** Everything the chat panel needs to (re)draw itself. */
-	function state(withTranscript = true) {
+	function state(withTranscript = true): StateMessage {
 		const m = session.model;
 		return {
 			type: "state",
+			protocol: PROTOCOL_VERSION,
 			harness: `omp ${sdk.VERSION ?? ""}`.trim(),
 			models: modelRegistry.getAvailable().map((x) => ({
 				provider: x.provider,
@@ -92,21 +84,31 @@ export async function createDesignSession(sdk: OmpSdk, z: ZodLike) {
 			}
 			case "message_update": {
 				const a = ev.assistantMessageEvent;
-				if (a?.type === "text_delta") broadcast({ type: "text_delta", delta: a.delta });
-				else if (a?.type === "thinking_delta") broadcast({ type: "thinking_delta", delta: a.delta });
+				if (a?.delta === undefined) break;
+				if (a.type === "text_delta") broadcast({ type: "text_delta", delta: a.delta });
+				else if (a.type === "thinking_delta") broadcast({ type: "thinking_delta", delta: a.delta });
 				break;
 			}
 			case "message_end":
 				if (ev.message?.role === "assistant") {
 					broadcast({ type: "assistant_end" });
-					if (ev.message.stopReason === "error") broadcast({ type: "error", message: ev.message.errorMessage ?? "The model returned an error." });
+					if (ev.message.stopReason === "error")
+						broadcast({ type: "error", message: ev.message.errorMessage ?? "The model returned an error." });
 				}
 				break;
 			case "tool_execution_start":
+				if (!ev.toolCallId || !ev.toolName) break;
 				broadcast({ type: "tool_start", id: ev.toolCallId, name: ev.toolName, args: compactArgs(ev.args), intent: ev.intent });
 				break;
 			case "tool_execution_end":
-				broadcast({ type: "tool_end", id: ev.toolCallId, name: ev.toolName, isError: !!ev.isError, ...summarizeResult(ev.result?.content) });
+				if (!ev.toolCallId || !ev.toolName) break;
+				broadcast({
+					type: "tool_end",
+					id: ev.toolCallId,
+					name: ev.toolName,
+					isError: !!ev.isError,
+					...summarizeResult(ev.result?.content),
+				});
 				break;
 			case "auto_retry_start":
 				broadcast({ type: "notice", text: "The provider returned an error; retrying…" });
@@ -122,16 +124,15 @@ export async function createDesignSession(sdk: OmpSdk, z: ZodLike) {
 	});
 
 	/** Handles one message from a studio tab. */
-	async function handleMessage(msg: Record<string, unknown>, from: Client) {
+	async function handleMessage(msg: ClientMessage, from: Client) {
 		switch (msg.type) {
 			case "tool_result":
-				settleToolCall(str(msg.id), msg.result as StudioResult | undefined, msg.error ? str(msg.error) || "The studio reported an error." : undefined);
+				settleToolCall(msg.id, msg.result, msg.error === undefined ? undefined : msg.error || "The studio reported an error.");
 				return;
 			case "prompt": {
 				setActiveClient(from);
-				const images = parseImages(msg.images).map((i) => ({ type: "image", ...i }));
-				const context = str(msg.context);
-				const text = context ? `${str(msg.text)}\n\n<studio_context>\n${context}\n</studio_context>` : str(msg.text);
+				const images = msg.images.map((i) => ({ type: "image", ...i }));
+				const text = msg.context ? `${msg.text}\n\n<studio_context>\n${msg.context}\n</studio_context>` : msg.text;
 				const busy = running || session.isStreaming;
 				session
 					.prompt(text, { images, expandPromptTemplates: false, runCommands: false, ...(busy ? { streamingBehavior: "steer" } : {}) })
@@ -148,14 +149,14 @@ export async function createDesignSession(sdk: OmpSdk, z: ZodLike) {
 				broadcast(state());
 				return;
 			case "set_model": {
-				const model = modelRegistry.find(str(msg.provider), str(msg.id));
-				if (!model) throw new Error(`Unknown model ${str(msg.provider)}/${str(msg.id)}`);
+				const model = modelRegistry.find(msg.provider, msg.id);
+				if (!model) throw new Error(`Unknown model ${msg.provider}/${msg.id}`);
 				await session.setModelTemporary(model);
 				broadcast(state(false));
 				return;
 			}
 			case "set_thinking":
-				session.setThinkingLevel(str(msg.level));
+				session.setThinkingLevel(msg.level);
 				broadcast(state(false));
 				return;
 		}

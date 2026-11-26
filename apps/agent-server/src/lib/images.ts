@@ -9,11 +9,17 @@ export async function resolveImage(source: string, signal?: AbortSignal): Promis
 	const src = source.trim();
 	if (/^data:image\//i.test(src)) return src;
 	if (/^https?:\/\//i.test(src)) {
-		const res = await fetch(src, { signal, redirect: "follow", headers: { ...BROWSER_HEADERS, accept: "image/avif,image/webp,image/*,*/*;q=0.8" } });
+		const res = await fetch(src, {
+			signal,
+			redirect: "follow",
+			headers: { ...BROWSER_HEADERS, accept: "image/avif,image/webp,image/*,*/*;q=0.8" },
+		});
 		if (!res.ok) throw new Error(`Downloading the image failed with HTTP ${res.status}.`);
 		const type = res.headers.get("content-type")?.split(";")[0].trim() ?? "";
 		if (!type.startsWith("image/")) {
-			throw new Error(`That URL returned "${type || "unknown content"}", not an image. Use find_product_images on the product page to get direct image URLs.`);
+			throw new Error(
+				`That URL returned "${type || "unknown content"}", not an image. Use find_product_images on the product page to get direct image URLs.`,
+			);
 		}
 		const bytes = await res.arrayBuffer();
 		if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("That image is larger than 20 MB.");

@@ -2,23 +2,13 @@
  * The bridge between the agent and the studio tab(s): design tool calls go to the tab that sent the
  * latest prompt over its WebSocket and resolve when that tab answers. Transcript events go to every tab.
  */
+import type { ServerMessage, ToolOutput } from "@design-studio/protocol";
 import type { ServerWebSocket } from "bun";
 
 export type Client = ServerWebSocket<{ id: number }>;
 
-export interface StudioImage {
-	data: string;
-	mimeType: string;
-}
-
-export interface StudioResult {
-	text: string;
-	images?: StudioImage[];
-	details?: unknown;
-}
-
 interface PendingCall {
-	resolve: (result: StudioResult) => void;
+	resolve: (result: ToolOutput) => void;
 	reject: (error: Error) => void;
 	timer: Timer;
 	client: Client;
@@ -30,7 +20,7 @@ const pending = new Map<string, PendingCall>();
 /** The tab design tools run in: the one that sent the latest prompt (else the newest connection). */
 let active: Client | null = null;
 
-export function broadcast(msg: unknown) {
+export function broadcast(msg: ServerMessage) {
 	const s = JSON.stringify(msg);
 	for (const c of clients) c.send(s);
 }
@@ -57,11 +47,11 @@ export function removeClient(client: Client) {
 }
 
 /** Runs a design tool in the studio and resolves with its result. */
-export function callStudio(name: string, args: unknown, signal?: AbortSignal): Promise<StudioResult> {
+export function callStudio(name: string, args: unknown, signal?: AbortSignal): Promise<ToolOutput> {
 	const client = active;
 	if (!client) throw new Error("The Design Studio isn't open. Ask the user to open the studio in the browser and keep that tab open.");
 	const id = crypto.randomUUID();
-	const { promise, resolve, reject } = Promise.withResolvers<StudioResult>();
+	const { promise, resolve, reject } = Promise.withResolvers<ToolOutput>();
 	const timer = setTimeout(() => {
 		pending.delete(id);
 		reject(new Error(`The studio didn't answer ${name} within ${TOOL_TIMEOUT_MS / 1000} s.`));
@@ -76,12 +66,13 @@ export function callStudio(name: string, args: unknown, signal?: AbortSignal): P
 		},
 		{ once: true },
 	);
-	client.send(JSON.stringify({ type: "tool_call", id, name, args }));
+	const call: ServerMessage = { type: "tool_call", id, name, args };
+	client.send(JSON.stringify(call));
 	return promise;
 }
 
 /** Settles a pending call with the studio's `tool_result` reply. */
-export function settleToolCall(id: string, result: StudioResult | undefined, error: string | undefined) {
+export function settleToolCall(id: string, result: ToolOutput | undefined, error: string | undefined) {
 	const call = pending.get(id);
 	if (!call) return;
 	pending.delete(id);

@@ -2,19 +2,33 @@
  * The design_* tools exposed to the agent. Most run inside the studio tab (see src/lib/studio/agent/agent-tools.js);
  * design_add_image first resolves its image source here, where there are no browser CORS limits.
  */
-import { callStudio, type StudioResult } from "./bridge.ts";
+import type { ToolOutput } from "@design-studio/protocol";
+import { callStudio } from "./bridge.ts";
 import { resolveImage } from "./images.ts";
 import type { Schema, ZodLike } from "./omp.ts";
 import { findPageImages, previewImage } from "./page-images.ts";
 
 const ARRANGE_ACTIONS = [
-	"front", "back", "forward", "backward", "group", "ungroup",
-	"align_left", "align_hcenter", "align_right", "align_top", "align_vmiddle", "align_bottom",
-	"distribute_horizontal", "distribute_vertical", "flip_horizontal", "flip_vertical",
+	"front",
+	"back",
+	"forward",
+	"backward",
+	"group",
+	"ungroup",
+	"align_left",
+	"align_hcenter",
+	"align_right",
+	"align_top",
+	"align_vmiddle",
+	"align_bottom",
+	"distribute_horizontal",
+	"distribute_vertical",
+	"flip_horizontal",
+	"flip_vertical",
 ] as const;
 
 type ToolParams = Record<string, unknown>;
-type ToolRunner = (params: ToolParams, signal?: AbortSignal) => Promise<StudioResult>;
+type ToolRunner = (params: ToolParams, signal?: AbortSignal) => Promise<ToolOutput>;
 
 function tool(name: string, label: string, description: string, parameters: Schema, run?: ToolRunner) {
 	return {
@@ -27,10 +41,7 @@ function tool(name: string, label: string, description: string, parameters: Sche
 		async execute(_id: string, params: ToolParams, _onUpdate: unknown, _ctx: unknown, signal?: AbortSignal) {
 			const r = await (run ? run(params, signal) : callStudio(name, params, signal));
 			return {
-				content: [
-					{ type: "text", text: r.text },
-					...(r.images ?? []).map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType })),
-				],
+				content: [{ type: "text", text: r.text }, ...(r.images ?? []).map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }))],
 				details: r.details,
 			};
 		},
@@ -45,7 +56,10 @@ export function createDesignTools(z: ZodLike) {
 			"Read design",
 			"Read the current design: artboard size and background, the layer tree (ids, types, names, geometry, text), the user's current selection, the available fonts, and (by default) the full artboard HTML. Call this before changing anything.",
 			z.object({
-				include_html: z.boolean().optional().describe("Include the full artboard HTML (default true). Pass false for a quick look at the layer tree."),
+				include_html: z
+					.boolean()
+					.optional()
+					.describe("Include the full artboard HTML (default true). Pass false for a quick look at the layer tree."),
 			}),
 		),
 		tool(
@@ -92,7 +106,10 @@ export function createDesignTools(z: ZodLike) {
 						style: z.record(cssValue).optional().describe('CSS properties to set; null or "" removes the property.'),
 						text: z.string().optional().describe("New text content (text layers)."),
 						name: z.string().optional().describe("New layer name."),
-						attributes: z.record(z.union([z.string(), z.null()])).optional().describe("Attributes to set; null removes."),
+						attributes: z
+							.record(z.union([z.string(), z.null()]))
+							.optional()
+							.describe("Attributes to set; null removes."),
 					}),
 				),
 			}),
@@ -156,7 +173,12 @@ export function createDesignTools(z: ZodLike) {
 				const previews = await Promise.all(images.slice(0, count).map((img) => previewImage(img.url, signal).catch((err: Error) => err)));
 				const lines = images.map((img, i) => {
 					const p = previews[i];
-					const info = p === undefined ? "" : p instanceof Error ? ` (preview failed: ${p.message})` : ` — preview #${previews.slice(0, i + 1).filter((x) => x && !(x instanceof Error)).length}: ${p.width}×${p.height}px, ${p.whiteBorder > 0.85 ? "studio shot on white" : p.whiteBorder > 0.5 ? "mostly light background" : "busy/coloured background"}`;
+					const info =
+						p === undefined
+							? ""
+							: p instanceof Error
+								? ` (preview failed: ${p.message})`
+								: ` — preview #${previews.slice(0, i + 1).filter((x) => x && !(x instanceof Error)).length}: ${p.width}×${p.height}px, ${p.whiteBorder > 0.85 ? "studio shot on white" : p.whiteBorder > 0.5 ? "mostly light background" : "busy/coloured background"}`;
 					return `${i + 1}. [${img.source}] ${img.url}${img.alt ? ` alt="${img.alt}"` : ""}${img.width ? ` ~${img.width}w` : ""}${info}`;
 				});
 				const shown = previews.filter((p): p is Exclude<typeof p, Error | undefined> => !!p && !(p instanceof Error));

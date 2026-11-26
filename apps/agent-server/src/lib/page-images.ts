@@ -7,8 +7,7 @@
 import sharp from "sharp";
 
 export const BROWSER_HEADERS = {
-	"user-agent":
-		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+	"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
 	accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
 	"accept-language": "en-US,en;q=0.9",
 };
@@ -21,7 +20,13 @@ export interface PageImage {
 }
 
 const decode = (s: string) =>
-	s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\\u002F/g, "/");
+	s
+		.replace(/&amp;/g, "&")
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/\\u002F/g, "/");
 
 const attr = (tag: string, name: string) => {
 	const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
@@ -52,7 +57,8 @@ function jsonLdImages(html: string): string[] {
 			const img = obj.image;
 			for (const i of Array.isArray(img) ? img : [img]) {
 				if (typeof i === "string") out.push(i);
-				else if (i && typeof i === "object" && typeof (i as Record<string, unknown>).url === "string") out.push((i as Record<string, string>).url);
+				else if (i && typeof i === "object" && typeof (i as Record<string, unknown>).url === "string")
+					out.push((i as Record<string, string>).url);
 			}
 		}
 		for (const v of Object.values(obj)) if (v && typeof v === "object") visit(v);
@@ -79,10 +85,14 @@ async function loadPage(pageUrl: string, signal?: AbortSignal): Promise<{ html: 
 	if ((res.headers.get("content-type") ?? "").startsWith("image/")) return { image: res.url };
 	if (res.ok) return { html: await res.text(), base: res.url };
 	if (![401, 403, 429, 503].includes(res.status)) throw new Error(`Opening the page failed with HTTP ${res.status}.`);
-	const viaReader = await fetch(`https://r.jina.ai/${pageUrl}`, { signal: limit(45_000), headers: { "x-return-format": "html" } }).catch(() => null);
+	const viaReader = await fetch(`https://r.jina.ai/${pageUrl}`, { signal: limit(45_000), headers: { "x-return-format": "html" } }).catch(
+		() => null,
+	);
 	const html = viaReader?.ok ? await viaReader.text() : "";
 	if (html.length < 20_000) {
-		throw new Error(`The site blocks automated access (HTTP ${res.status}). Try the same product on a retailer page instead (e.g. GOAT, StockX, END., Foot Locker, Zalando).`);
+		throw new Error(
+			`The site blocks automated access (HTTP ${res.status}). Try the same product on a retailer page instead (e.g. GOAT, StockX, END., Foot Locker, Zalando).`,
+		);
 	}
 	return { html, base: pageUrl };
 }
@@ -90,7 +100,11 @@ async function loadPage(pageUrl: string, signal?: AbortSignal): Promise<{ html: 
 export async function findPageImages(pageUrl: string, signal?: AbortSignal): Promise<{ title?: string; images: PageImage[] }> {
 	const page = await loadPage(pageUrl, signal);
 	if ("image" in page) return { images: [{ url: page.image, source: "img" }] };
-	const { html, base } = page;
+	return extractPageImages(page.html, page.base);
+}
+
+/** Lists a page's product images from its HTML (best candidates first). `base` resolves relative URLs. */
+export function extractPageImages(html: string, base: string): { title?: string; images: PageImage[] } {
 	const abs = (u: string) => {
 		try {
 			return new URL(decode(u.trim()), base).href;
@@ -142,7 +156,11 @@ export interface ImagePreview {
 
 /** Downloads an image and returns a ≤320px JPEG preview plus its real size. */
 export async function previewImage(url: string, signal?: AbortSignal): Promise<ImagePreview> {
-	const res = await fetch(url, { signal, redirect: "follow", headers: { ...BROWSER_HEADERS, accept: "image/avif,image/webp,image/*,*/*;q=0.8" } });
+	const res = await fetch(url, {
+		signal,
+		redirect: "follow",
+		headers: { ...BROWSER_HEADERS, accept: "image/avif,image/webp,image/*,*/*;q=0.8" },
+	});
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
 	const input = Buffer.from(await res.arrayBuffer());
 	const meta = await sharp(input, { failOn: "none" }).metadata();
@@ -161,6 +179,10 @@ export async function previewImage(url: string, signal?: AbortSignal): Promise<I
 			if (data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240) white++;
 		}
 	}
-	const thumb = await sharp(input, { failOn: "none" }).resize(320, 320, { fit: "inside" }).flatten({ background: "#ffffff" }).jpeg({ quality: 70 }).toBuffer();
+	const thumb = await sharp(input, { failOn: "none" })
+		.resize(320, 320, { fit: "inside" })
+		.flatten({ background: "#ffffff" })
+		.jpeg({ quality: 70 })
+		.toBuffer();
 	return { url: res.url, width: meta.width ?? 0, height: meta.height ?? 0, whiteBorder: white / edge, data: thumb.toString("base64") };
 }

@@ -118,7 +118,9 @@ export async function loadOmp(): Promise<{ sdk: OmpSdk; z: ZodLike; source: stri
 		const z = (await import(zodPackage)) as unknown as ZodLike;
 		return { sdk, z, source: `${sdkPackage} package` };
 	} catch (err) {
-		console.error(`Couldn't find omp at ${root}.\nInstall it (bun install -g @oh-my-pi/pi-coding-agent) or set OMP_PACKAGES_DIR to its @oh-my-pi folder.`);
+		console.error(
+			`Couldn't find omp at ${root}.\nInstall it (bun install -g @oh-my-pi/pi-coding-agent) or set OMP_PACKAGES_DIR to its @oh-my-pi folder.`,
+		);
 		throw err;
 	}
 }
