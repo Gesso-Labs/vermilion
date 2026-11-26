@@ -152,7 +152,9 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit togethe
 
 ## Contributing
 
-Contributions are welcome: bug fixes, features, agent adapters, design kits, exporters, docs and example designs. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](SECURITY.md).
+Contributions are welcome: bug fixes, features, agent adapters, design kits, exporters, docs and example designs.
+
+The short version: branch from `dev`, open your pull request into `dev`, and the maintainer reviews and merges it. `main` is production and only receives releases from `dev`. The full workflow is in [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

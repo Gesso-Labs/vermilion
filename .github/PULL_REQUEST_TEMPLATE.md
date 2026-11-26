@@ -1,3 +1,5 @@
+<!-- Pull requests go into `dev`, not `main`. Please check the base branch above. See CONTRIBUTING.md. -->
+
 ## What this changes
 
 <!-- What does this PR do, and why? Link the issue it closes, e.g. "Closes #12". -->
@@ -8,6 +10,7 @@
 
 ## Checklist
 
+- [ ] Branched from the latest `dev`, and this PR targets `dev`
 - [ ] `bun run typecheck`, `bun run lint`, `bun test` and `bun run build` pass
 - [ ] Tests added or updated for behaviour changes
 - [ ] `CHANGELOG.md` updated under _Unreleased_ (user-visible changes)
