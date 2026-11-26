@@ -1,0 +1,25 @@
+{
+	"name": "@design-studio/web",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The Design Studio app (Next.js).",
+	"scripts": {
+		"dev": "next dev",
+		"build": "next build",
+		"start": "next start",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@design-studio/editor-engine": "workspace:*",
+		"codemirror": "^5.65.20",
+		"next": "^16.4.6",
+		"react": "^19.2.0",
+		"react-dom": "^19.2.0"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"@types/react": "^19.2.0",
+		"@types/react-dom": "^19.2.0",
+		"typescript": "^5.9.0"
+	}
+}

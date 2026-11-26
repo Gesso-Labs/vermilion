@@ -1,6 +1,11 @@
 # Design Studio
 
-An HTML/CSS design studio with a built-in AI design agent. Every layer on the canvas is real HTML with inline CSS: edit it visually, in the code panel, or by asking the agent. The agent runs on [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) through its SDK.
+[![CI](https://github.com/el-noir/studio/actions/workflows/ci.yml/badge.svg)](https://github.com/el-noir/studio/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+An open-source, HTML-native design studio with a built-in AI design agent. Every layer on the canvas is real HTML with inline CSS: edit it visually, in the code panel, or by asking the agent. The agent runs on [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) through its SDK.
+
+Where it's going: websites and apps as real Next.js/React projects, more design areas (app UI, slides, print, brand), and bring-your-own agents (omp, Claude Agent, or your own Claude Code/Cursor over MCP). See the [roadmap](docs/ROADMAP.md).
 
 ![Design Studio](docs/screenshots/studio.png)
 
@@ -8,24 +13,24 @@ An HTML/CSS design studio with a built-in AI design agent. Every layer on the ca
 
 Each design below was generated from a single prompt. The agent found the real product photo on the web (`web_search` → `find_product_images` → `design_add_image`), built the ad on the canvas, rendered it, critiqued it and refined it on its own. The editable project files are in [`docs/designs`](docs/designs) (open them with **File › Open project**).
 
-| Nike React Gato (1080×1350 feed) | adidas Samba OG (1080×1080 feed) |
-| --- | --- |
+| Nike React Gato (1080×1350 feed)                               | adidas Samba OG (1080×1080 feed)                               |
+| -------------------------------------------------------------- | -------------------------------------------------------------- |
 | ![Nike React Gato ad](docs/screenshots/01-nike-react-gato.png) | ![adidas Samba OG ad](docs/screenshots/02-adidas-samba-og.png) |
-| Claude Opus 5.5 · thinking high · 64 tool calls · $1.56 | Claude Opus 5.5 · thinking high · 36 tool calls · $1.29 |
+| Claude Opus 5.5 · thinking high · 64 tool calls · $1.56        | Claude Opus 5.5 · thinking high · 36 tool calls · $1.29        |
 
-| The North Face 1996 Retro Nuptse (1080×1920 Story) | New Balance 990v6 (1080×1350 feed) |
-| --- | --- |
+| The North Face 1996 Retro Nuptse (1080×1920 Story)                          | New Balance 990v6 (1080×1350 feed)                                 |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | ![The North Face Nuptse Story ad](docs/screenshots/03-tnf-nuptse-story.png) | ![New Balance 990v6 ad](docs/screenshots/04-new-balance-990v6.png) |
-| Claude Opus 5.5 · thinking high · 36 tool calls · $1.12 | Claude Opus 5.5 · thinking high · 29 tool calls · $0.61 |
+| Claude Opus 5.5 · thinking high · 36 tool calls · $1.12                     | Claude Opus 5.5 · thinking high · 29 tool calls · $0.61            |
 
-| Salomon XT-6 (1080×1350 feed) | Air Jordan 1 High OG "Chicago" (1080×1920 Story) |
-| --- | --- |
+| Salomon XT-6 (1080×1350 feed)                                           | Air Jordan 1 High OG "Chicago" (1080×1920 Story)                                   |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | ![Salomon XT-6 topographic poster](docs/screenshots/05-salomon-xt6.png) | ![Air Jordan 1 museum exhibit Story](docs/screenshots/06-air-jordan-1-exhibit.png) |
-| Claude Opus 5.5 · thinking high · 78 tool calls · $4.02 | Claude Opus 5.5 · thinking high · 56 tool calls · $1.88 |
+| Claude Opus 5.5 · thinking high · 78 tool calls · $4.02                 | Claude Opus 5.5 · thinking high · 56 tool calls · $1.88                            |
 
-| Arc'teryx "The Whole Kit" bundle (1080×1350 feed) |
-| --- |
-| ![Arc'teryx complete-the-kit bundle ad](docs/screenshots/07-arcteryx-kit.png) |
+| Arc'teryx "The Whole Kit" bundle (1080×1350 feed)                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------- |
+| ![Arc'teryx complete-the-kit bundle ad](docs/screenshots/07-arcteryx-kit.png)                                                    |
 | Claude Opus 5.5 · thinking high · 35 tool calls · $1.05 · three real product photos, prices checked against Arc'teryx US and REI |
 
 <details>
@@ -81,37 +86,54 @@ bun install
 bun run dev
 ```
 
-Open http://localhost:3000. `bun run dev` starts both processes:
+Open http://localhost:3000 (Next.js picks the next free port if 3000 is taken). `bun run dev` starts both processes:
 
-| Process | Address | What it is |
-| --- | --- | --- |
-| web | http://localhost:3000 | The Next.js studio |
-| agent | ws://localhost:4317/ws | The omp agent server |
+| Process | Address                | What it is           |
+| ------- | ---------------------- | -------------------- |
+| web     | http://localhost:3000  | The Next.js studio   |
+| agent   | ws://localhost:4317/ws | The omp agent server |
 
-Other scripts: `bun run dev:web`, `bun run dev:agent`, `bun run build`, `bun run start`, `bun run typecheck`.
+Other scripts (from the repository root):
 
-The agent server accepts `--model <pattern>`, `--thinking <level>` and `--no-image-gen`. Environment variables are listed in [`.env.example`](.env.example).
+| Script                            | What it does                                  |
+| --------------------------------- | --------------------------------------------- |
+| `bun run build`                   | Production build of the studio                |
+| `bun run start`                   | Run the production build and the agent server |
+| `bun run typecheck`               | Type-check every workspace                    |
+| `bun run lint` / `bun run format` | Biome lint + format check / fix               |
+| `bun test`                        | Unit tests                                    |
+
+The agent server accepts `--model <pattern>`, `--thinking <level>` and `--no-image-gen` (run it alone with `bun --filter @design-studio/agent-server dev`). Environment variables are listed in [`.env.example`](.env.example).
 
 ## Project structure
 
 ```
-src/
-├─ app/                    Next.js app router: layout, page, global styles
-├─ components/studio/      React shell: TopBar, LayersPanel, Workspace, PropertiesPanel, AgentPanel
-└─ lib/studio/             Editor engine
-   ├─ engine/              Document model, geometry, styles, HTML serializer, history, autosave
-   ├─ editor/              Canvas interactions, panels, code editor, commands and shortcuts
-   ├─ io/                  Images, project files, exports
-   └─ agent/               Agent chat panel and the design tools it runs in the browser
-server/agent/              Agent server (Bun + omp SDK)
-├─ index.ts                WebSocket server
-├─ prompt.ts               The agent's design instructions
-└─ lib/                    omp session, design tools, studio bridge, image loading
-docs/                      README screenshots and the agent-made design files
+apps/
+├─ web/                    Next.js studio app (React shell, global styles)
+└─ agent-server/           Agent server: omp session, design tools, studio bridge, image search
+packages/
+├─ editor-engine/          Editor engine (strict TypeScript)
+│  ├─ engine/              Document model, geometry, styles, HTML serializer, history, autosave
+│  ├─ editor/              Canvas interactions, panels, code editor, commands and shortcuts
+│  ├─ io/                  Images, project files, exports
+│  └─ agent/               Agent chat panel and the design tools it runs in the browser
+├─ protocol/               Versioned, validated studio ↔ agent-server messages
+└─ document/               Project file format (*.studio.json), versioning and migrations
+docs/                      Roadmap, architecture, screenshots and agent-made design files
 ```
+
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
 
 ## How the agent works
 
 1. The studio connects to the agent server over a WebSocket.
 2. The server runs an omp session restricted to the design tools (`design_read`, `design_render`, `design_write`, `design_update`, `design_lint`, …) plus `web_search`, `todo` and `generate_image`.
 3. When the agent calls a design tool, the call is sent to the browser tab, runs against the live document (so it gets undo, autosave and the code panel), and the result, including rendered images, goes back to the agent.
+
+## Contributing
+
+Contributions are welcome: bug fixes, features, agent adapters, design kits, exporters, docs and example designs. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
