@@ -4,11 +4,11 @@ Thanks for helping! Design Studio is an HTML-native design tool with bring-your-
 
 ## How contributions flow
 
-| Branch | What it is |
-| --- | --- |
-| `main` | Production. Only updated by the maintainer, by merging `dev` when it's ready to release. Never open pull requests against `main`. |
-| `dev` | Where all work comes together. Every pull request targets `dev`. |
-| your branch | One branch per change, created from the latest `dev`. |
+| Branch      | What it is                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `main`      | Production. Only updated by the maintainer, by merging `dev` when it's ready to release. Never open pull requests against `main`. |
+| `dev`       | Where all work comes together. Every pull request targets `dev`.                                                                  |
+| your branch | One branch per change, created from the latest `dev`.                                                                             |
 
 1. **Fork** the repository on GitHub (maintainers with write access can skip this and push branches directly).
 2. **Branch from `dev`**, named after the change: `feat/stroke-dash-controls`, `fix/text-wrap-on-resize`, `docs/kit-guide`.

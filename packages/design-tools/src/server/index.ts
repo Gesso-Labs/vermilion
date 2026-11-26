@@ -39,7 +39,8 @@ export function createToolExecutor(callStudio: StudioCall): ToolExecutor {
 }
 
 function describePreview(p: ImagePreview): string {
-	const background = p.whiteBorder > 0.85 ? "studio shot on white" : p.whiteBorder > 0.5 ? "mostly light background" : "busy/coloured background";
+	const background =
+		p.whiteBorder > 0.85 ? "studio shot on white" : p.whiteBorder > 0.5 ? "mostly light background" : "busy/coloured background";
 	return `${p.width}×${p.height}px, ${background}`;
 }
 
@@ -47,7 +48,9 @@ async function findProductImages(pageUrl: string, previewCount: number, signal: 
 	const { title, images } = await findPageImages(pageUrl, signal);
 	if (!images.length) throw new Error("No usable images found on that page. Try another retailer or the brand's own product page.");
 	const count = Math.max(0, Math.min(6, Math.round(previewCount)));
-	const previews = await Promise.all(images.slice(0, count).map((img) => previewImage(img.url, signal).catch((err: unknown) => toError(err))));
+	const previews = await Promise.all(
+		images.slice(0, count).map((img) => previewImage(img.url, signal).catch((err: unknown) => toError(err))),
+	);
 	const shown: ImagePreview[] = [];
 	const lines = images.map((img, i) => {
 		const p = previews[i];
@@ -67,5 +70,5 @@ async function findProductImages(pageUrl: string, previewCount: number, signal: 
 
 const toError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
 
-export { extractPageImages, findPageImages } from "./page-images.ts";
 export { resolveImage } from "./images.ts";
+export { extractPageImages, findPageImages } from "./page-images.ts";

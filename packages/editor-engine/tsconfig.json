@@ -1,7 +1,4 @@
 {
 	"extends": "@design-studio/config/tsconfig/dom.json",
-	"include": [
-		"src/**/*.ts",
-		"test/**/*.ts"
-	]
+	"include": ["src/**/*.ts", "test/**/*.ts"]
 }
