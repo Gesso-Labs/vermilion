@@ -1,0 +1,60 @@
+# Architecture
+
+Design Studio has two processes: the **studio** (a Next.js app running in your browser) and the **agent server** (a Bun process that runs an AI agent). They talk over one WebSocket.
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser · apps/web"]
+    UI["React shell"] --> ENG["Editor engine<br/>packages/editor-engine"]
+    ENG --> TOOLS["In-browser design tools<br/>(read, render, write, lint…)"]
+  end
+  subgraph Server["Agent server · apps/agent-server"]
+    WS["WebSocket + origin check"] --> SES["Agent session (omp SDK)"]
+    SES --> DT["Design tool definitions"]
+    DT --> IMG["Image search & download"]
+  end
+  ENG <-->|"packages/protocol (versioned, validated)"| WS
+  DT -->|"tool_call"| TOOLS
+  TOOLS -->|"tool_result (text + images)"| DT
+```
+
+## Packages
+
+| Package                  | What it does                                                                                                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web`               | Next.js App Router app. Renders the studio's static shell once; the editor engine takes over the DOM after load.                                                                     |
+| `apps/agent-server`      | Loads the omp SDK (from your global install), creates an agent session restricted to design tools plus `web_search`, `todo` and `generate_image`, and forwards events to the studio. |
+| `packages/editor-engine` | The editor: document model and geometry, canvas interactions, layers/properties/code panels, file I/O and export, and the agent's in-browser design tools.                           |
+| `packages/protocol`      | Zod schemas for every studio ↔ server message, plus `PROTOCOL_VERSION`.                                                                                                              |
+| `packages/document`      | The `*.studio.json` project file format, its version and migrations.                                                                                                                 |
+
+## The document model
+
+A canvas document is an artboard element (`<div id="artboard">`) whose children are **layers**: absolutely positioned HTML elements with inline styles, typed by `data-type` (`text`, `rect`, `ellipse`, `line`, `image`, `vector`, `group`, `html`). Groups contain layers. The DOM _is_ the document:
+
+- **History** stores artboard HTML snapshots.
+- **The code panel** edits the same HTML.
+- **Exports** serialize it.
+
+Project files (`packages/document`) store pages of artboards. The editor currently edits the first artboard of the first page; multi-page editing is on the roadmap.
+
+## The editor engine
+
+All modules share one namespace object, `S`, defined in `engine/core.ts`. Each module attaches its API to `S` and declares those members by augmenting the `Studio` interface, so the whole namespace is statically typed. `src/index.ts` imports the modules in dependency order and exports `startStudio()`.
+
+Rendering is event-driven: changes call `S.invalidate(parts)`, and the panels redraw on the next animation frame. Every committed change goes through `S.commit()`, which records history and schedules an autosave to IndexedDB.
+
+## How an agent run works
+
+1. The user sends a prompt from the agent panel. The studio adds context (artboard size, selection) and any reference images.
+2. The agent server validates the message and passes it to the omp session.
+3. When the model calls a design tool, the server sends a `tool_call` to **the tab that sent the prompt**. The tool runs against the live document, so it gets undo, autosave and the code panel for free, and returns text plus rendered images.
+4. Session events (text, thinking, tool start/end, cost) stream back to every connected tab.
+
+## Security boundaries
+
+- The agent server binds to `127.0.0.1` and accepts only allowed studio origins.
+- Every incoming message is validated with `packages/protocol`.
+- In canvas mode the agent has no shell or file-system tools.
+
+See [SECURITY.md](../SECURITY.md) for details.
