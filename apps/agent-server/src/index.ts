@@ -26,7 +26,7 @@ Bun.serve<{ id: number }>({
 		if (url.pathname === "/health") return Response.json({ ok: true });
 		if (url.pathname !== "/ws") return new Response("Not found", { status: 404 });
 		// Only the studio may drive the agent; this blocks other websites open in the same browser.
-		if (!config.allowedOrigins.has(req.headers.get("origin") ?? "")) return new Response("Forbidden origin", { status: 403 });
+		if (!config.isAllowedOrigin(req.headers.get("origin"))) return new Response("Forbidden origin", { status: 403 });
 		if (server.upgrade(req, { data: { id: ++seq } })) return undefined;
 		return new Response("WebSocket upgrade failed", { status: 400 });
 	},
@@ -55,7 +55,7 @@ const model = session.model;
 console.log(`Harness: omp SDK from ${source}`);
 console.log(`Model:   ${model ? `${model.provider}/${model.id}` : "none"}${modelFallbackMessage ? ` (${modelFallbackMessage})` : ""}`);
 console.log(`Tools:   ${toolNames.join(", ")}`);
-console.log(`Origins: ${[...config.allowedOrigins].join(", ")}`);
+console.log(`Origins: ${process.env.STUDIO_ORIGINS || "any http://localhost or 127.0.0.1 port"}`);
 console.log(`\nAgent server ready → ws://localhost:${config.port}/ws\n`);
 
 const shutdown = async () => {

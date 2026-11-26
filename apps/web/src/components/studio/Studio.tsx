@@ -16,7 +16,7 @@ export function Studio() {
 	useEffect(() => {
 		// Dynamic import on purpose: the engine touches `document`/`window` at module load, so it must
 		// stay out of the server render and only load in the browser.
-		void import("@/lib/studio").then(({ startStudio }) => startStudio());
+		void import("@design-studio/editor-engine").then(({ startStudio }) => startStudio());
 	}, []);
 
 	return (

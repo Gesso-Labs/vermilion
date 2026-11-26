@@ -1,0 +1,28 @@
+/** Agent server settings from CLI flags and environment variables. */
+import path from "node:path";
+
+const argv = Bun.argv.slice(2);
+const flag = (name: string) => {
+	const i = argv.indexOf(`--${name}`);
+	return i >= 0 ? argv[i + 1] : undefined;
+};
+
+export const config = {
+	port: Number(flag("port") ?? process.env.AGENT_PORT ?? 4317),
+	/**
+	 * Studio origins allowed to open the WebSocket, so other websites can't drive the agent. By default any
+	 * localhost / 127.0.0.1 port is allowed (Next.js picks another port when 3000 is busy); STUDIO_ORIGINS
+	 * replaces that with an explicit comma-separated list.
+	 */
+	isAllowedOrigin: (origin: string | null): boolean => {
+		if (!origin) return false;
+		const explicit = process.env.STUDIO_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean);
+		if (explicit?.length) return explicit.includes(origin);
+		return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+	},
+	modelPattern: flag("model"),
+	thinking: flag("thinking"),
+	imageGen: !argv.includes("--no-image-gen"),
+	/** The session's working directory: an empty sandbox, so no project context leaks into the prompt. */
+	workDir: path.join(import.meta.dir, "..", ".workspace"),
+};

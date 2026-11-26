@@ -1,0 +1,14 @@
+{
+  "name": "@design-studio/editor-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The browser editor engine: document model, canvas, panels, file I/O and the agent's in-browser design tools.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "codemirror": "^5.65.20",
+    "html-to-image": "1.11.11"
+  }
+}
