@@ -1,0 +1,86 @@
+/**
+ * The editor engine's public API for the React shell (onboarding, settings, status badge).
+ *
+ * The engine owns the WebSocket to the agent server and the document; React reads snapshots through
+ * `subscribe`/`getSnapshot` (works with `useSyncExternalStore`) and calls the actions below.
+ * Snapshots are immutable: a new object every time something changes, the same object otherwise.
+ */
+import type { AgentInfo, ImageData, ModelInfo } from "@design-studio/protocol";
+
+export type AgentConnection =
+	/** Connecting (or reconnecting) to the agent server. */
+	| "connecting"
+	| "online"
+	/** The agent server isn't running or can't be reached. */
+	| "offline"
+	/** The agent server speaks another protocol version; the studio stopped reconnecting. */
+	| "incompatible";
+
+export interface AgentSnapshot {
+	connection: AgentConnection;
+	/** The running agent, or null when none is selected/available yet. */
+	agent: { id: string; name: string } | null;
+	agents: AgentInfo[];
+	/** e.g. "omp 19.1.1". Empty when no agent runs. */
+	harness: string;
+	models: ModelInfo[];
+	model: { provider: string; id: string } | null;
+	thinking: string;
+	thinkingLevels: string[];
+	/** The agent is working on a run. */
+	busy: boolean;
+	/** Set while a set_agent / set_api_key request is in flight (cleared by the next state message or error). */
+	pending: "agent" | "api_key" | null;
+	/** The latest error the server reported, cleared by the next successful state change. */
+	error: string | null;
+}
+
+export interface BrandKit {
+	name: string;
+	/** Hex colors, most important first (2–6). */
+	colors: string[];
+	/** Font family names from `StudioApi.fonts`. */
+	headingFont: string | null;
+	bodyFont: string | null;
+	logo: { dataUrl: string; name: string } | null;
+}
+
+export interface ArtboardSpec {
+	width: number;
+	height: number;
+	name: string;
+	/** Any CSS background value. */
+	background?: string;
+}
+
+export interface Store<T> {
+	getSnapshot(): T;
+	subscribe(listener: () => void): () => void;
+}
+
+export interface StudioApi {
+	agent: Store<AgentSnapshot> & {
+		setAgent(id: string): void;
+		/** Saves the key on the agent server's machine (null removes it). */
+		setApiKey(provider: "anthropic", key: string | null): void;
+		setModel(provider: string, id: string): void;
+		setThinking(level: string): void;
+		refresh(): void;
+		/** Sends a prompt as if typed in the agent panel (adds the studio and brand context, opens the panel). */
+		prompt(text: string, images?: ImageData[]): void;
+		/** Shows the agent panel. */
+		open(): void;
+	};
+	/** The current brand kit (persisted with the studio settings); null when the user has none. */
+	brand: Store<BrandKit | null> & { set(kit: BrandKit | null): void };
+	document: {
+		/** Starts a fresh design with an empty artboard of this size (undoable). */
+		newArtboard(spec: ArtboardSpec): void;
+	};
+	/** Fonts the studio can load (Google Fonts families). */
+	fonts: readonly string[];
+	/** "Help › Run setup again" asks the shell to show onboarding. */
+	onOpenOnboarding(listener: () => void): () => void;
+	/** The agent panel's settings button (and "no agent yet" state) asks the shell to show agent settings. */
+	onOpenAgentSettings(listener: () => void): () => void;
+}

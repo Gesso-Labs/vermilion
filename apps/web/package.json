@@ -12,6 +12,7 @@
 	"dependencies": {
 		"@design-studio/editor-engine": "workspace:*",
 		"codemirror": "^5.65.20",
+		"motion": "^14.14.0",
 		"next": "^16.4.6",
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0"
