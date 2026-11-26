@@ -7,8 +7,8 @@ export function AgentPanel() {
 				<span className="agent-title">Design Agent</span>
 				<span className="conn-dot" id="agentConn" />
 				<span className="spacer" />
-				<button className="icon-btn" id="agentNew" title="New chat" />
-				<button className="icon-btn" id="agentClose" title="Hide the agent (Ctrl+L)" />
+				<button type="button" className="icon-btn" id="agentNew" title="New chat" />
+				<button type="button" className="icon-btn" id="agentClose" title="Hide the agent (Ctrl+L)" />
 			</div>
 			<div className="agent-config">
 				<select id="agentModel" title="Model" />
@@ -26,9 +26,9 @@ export function AgentPanel() {
 				<div className="agent-attachments" id="agentAttachments" />
 				<textarea id="agentInput" rows={2} placeholder="Describe a design or a change… (paste or drop reference images)" />
 				<div className="composer-actions">
-					<button className="icon-btn" id="agentAttach" title="Attach reference images" />
+					<button type="button" className="icon-btn" id="agentAttach" title="Attach reference images" />
 					<span className="composer-hint">Enter to send · Shift+Enter for a new line</span>
-					<button className="btn primary" id="agentSend">
+					<button type="button" className="btn primary" id="agentSend">
 						Send
 					</button>
 				</div>

@@ -19,12 +19,12 @@ function CodeDock() {
 		<section id="codeDock" className="ui">
 			<div className="dock-resizer" id="dockResizer" title="Drag to resize" />
 			<div className="dock-head" id="codeHead">
-				<button className="icon-btn" id="codeToggle" title="Show / hide code (Ctrl+J)" />
+				<button type="button" className="icon-btn" id="codeToggle" title="Show / hide code (Ctrl+J)" />
 				<span className="dock-title">HTML</span>
-				<button className="code-tab" data-tab="element" title="HTML of the selected layers">
+				<button type="button" className="code-tab" data-tab="element" title="HTML of the selected layers">
 					Selected layer
 				</button>
-				<button className="code-tab" data-tab="artboard" title="HTML of the whole artboard">
+				<button type="button" className="code-tab" data-tab="artboard" title="HTML of the whole artboard">
 					Artboard
 				</button>
 				<span className="code-status" id="codeStatus" />
@@ -32,13 +32,13 @@ function CodeDock() {
 					<input type="checkbox" id="codeLive" />
 					<span>Live</span>
 				</label>
-				<button className="btn small" id="codeApply" title="Apply (Ctrl+Enter)">
+				<button type="button" className="btn small" id="codeApply" title="Apply (Ctrl+Enter)">
 					Apply
 				</button>
-				<button className="btn small" id="codeFormat" title="Re-format the code">
+				<button type="button" className="btn small" id="codeFormat" title="Re-format the code">
 					Format
 				</button>
-				<button className="btn small" id="codeCopy" title="Copy this code">
+				<button type="button" className="btn small" id="codeCopy" title="Copy this code">
 					Copy
 				</button>
 			</div>

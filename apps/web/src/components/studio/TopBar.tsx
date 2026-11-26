@@ -10,20 +10,20 @@ export function TopBar() {
 			<div className="tools" id="tools" />
 			<div className="topbar-right">
 				<div className="zoom-control">
-					<button id="zoomOut" title="Zoom out (Ctrl+-)">
+					<button type="button" id="zoomOut" title="Zoom out (Ctrl+-)">
 						−
 					</button>
-					<button id="zoomLabel" title="Zoom to fit (Shift+1)">
+					<button type="button" id="zoomLabel" title="Zoom to fit (Shift+1)">
 						100%
 					</button>
-					<button id="zoomIn" title="Zoom in (Ctrl+=)">
+					<button type="button" id="zoomIn" title="Zoom in (Ctrl+=)">
 						+
 					</button>
 				</div>
-				<button className="btn agent-toggle" id="agentToggle" title="Design agent (Ctrl+L)">
+				<button type="button" className="btn agent-toggle" id="agentToggle" title="Design agent (Ctrl+L)">
 					Agent
 				</button>
-				<button className="btn primary" id="exportBtn" title="Export (Ctrl+E)">
+				<button type="button" className="btn primary" id="exportBtn" title="Export (Ctrl+E)">
 					Export
 				</button>
 			</div>

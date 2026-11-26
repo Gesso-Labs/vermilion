@@ -1,23 +1,29 @@
 {
-  "name": "design-studio",
-  "version": "0.1.0",
-  "private": true,
-  "description": "An open-source, HTML-native design studio with bring-your-own AI design agents.",
-  "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/el-noir/studio.git" },
-  "workspaces": ["apps/*", "packages/*"],
-  "scripts": {
-    "dev": "bun run --filter '@design-studio/web' --filter '@design-studio/agent-server' dev",
-    "build": "bun run --filter '@design-studio/web' build",
-    "start": "bun run --filter '@design-studio/web' --filter '@design-studio/agent-server' start",
-    "typecheck": "bun run --filter '*' typecheck",
-    "test": "bun test",
-    "lint": "biome check .",
-    "format": "biome check --write ."
-  },
-  "devDependencies": {
-    "@biomejs/biome": "2.6.9",
-    "@types/bun": "latest",
-    "typescript": "^5.9.0"
-  }
+	"name": "design-studio",
+	"version": "0.1.0",
+	"private": true,
+	"description": "An open-source, HTML-native design studio with bring-your-own AI design agents.",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/el-noir/studio.git"
+	},
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"scripts": {
+		"dev": "bun run --filter '@design-studio/web' --filter '@design-studio/agent-server' dev",
+		"build": "bun run --filter '@design-studio/web' build",
+		"start": "bun run --filter '@design-studio/web' --filter '@design-studio/agent-server' start",
+		"typecheck": "bun run --filter '*' typecheck",
+		"test": "bun test",
+		"lint": "biome check .",
+		"format": "biome check --write ."
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.9",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0"
+	}
 }
