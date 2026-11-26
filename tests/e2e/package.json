@@ -1,0 +1,17 @@
+{
+	"name": "@design-studio/e2e",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Browser tests of the whole studio (Playwright).",
+	"type": "module",
+	"scripts": {
+		"test": "playwright test",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@design-studio/config": "workspace:*",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0",
+		"@playwright/test": "^1.56.0"
+	}
+}

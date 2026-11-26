@@ -2,6 +2,31 @@
 
 Thanks for helping! Design Studio is an HTML-native design tool with bring-your-own AI agents. Bug fixes, new features, agent adapters, kits, exporters, docs and design examples are all welcome.
 
+## How contributions flow
+
+| Branch      | What it is                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `main`      | Production. Only updated by the maintainer, by merging `dev` when it's ready to release. Never open pull requests against `main`. |
+| `dev`       | Where all work comes together. Every pull request targets `dev`.                                                                  |
+| your branch | One branch per change, created from the latest `dev`.                                                                             |
+
+1. **Fork** the repository on GitHub (maintainers with write access can skip this and push branches directly).
+2. **Branch from `dev`**, named after the change: `feat/stroke-dash-controls`, `fix/text-wrap-on-resize`, `docs/kit-guide`.
+
+   ```bash
+   git clone https://github.com/<you>/studio.git
+   cd studio
+   git remote add upstream https://github.com/el-noir/studio.git
+   git fetch upstream
+   git switch -c feat/my-change upstream/dev
+   ```
+
+3. **Make your change** and run the checks below.
+4. **Stay current:** if `dev` moved on while you worked, rebase onto it (`git fetch upstream && git rebase upstream/dev`) and fix any conflicts.
+5. **Open a pull request into `dev`** (on GitHub, set the base branch to `dev`, not `main`) and fill in the template.
+6. **Review:** the maintainer reviews it; CI must be green. Push follow-up commits to the same branch to address feedback. Once approved, the maintainer merges it into `dev`.
+7. **Release:** `dev` is merged into `main` (production) by the maintainer.
+
 ## Getting set up
 
 Requirements:
@@ -10,8 +35,6 @@ Requirements:
 - For the agent: [omp](https://github.com/can1357/oh-my-pi) installed globally (`bun install -g @oh-my-pi/pi-coding-agent`) and logged in to at least one model provider. The studio itself works without it.
 
 ```bash
-git clone https://github.com/el-noir/studio.git
-cd studio
 bun install
 bun run dev        # studio on http://localhost:3000, agent server on ws://localhost:4317
 ```
@@ -20,12 +43,21 @@ bun run dev        # studio on http://localhost:3000, agent server on ws://local
 
 ```
 apps/web               Next.js studio app
-apps/agent-server      Agent server (omp SDK) bridging design tools to the studio
+apps/agent-server      Agent server bridging the studio to the selected agent adapter
 packages/editor-engine Browser editor engine (canvas, panels, file I/O, in-browser agent tools)
 packages/protocol      Versioned studio ↔ agent-server message schemas
 packages/document      Project file format, versioning and migrations
-docs/                  Roadmap, architecture, showcase screenshots and designs
+packages/design-tools  Design tools + system prompt shared by every agent
+packages/agent-core    Agent adapter interface
+packages/agent-omp     omp adapter
+packages/config        Shared tsconfig presets
+examples/designs       Editable showcase designs
+tests/e2e              Browser tests (Playwright)
+scripts                Maintenance scripts (showcase screenshots)
+docs/                  Roadmap, architecture and showcase screenshots
 ```
+
+Folders with only a `README.md` (`apps/docs`, `packages/mcp-server`, `packages/code-projects`, `packages/renderer`, `packages/exporters`, `packages/importers`, `packages/ui`, `kits/`) are planned work: each README describes the intended design and how to start. `packages/agent-claude` (Claude Agent adapter) is in progress.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together and [docs/ROADMAP.md](docs/ROADMAP.md) for where the project is going.
 
@@ -38,6 +70,7 @@ bun run typecheck   # every workspace
 bun run lint        # Biome lint + format check (bun run format fixes formatting)
 bun test            # unit tests
 bun run build       # production build of the studio
+bun run test:e2e    # browser tests (first time: cd tests/e2e && bunx playwright install chromium)
 ```
 
 Guidelines:

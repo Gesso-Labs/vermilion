@@ -1,0 +1,24 @@
+{
+	"name": "@design-studio/agent-omp",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Agent adapter for omp (oh-my-pi), loaded from your installed omp.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@design-studio/agent-core": "workspace:*",
+		"@design-studio/protocol": "workspace:*",
+		"zod": "^4.1.0",
+		"@design-studio/design-tools": "workspace:*"
+	},
+	"devDependencies": {
+		"@design-studio/config": "workspace:*",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0"
+	}
+}

@@ -1,0 +1,22 @@
+{
+	"name": "@design-studio/agent-core",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The interface every AI agent adapter implements, and helpers shared by adapters.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@design-studio/protocol": "workspace:*",
+		"zod": "^4.1.0"
+	},
+	"devDependencies": {
+		"@design-studio/config": "workspace:*",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0"
+	}
+}

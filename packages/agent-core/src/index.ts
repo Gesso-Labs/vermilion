@@ -1,0 +1,123 @@
+/**
+ * The contract every AI agent adapter implements (omp, Claude Agent, …).
+ *
+ * The agent server only talks to agents through this interface: it hands an adapter the design tools
+ * and a way to execute them, and turns the adapter's event stream into protocol messages for the studio.
+ * Adding support for another agent means implementing `AgentProvider`; nothing else changes.
+ */
+import type { ImageData, ModelInfo, ToolOutput, TranscriptItem } from "@design-studio/protocol";
+import type { z } from "zod";
+
+/** A tool the agent can call. Schemas are zod v4 objects; adapters convert them to their SDK's format. */
+export interface AgentTool {
+	name: string;
+	/** Short human label shown while the tool runs. */
+	label: string;
+	/** What the tool does, written for the model. */
+	description: string;
+	input: z.ZodObject;
+}
+
+/** Runs a tool call for an adapter. Rejects with an Error whose message the model should see. */
+export type ToolExecutor = (name: string, args: unknown, signal: AbortSignal | undefined) => Promise<ToolOutput>;
+
+/** What an adapter reports while it works. The agent server forwards these to the studio. */
+export type AgentEvent =
+	| { type: "run_start" }
+	| { type: "run_end"; cost: number; tokens: number }
+	| { type: "text_delta"; delta: string }
+	| { type: "thinking_delta"; delta: string }
+	| { type: "assistant_end" }
+	| { type: "tool_start"; id: string; name: string; args: unknown; intent?: string }
+	| { type: "tool_end"; id: string; name: string; isError: boolean; text: string; images: ImageData[] }
+	| { type: "notice"; text: string }
+	| { type: "error"; message: string }
+	/** The model, thinking level or other state changed; the server re-sends the session state. */
+	| { type: "state_changed" };
+
+export interface AgentSessionState {
+	/** Display name of the agent and its version, e.g. "omp 19.1.1" or "Claude Agent SDK 0.3". */
+	harness: string;
+	models: ModelInfo[];
+	model: { provider: string; id: string } | null;
+	thinking: string;
+	thinkingLevels: string[];
+	/** Whether the agent can generate images. */
+	imageGen: boolean;
+	/** Names of every tool the agent can call: the design tools plus the agent's own built-ins (web search, todo, …). */
+	tools: string[];
+	busy: boolean;
+}
+
+export interface PromptInput {
+	/** The user's text, including any studio context block (see `withStudioContext`). */
+	text: string;
+	images: ImageData[];
+}
+
+export interface AgentSession {
+	state(): AgentSessionState;
+	/** The conversation so far, for redrawing the chat panel. */
+	transcript(): TranscriptItem[];
+	subscribe(listener: (event: AgentEvent) => void): () => void;
+	/** Starts a run, or steers the current run when one is already in progress. */
+	prompt(input: PromptInput): Promise<void>;
+	abort(): Promise<void>;
+	/** Clears the conversation. */
+	newChat(): Promise<void>;
+	setModel(provider: string, id: string): Promise<void>;
+	setThinking(level: string): Promise<void>;
+	dispose(): Promise<void>;
+}
+
+export interface SessionOptions {
+	tools: AgentTool[];
+	execute: ToolExecutor;
+	systemPrompt: string;
+	/** An empty working directory for the session, so no project context leaks into the agent. */
+	workDir: string;
+	/** Model selector (adapter-specific pattern or id). */
+	model?: string;
+	thinking?: string;
+	/** Let the agent generate images when it can. */
+	imageGen?: boolean;
+}
+
+export interface ProviderStatus {
+	available: boolean;
+	/** A version when available, otherwise what the user must do (install, log in, set a key). */
+	detail: string;
+}
+
+export interface AgentProvider {
+	/** Stable id used in config, e.g. "omp" or "claude". */
+	id: string;
+	/** Name shown to users, e.g. "omp" or "Claude Agent". */
+	name: string;
+	detect(): Promise<ProviderStatus>;
+	createSession(options: SessionOptions): Promise<AgentSession>;
+}
+
+// ---------- Shared helpers for adapters ----------
+
+/** The studio context block appended to prompts. It is model context, so transcripts hide it. */
+export const STUDIO_CONTEXT = /\n*<studio_context>[\s\S]*?<\/studio_context>\s*$/;
+
+export function withStudioContext(text: string, context: string | undefined): string {
+	return context ? `${text}\n\n<studio_context>\n${context}\n</studio_context>` : text;
+}
+
+/** Shortens long strings (whole-artboard HTML) for display only; the model still gets the full arguments. */
+export function compactArgs(args: unknown): unknown {
+	if (typeof args === "string") return args.length > 1500 ? `${args.slice(0, 1500)}… (${args.length} chars)` : args;
+	if (Array.isArray(args)) return args.map(compactArgs);
+	if (args && typeof args === "object") return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, compactArgs(v)]));
+	return args;
+}
+
+/** Caps a tool result for the chat panel: at most 4000 characters of text and 4 images. */
+export function summarizeOutput(text: string, images: ImageData[]): { text: string; images: ImageData[] } {
+	return { text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text, images: images.slice(0, 4) };
+}
+
+export const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));

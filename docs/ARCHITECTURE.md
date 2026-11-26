@@ -27,6 +27,21 @@ flowchart LR
 | `packages/editor-engine` | The editor: document model and geometry, canvas interactions, layers/properties/code panels, file I/O and export, and the agent's in-browser design tools.                           |
 | `packages/protocol`      | Zod schemas for every studio ↔ server message, plus `PROTOCOL_VERSION`.                                                                                                              |
 | `packages/document`      | The `*.studio.json` project file format, its version and migrations.                                                                                                                 |
+| `packages/design-tools`  | Design tools and the system prompt shared by every agent; `/server` validates tool arguments and runs server-side tools (image search and download).                                 |
+| `packages/agent-core`    | The agent adapter interface (`AgentProvider`, `AgentSession`, shared event stream).                                                                                                  |
+| `packages/agent-omp`     | The omp adapter.                                                                                                                                                                     |
+| `packages/agent-claude`  | _In progress._ The Claude Agent adapter (Claude Agent SDK, using your own Anthropic API key).                                                                                        |
+| `packages/config`        | Shared tsconfig presets.                                                                                                                                                             |
+
+Other folders:
+
+```
+examples/designs/   Editable showcase designs (opened by the unit and browser tests)
+tests/e2e/          Browser tests of the whole studio (Playwright, *.e2e.ts)
+scripts/            Maintenance scripts (showcase screenshots)
+apps/docs/, packages/{mcp-server,code-projects,renderer,exporters,importers,ui}/, kits/
+                    Planned: README only, describing the intended design (see ROADMAP.md)
+```
 
 ## The document model
 

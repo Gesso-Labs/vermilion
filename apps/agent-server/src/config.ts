@@ -9,6 +9,8 @@ const flag = (name: string) => {
 
 export const config = {
 	port: Number(flag("port") ?? process.env.AGENT_PORT ?? 4317),
+	/** Which agent runs the design session: a provider id from providers.ts (`--agent` or STUDIO_AGENT). */
+	agent: flag("agent") ?? process.env.STUDIO_AGENT ?? "omp",
 	/**
 	 * Studio origins allowed to open the WebSocket, so other websites can't drive the agent. By default any
 	 * localhost / 127.0.0.1 port is allowed (Next.js picks another port when 3000 is busy); STUDIO_ORIGINS

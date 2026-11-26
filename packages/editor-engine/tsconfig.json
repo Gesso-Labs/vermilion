@@ -1,8 +1,4 @@
 {
-	"extends": "../../tsconfig.base.json",
-	"compilerOptions": {
-		"lib": ["dom", "dom.iterable", "esnext"],
-		"types": []
-	},
+	"extends": "@design-studio/config/tsconfig/dom.json",
 	"include": ["src/**/*.ts", "test/**/*.ts"]
 }

@@ -10,8 +10,8 @@ Design Studio is an open-source, **HTML-native** design tool for designers and d
   - **Code projects** for websites and apps. The project's files (Next.js App Router, React, Tailwind) are the source of truth: the studio runs the project's dev server, shows it live on the canvas at several breakpoints, and turns visual edits into real code changes.
 - **Any agent you already use:**
   - **omp** (default): any provider, including local models.
-  - **Claude Agent:** Claude Agent SDK, using your Anthropic API key.
-  - **External agents over MCP:** your own Claude Code, Cursor or Codex.
+  - **Claude Agent:** Claude Agent SDK, using your own Anthropic API key. Anthropic doesn't allow third-party apps to offer claude.ai login, so the studio never uses a Claude subscription directly.
+  - **External agents over MCP:** your own Claude Code (including with a Claude subscription), Cursor or Codex connect to the studio's design tools. Comes right after the Claude Agent adapter.
 - **Kits** make the agent work like a specialist (web, app UI, social, slides, print, brand). Each kit adds knowledge, quality checks and templates.
 
 ## Phases

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildTranscript, compactArgs, summarizeResult } from "../src/lib/transcript.ts";
+import { compactArgs } from "@design-studio/agent-core";
+import { buildTranscript, summarizeResult } from "../src/transcript.ts";
 
 describe("buildTranscript", () => {
 	test("hides studio context, pairs tool calls with results and keeps errors", () => {
