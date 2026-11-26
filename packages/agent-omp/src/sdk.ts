@@ -1,27 +1,10 @@
 /**
- * Loads the omp (oh-my-pi) SDK and describes the part of its surface this server uses.
+ * Loads the omp (oh-my-pi) SDK and describes the part of its surface this adapter uses.
  * The SDK is resolved at runtime (global install or package), so these are minimal local views.
  */
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-
-export interface Schema {
-	optional(): Schema;
-	describe(description: string): Schema;
-}
-
-export interface ZodLike {
-	object(shape: Record<string, Schema>): Schema;
-	string(): Schema;
-	number(): Schema;
-	boolean(): Schema;
-	null(): Schema;
-	array(element: Schema): Schema;
-	record(value: Schema): Schema;
-	union(options: Schema[]): Schema;
-	enum(values: readonly string[]): Schema;
-}
 
 export interface OmpModel {
 	provider: string;
@@ -86,6 +69,23 @@ export interface OmpModelRegistry {
 	find(provider: string, id: string): OmpModel | undefined;
 }
 
+/** A tool as omp's `customTools` option expects it. `parameters` is a JSON Schema document. */
+export interface OmpCustomTool {
+	name: string;
+	label: string;
+	description: string;
+	parameters: Record<string, unknown>;
+	loadMode: "essential";
+	approval: "read";
+	execute(
+		toolCallId: string,
+		params: unknown,
+		onUpdate: unknown,
+		ctx: unknown,
+		signal?: AbortSignal,
+	): Promise<{ content: ContentBlock[]; details?: unknown }>;
+}
+
 export interface OmpSdk {
 	VERSION?: string;
 	imageGenTool?: { name: string };
@@ -95,32 +95,39 @@ export interface OmpSdk {
 	createAgentSession(options: Record<string, unknown>): Promise<{ session: OmpSession; modelFallbackMessage?: string }>;
 }
 
+let loading: Promise<{ sdk: OmpSdk; source: string }> | undefined;
+
 /**
  * Dynamic imports on purpose: the SDK location is chosen at runtime. The globally installed omp wins,
  * so the agent runs on exactly the harness (and credentials) you already use. OMP_PACKAGES_DIR points at
  * another install; a project-local `bun add @oh-my-pi/pi-coding-agent` is the last resort.
+ * The result is cached; a failed load is retried on the next call.
  */
-export async function loadOmp(): Promise<{ sdk: OmpSdk; z: ZodLike; source: string }> {
+export function loadOmp(): Promise<{ sdk: OmpSdk; source: string }> {
+	loading ??= importOmp().catch((err: unknown) => {
+		loading = undefined;
+		throw err;
+	});
+	return loading;
+}
+
+async function importOmp(): Promise<{ sdk: OmpSdk; source: string }> {
 	const root =
 		process.env.OMP_PACKAGES_DIR ??
 		path.join(process.env.BUN_INSTALL ?? path.join(homedir(), ".bun"), "install", "global", "node_modules", "@oh-my-pi");
 	const entry = path.join(root, "pi-coding-agent", "src", "index.ts");
 	if (await Bun.file(entry).exists()) {
 		const sdk = (await import(pathToFileURL(entry).href)) as unknown as OmpSdk;
-		const z = (await import(pathToFileURL(path.join(root, "omptype", "src", "zod.ts")).href)) as unknown as ZodLike;
-		return { sdk, z, source: root };
+		return { sdk, source: root };
 	}
-	// Variable specifiers keep the type checker from requiring the optional local package.
+	// A variable specifier keeps the type checker from requiring the optional local package.
 	const sdkPackage = "@oh-my-pi/pi-coding-agent";
-	const zodPackage = "@oh-my-pi/omptype/zod";
 	try {
 		const sdk = (await import(sdkPackage)) as unknown as OmpSdk;
-		const z = (await import(zodPackage)) as unknown as ZodLike;
-		return { sdk, z, source: `${sdkPackage} package` };
-	} catch (err) {
-		console.error(
-			`Couldn't find omp at ${root}.\nInstall it (bun install -g @oh-my-pi/pi-coding-agent) or set OMP_PACKAGES_DIR to its @oh-my-pi folder.`,
+		return { sdk, source: `${sdkPackage} package` };
+	} catch {
+		throw new Error(
+			`omp isn't installed (looked in ${root}). Install it with \`bun install -g @oh-my-pi/pi-coding-agent\` or set OMP_PACKAGES_DIR to its @oh-my-pi folder.`,
 		);
-		throw err;
 	}
 }

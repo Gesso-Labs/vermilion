@@ -2,7 +2,7 @@
 	"name": "@design-studio/agent-server",
 	"version": "0.1.0",
 	"private": true,
-	"description": "Runs AI design agents (omp) and bridges their design tools to the studio over WebSocket.",
+	"description": "Connects the studio to an AI design agent (omp, Claude Agent, …) over WebSocket and runs the design tools.",
 	"type": "module",
 	"scripts": {
 		"dev": "bun --watch src/index.ts",
@@ -10,10 +10,13 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@design-studio/protocol": "workspace:*",
-		"sharp": "^0.35.5"
+		"@design-studio/agent-core": "workspace:*",
+		"@design-studio/agent-omp": "workspace:*",
+		"@design-studio/design-tools": "workspace:*",
+		"@design-studio/protocol": "workspace:*"
 	},
 	"devDependencies": {
+		"@design-studio/config": "workspace:*",
 		"@types/bun": "latest",
 		"typescript": "^5.9.0"
 	}

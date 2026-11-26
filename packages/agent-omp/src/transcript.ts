@@ -1,9 +1,7 @@
 /** Converts omp session messages and tool results into the compact shapes the studio's chat panel renders. */
+import { compactArgs, STUDIO_CONTEXT, summarizeOutput } from "@design-studio/agent-core";
 import type { ImageData, TranscriptItem } from "@design-studio/protocol";
-import type { ContentBlock, OmpMessage } from "./omp.ts";
-
-/** The studio appends this block to user prompts; it is model context, not something to show back. */
-export const STUDIO_CONTEXT = /\n*<studio_context>[\s\S]*?<\/studio_context>\s*$/;
+import type { ContentBlock, OmpMessage } from "./sdk.ts";
 
 function imagesOf(blocks: ContentBlock[]): ImageData[] {
 	return blocks.flatMap((c) =>
@@ -11,21 +9,14 @@ function imagesOf(blocks: ContentBlock[]): ImageData[] {
 	);
 }
 
-/** Shortens long strings (whole-artboard HTML) for display only; the model still gets the full arguments. */
-export function compactArgs(args: unknown): unknown {
-	if (typeof args === "string") return args.length > 1500 ? `${args.slice(0, 1500)}… (${args.length} chars)` : args;
-	if (Array.isArray(args)) return args.map(compactArgs);
-	if (args && typeof args === "object") return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, compactArgs(v)]));
-	return args;
-}
-
+/** A tool result's text and images, capped for the chat panel. */
 export function summarizeResult(content: ContentBlock[] | undefined): { text: string; images: ImageData[] } {
 	const blocks = content ?? [];
 	const text = blocks
 		.filter((c) => c.type === "text")
 		.map((c) => c.text ?? "")
 		.join("\n");
-	return { text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text, images: imagesOf(blocks).slice(0, 4) };
+	return summarizeOutput(text, imagesOf(blocks));
 }
 
 export function buildTranscript(messages: OmpMessage[]): TranscriptItem[] {
