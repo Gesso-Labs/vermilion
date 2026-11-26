@@ -90,7 +90,14 @@ Each design below was generated from a single prompt. The agent found the real p
 
 ## Getting started
 
-Requirements: [Bun](https://bun.sh) 1.4+, and [omp](https://github.com/can1357/oh-my-pi) installed globally and logged in to at least one model provider (`bun install -g @oh-my-pi/pi-coding-agent`, then `/login` inside `omp`).
+Requirements: [Bun](https://bun.sh) 1.4+, and one agent:
+
+| Agent             | Setup                                                                                                                                                                          | Start with                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| **omp** (default) | Install [omp](https://github.com/can1357/oh-my-pi) globally and log in to at least one model provider (`bun install -g @oh-my-pi/pi-coding-agent`, then `/login` inside `omp`) | `bun run dev`                     |
+| **Claude Agent**  | Your own Anthropic API key from [console.anthropic.com](https://console.anthropic.com), in `ANTHROPIC_API_KEY`                                                                 | `STUDIO_AGENT=claude bun run dev` |
+
+The Claude Agent uses only the API key you provide, never a claude.ai login. Details: [packages/agent-claude](packages/agent-claude/README.md).
 
 ```bash
 bun install
@@ -99,10 +106,10 @@ bun run dev
 
 Open http://localhost:3000 (Next.js picks the next free port if 3000 is taken). `bun run dev` starts both processes:
 
-| Process | Address                | What it is           |
-| ------- | ---------------------- | -------------------- |
-| web     | http://localhost:3000  | The Next.js studio   |
-| agent   | ws://localhost:4317/ws | The omp agent server |
+| Process | Address                | What it is         |
+| ------- | ---------------------- | ------------------ |
+| web     | http://localhost:3000  | The Next.js studio |
+| agent   | ws://localhost:4317/ws | The agent server   |
 
 Other scripts (from the repository root):
 
@@ -116,7 +123,7 @@ Other scripts (from the repository root):
 | `bun run test:e2e`                | Browser tests (Playwright, starts the studio)                     |
 | `bun run screenshots`             | Regenerate the showcase images (see [scripts](scripts/README.md)) |
 
-The agent server accepts `--model <pattern>`, `--thinking <level>` and `--no-image-gen` (run it alone with `bun --filter @design-studio/agent-server dev`). Environment variables are listed in [`.env.example`](.env.example).
+The agent server accepts `--agent <omp|claude>` (or `STUDIO_AGENT`), `--model <pattern>`, `--thinking <level>` and `--no-image-gen` (run it alone with `bun --filter @design-studio/agent-server dev`). Environment variables are listed in [`.env.example`](.env.example).
 
 ## Project structure
 
@@ -136,7 +143,7 @@ packages/
 ├─ design-tools/           Design tools + system prompt shared by every agent
 ├─ agent-core/             Agent adapter interface
 ├─ agent-omp/              omp adapter
-├─ agent-claude/           (in progress) Claude Agent adapter, own API key
+├─ agent-claude/           Claude Agent adapter (Claude Agent SDK, your own API key)
 ├─ config/                 Shared tsconfig presets
 ├─ mcp-server/             (planned) Design tools over MCP for Claude Code, Cursor, Codex
 ├─ code-projects/          (planned) Real Next.js/React/Tailwind projects for websites and apps
