@@ -1,0 +1,26 @@
+{
+	"name": "@design-studio/agent-claude",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Agent adapter for the Claude Agent SDK, using your own Anthropic API key.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@anthropic-ai/claude-agent-sdk": "^0.3.332",
+		"@anthropic-ai/sdk": "^0.93.0",
+		"@modelcontextprotocol/sdk": "^1.29.0",
+		"@design-studio/agent-core": "workspace:*",
+		"@design-studio/protocol": "workspace:*",
+		"zod": "^4.1.0"
+	},
+	"devDependencies": {
+		"@design-studio/config": "workspace:*",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0"
+	}
+}
