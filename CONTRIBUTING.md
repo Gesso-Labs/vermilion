@@ -1,0 +1,63 @@
+# Contributing to Design Studio
+
+Thanks for helping! Design Studio is an HTML-native design tool with bring-your-own AI agents. Bug fixes, new features, agent adapters, kits, exporters, docs and design examples are all welcome.
+
+## Getting set up
+
+Requirements:
+
+- [Bun](https://bun.sh) 1.4 or newer
+- For the agent: [omp](https://github.com/can1357/oh-my-pi) installed globally (`bun install -g @oh-my-pi/pi-coding-agent`) and logged in to at least one model provider. The studio itself works without it.
+
+```bash
+git clone https://github.com/el-noir/studio.git
+cd studio
+bun install
+bun run dev        # studio on http://localhost:3000, agent server on ws://localhost:4317
+```
+
+## Repository layout
+
+```
+apps/web               Next.js studio app
+apps/agent-server      Agent server (omp SDK) bridging design tools to the studio
+packages/editor-engine Browser editor engine (canvas, panels, file I/O, in-browser agent tools)
+packages/protocol      Versioned studio ↔ agent-server message schemas
+packages/document      Project file format, versioning and migrations
+docs/                  Roadmap, architecture, showcase screenshots and designs
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together and [docs/ROADMAP.md](docs/ROADMAP.md) for where the project is going.
+
+## Before you open a pull request
+
+Run the same checks as CI:
+
+```bash
+bun run typecheck   # every workspace
+bun run lint        # Biome lint + format check (bun run format fixes formatting)
+bun test            # unit tests
+bun run build       # production build of the studio
+```
+
+Guidelines:
+
+- **Keep pull requests focused.** One change per PR; open an issue first for larger features so we can agree on the approach.
+- **TypeScript, strict.** No `any`, no `@ts-ignore`. Validate untrusted input (network messages, files, agent tool arguments) with the schemas in `packages/protocol` and `packages/document`.
+- **Tests for behaviour.** Add tests for parsing, migrations, geometry and other logic that can break in ways users would notice. Put them in the package's `test/` folder.
+- **Protocol changes.** Any breaking change to `packages/protocol` must bump `PROTOCOL_VERSION`.
+- **File format changes.** Changes to the project file format bump `PROJECT_VERSION` in `packages/document` and add a migration from the previous version, with a test.
+- **Commits.** Write clear, imperative commit messages ("Add stroke dash controls"). Update `CHANGELOG.md` under _Unreleased_ for user-visible changes.
+- **UI changes.** Include a screenshot or short recording in the PR.
+
+## Reporting bugs and requesting features
+
+Use the issue templates. For bugs, include steps to reproduce, what you expected and what happened, plus your browser and OS. For security issues, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+## Code of conduct
+
+This project follows the [Code of Conduct](CODE_OF_CONDUCT.md). By participating you agree to uphold it.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).

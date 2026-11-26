@@ -1,0 +1,23 @@
+name: New agent adapter
+description: Propose support for another AI agent or model provider.
+labels: ["agents", "enhancement"]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent or SDK
+      placeholder: e.g. OpenAI Agents SDK, Gemini, a local model runner
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How would it connect?
+      description: SDK, CLI, MCP client… How are custom tools registered, and how do users authenticate?
+    validations:
+      required: true
+  - type: textarea
+    id: terms
+    attributes:
+      label: Licensing and terms
+      description: Any license, branding or authentication rules the integration must follow.

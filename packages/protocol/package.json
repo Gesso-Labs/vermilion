@@ -1,0 +1,20 @@
+{
+	"name": "@design-studio/protocol",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Versioned message schemas between the studio and the agent server.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"zod": "^4.1.0"
+	},
+	"devDependencies": {
+		"@types/bun": "latest",
+		"typescript": "^5.9.0"
+	}
+}
