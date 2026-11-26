@@ -1,8 +1,13 @@
 /* Design Studio: the agent panel. A chat UI connected over WebSocket to the agent server
-   (apps/agent-server), which runs an omp agent session; the agent's design_* tool calls come back here
-   and run against the live document. Every message is validated with @design-studio/protocol. */
-import { type ClientMessage, type ModelInfo, PROTOCOL_VERSION, ServerMessage, type TranscriptItem } from "@design-studio/protocol";
+   (apps/agent-server), which runs the chosen agent's session; the agent's design_* tool calls come back here
+   and run against the live document. Every message is validated with @design-studio/protocol. The
+   connection and agent state live in agentStore (StudioApi.agent); this module renders them and the chat. */
+import { type ClientMessage, ImageData, PROTOCOL_VERSION, ServerMessage, type TranscriptItem } from "@design-studio/protocol";
+import type { AgentSnapshot } from "../api";
+import { brandContext, brandStore } from "../brand";
 import { S } from "../engine/core";
+import { openAgentSettings } from "../shell-events";
+import { agentStore, agentUrlOverride, protocolMismatch } from "./agent-store";
 import { isRecord, optString, type ToolImage } from "./agent-tools";
 
 declare module "../engine/core" {
@@ -10,6 +15,13 @@ declare module "../engine/core" {
 		/** Shows or hides the agent panel (default: toggles it) and remembers the choice. */
 		toggleAgentPanel(open?: boolean): void;
 		initAgentPanel(): void;
+		/** Sends a message to the agent server; false when it isn't connected. */
+		sendToAgent(msg: ClientMessage): boolean;
+		/**
+		 * Sends a prompt as if typed in the panel (studio + brand context, attachments). It waits in the
+		 * composer and goes out by itself once an agent is connected and ready.
+		 */
+		promptAgent(text: string, images?: ImageData[]): void;
 	}
 }
 
@@ -17,17 +29,14 @@ type ToolCallMessage = Extract<ServerMessage, { type: "tool_call" }>;
 
 type ToolStatus = NonNullable<TranscriptItem["status"]>;
 
-/** Sends a validated-by-type message to the agent server (no-op while disconnected). */
-const post = (msg: ClientMessage) => ws?.send(JSON.stringify(msg));
+/** Sends a validated-by-type message to the agent server; false while disconnected. */
+const post = (msg: ClientMessage) => {
+	if (ws?.readyState !== WebSocket.OPEN) return false;
+	ws.send(JSON.stringify(msg));
+	return true;
+};
 
 // ---------- Panel state ----------
-interface AgentState {
-	harness?: string;
-	models: ModelInfo[];
-	model?: { provider: string; id: string } | null;
-	thinking?: string;
-	thinkingLevels: string[];
-}
 
 /** An image attached to the next prompt; `url` is the data URL used for the preview. */
 interface Attachment extends ToolImage {
@@ -55,6 +64,9 @@ interface PanelElements {
 	log: HTMLElement;
 	input: HTMLTextAreaElement;
 	send: HTMLButtonElement;
+	attach: HTMLButtonElement;
+	title: HTMLElement;
+	config: HTMLElement;
 	model: HTMLSelectElement;
 	thinking: HTMLSelectElement;
 	conn: HTMLElement;
@@ -65,10 +77,15 @@ interface PanelElements {
 	visionWarning: HTMLElement;
 	working: HTMLDivElement;
 	empty: HTMLDivElement;
+	noAgent: HTMLDivElement;
 }
 
-const AGENT_URL = process.env.NEXT_PUBLIC_AGENT_URL || "ws://localhost:4317/ws";
+const DEFAULT_AGENT_URL = process.env.NEXT_PUBLIC_AGENT_URL || "ws://localhost:4317/ws";
+/** The agent server URL (DEFAULT_AGENT_URL unless overridden with ?agentUrl=…); set by initAgentPanel. */
+let agentUrl = DEFAULT_AGENT_URL;
 let everConnected = false;
+/** Why the panel can't chat right now (shown while not online). */
+let offlineMessage = "Connecting to the agent server…";
 const TOOL_LABELS: Record<string, string> = {
 	design_read: "Reading the design",
 	design_render: "Looking at the design",
@@ -95,9 +112,11 @@ const SUGGESTIONS = [
 ];
 
 let ws: WebSocket | null = null;
-let connected = false;
 let busy = false;
-let state: AgentState = { models: [], thinkingLevels: [] };
+/** A prompt from `S.promptAgent` waits in the composer until an agent is ready. */
+let autoSend = false;
+/** The snapshot the panel last rendered. */
+let shown: AgentSnapshot | null = null;
 let last: StreamBlock | null = null;
 let runSnapshot: string | null = null;
 let includeSelection = true;
@@ -331,7 +350,7 @@ function addRunFooter(cost: number | undefined, snapshot: string | null) {
 }
 
 function renderTranscript(items: TranscriptItem[] | undefined) {
-	for (const n of [...el.log.children]) if (n !== el.working && n !== el.empty) n.remove();
+	for (const n of [...el.log.children]) if (n !== el.working && n !== el.empty && n !== el.noAgent) n.remove();
 	toolCards.clear();
 	last = null;
 	for (const item of items || []) {
@@ -342,35 +361,35 @@ function renderTranscript(items: TranscriptItem[] | undefined) {
 		else if (item.kind === "error") addNotice(item.text ?? "", "error");
 	}
 	last = null;
-	el.empty.hidden = !!items?.length;
+	el.empty.hidden = !!items?.length || !el.noAgent.hidden;
 	scrollDown(true);
 }
 
 // ---------- Header & composer ----------
-function renderConfig() {
-	const groups = new Map<string, ModelInfo[]>();
-	for (const m of state.models) {
-		let models = groups.get(m.provider);
-		if (!models) {
-			models = [];
-			groups.set(m.provider, models);
+function renderConfig({ models, model, thinking, thinkingLevels }: AgentSnapshot) {
+	const groups = new Map<string, AgentSnapshot["models"]>();
+	for (const m of models) {
+		let group = groups.get(m.provider);
+		if (!group) {
+			group = [];
+			groups.set(m.provider, group);
 		}
-		models.push(m);
+		group.push(m);
 	}
 	el.model.replaceChildren(
-		...[...groups].map(([provider, models]) =>
+		...[...groups].map(([provider, group]) =>
 			S.h(
 				"optgroup",
 				{ label: provider },
-				models.map((m) => S.h("option", { value: `${m.provider}/${m.id}` }, `${m.name}${m.vision ? "" : " (can't see images)"}`)),
+				group.map((m) => S.h("option", { value: `${m.provider}/${m.id}` }, `${m.name}${m.vision ? "" : " (can't see images)"}`)),
 			),
 		),
 	);
-	if (state.model) el.model.value = `${state.model.provider}/${state.model.id}`;
-	el.thinking.replaceChildren(...state.thinkingLevels.map((l) => S.h("option", { value: l }, `Thinking: ${l}`)));
-	el.thinking.value = state.thinking || "auto";
-	const model = state.model;
-	const current = model && state.models.find((m) => m.provider === model.provider && m.id === model.id);
+	if (model) el.model.value = `${model.provider}/${model.id}`;
+	el.thinking.replaceChildren(...thinkingLevels.map((l) => S.h("option", { value: l }, `Thinking: ${l}`)));
+	el.thinking.value = thinking || "auto";
+	el.thinking.hidden = !thinkingLevels.length;
+	const current = model && models.find((m) => m.provider === model.provider && m.id === model.id);
 	el.visionWarning.hidden = !current || current.vision;
 }
 
@@ -381,11 +400,17 @@ function setBusy(value: boolean) {
 	if (busy) scrollDown();
 }
 
+/** An agent is connected and can take prompts. */
+function ready() {
+	const snap = agentStore.getSnapshot();
+	return snap.connection === "online" && snap.agent !== null && snap.pending !== "agent";
+}
+
 function updateSendButton() {
 	const hasText = !!el.input.value.trim() || attachments.length > 0;
 	el.send.textContent = busy ? (hasText ? "Steer" : "Stop") : "Send";
 	el.send.classList.toggle("danger", busy && !hasText);
-	el.send.disabled = !connected || (!busy && !hasText);
+	el.send.disabled = !ready() || (!busy && !hasText);
 	el.send.title = busy ? (hasText ? "Send this now to redirect the agent while it works" : "Stop the agent") : "Send (Enter)";
 }
 
@@ -458,6 +483,8 @@ function contextText() {
 	if (includeSelection && sel.length) {
 		lines.push(`Selected layers: ${sel.map((e) => `${e.id} ("${S.nameOf(e)}", ${S.typeOf(e)})`).join(", ")}.`);
 	}
+	const brand = brandContext(brandStore.getSnapshot());
+	if (brand) lines.push(brand);
 	return lines.join("\n");
 }
 
@@ -467,10 +494,11 @@ function send() {
 		post({ type: "abort" });
 		return;
 	}
-	if (!connected || !ws || (!text && !attachments.length)) return;
+	if (!ready() || (!text && !attachments.length)) return;
 	const images = attachments.map(({ data, mimeType }) => ({ data, mimeType }));
+	if (!post({ type: "prompt", text: text || "Use the attached image(s) as the brief.", images, context: contextText() })) return;
+	autoSend = false;
 	addUser(text, attachments);
-	post({ type: "prompt", text: text || "Use the attached image(s) as the brief.", images, context: contextText() });
 	el.input.value = "";
 	attachments = [];
 	renderAttachments();
@@ -483,16 +511,54 @@ function autosize() {
 	el.input.style.height = `${Math.min(el.input.scrollHeight, 200)}px`;
 }
 
-// ---------- Connection ----------
-function setConnection(ok: boolean, message?: string) {
-	connected = ok;
-	el.conn.classList.toggle("ok", ok);
-	el.conn.title = ok ? `Connected to the agent (${state.harness || "omp"})` : "Agent server not connected";
-	el.offline.hidden = ok;
-	if (message) el.offlineText.textContent = message;
+// ---------- Agent state ----------
+const CONNECTION_TITLES: Record<AgentSnapshot["connection"], string> = {
+	connecting: "Connecting to the agent server…",
+	online: "Connected to the agent server",
+	offline: "Agent server not connected",
+	incompatible: "The agent server is a different version",
+};
+
+/** True when the log shows chat items (not just the built-in placeholders). */
+const hasChat = () => [...el.log.children].some((n) => n !== el.working && n !== el.empty && n !== el.noAgent);
+
+/** Renders the header, config, empty states and composer from the agent snapshot (on every change). */
+function renderAgent() {
+	const snap = agentStore.getSnapshot();
+	const prev = shown;
+	if (prev === snap) return;
+	shown = snap;
+	const online = snap.connection === "online";
+	el.conn.classList.toggle("ok", online);
+	el.conn.dataset.state = snap.connection;
+	el.conn.title = online && snap.harness ? `Connected to ${snap.harness}` : CONNECTION_TITLES[snap.connection];
+	el.offline.hidden = online;
+	if (!online) el.offlineText.textContent = offlineMessage;
+	el.title.textContent = snap.agent?.name || "Agent";
+
+	const noAgent = online && !snap.agent;
+	el.noAgent.hidden = !noAgent;
+	el.empty.hidden = noAgent || hasChat();
+	el.config.style.display = online && snap.agent ? "" : "none"; // .agent-config's display:flex beats [hidden]
+	if (
+		!prev ||
+		prev.models !== snap.models ||
+		prev.model !== snap.model ||
+		prev.thinking !== snap.thinking ||
+		prev.thinkingLevels !== snap.thinkingLevels
+	) {
+		renderConfig(snap);
+	}
+
+	const canChat = ready();
+	el.input.disabled = !canChat;
+	el.attach.disabled = !canChat;
+	if (!online && busy) setBusy(false);
 	updateSendButton();
+	if (canChat && autoSend) send();
 }
 
+// ---------- Connection ----------
 async function onToolCall(msg: ToolCallMessage) {
 	try {
 		post({ type: "tool_result", id: msg.id, result: await S.runAgentTool(msg.name, msg.args) });
@@ -504,14 +570,6 @@ async function onToolCall(msg: ToolCallMessage) {
 function onMessage(msg: ServerMessage) {
 	switch (msg.type) {
 		case "state":
-			state = {
-				harness: msg.harness,
-				models: msg.models,
-				model: msg.model,
-				thinking: msg.thinking,
-				thinkingLevels: msg.thinkingLevels,
-			};
-			renderConfig();
 			if (msg.transcript) renderTranscript(msg.transcript);
 			setBusy(msg.busy);
 			break;
@@ -552,43 +610,52 @@ function onMessage(msg: ServerMessage) {
 }
 
 function connect() {
-	const socket = new WebSocket(AGENT_URL);
+	const socket = new WebSocket(agentUrl);
 	ws = socket;
-	let versionMismatch: string | null = null;
+	let incompatible = false;
 	socket.onopen = () => {
 		everConnected = true;
-		setConnection(true);
 	};
 	socket.onmessage = (e: MessageEvent<unknown>) => {
 		if (typeof e.data !== "string") return;
-		const parsed = ServerMessage.safeParse(JSON.parse(e.data));
+		let raw: unknown;
+		try {
+			raw = JSON.parse(e.data);
+		} catch {
+			console.warn("Ignored a message from the agent server that isn't JSON");
+			return;
+		}
+		// Checked before validation: another version's `state` doesn't match this version's schema at all.
+		const otherVersion = protocolMismatch(raw);
+		if (otherVersion !== null) {
+			incompatible = true;
+			offlineMessage =
+				`The studio and the agent server at ${agentUrl} are different versions ` +
+				`(protocol ${PROTOCOL_VERSION} vs ${otherVersion || "unknown"}).\n\n` +
+				"Update both from the same checkout and restart with:\n  bun run dev";
+			socket.close();
+			agentStore.dispatch({ type: "connection", connection: "incompatible" });
+			return;
+		}
+		const parsed = ServerMessage.safeParse(raw);
 		if (!parsed.success) {
 			console.warn("Ignored an invalid message from the agent server", parsed.error.issues);
 			return;
 		}
-		const msg = parsed.data;
-		if (msg.type === "state" && msg.protocol !== PROTOCOL_VERSION) {
-			versionMismatch =
-				`The studio and the agent server are different versions (protocol ${PROTOCOL_VERSION} vs ${msg.protocol}).\n\n` +
-				"Update both from the same checkout and restart with:\n  bun run dev";
-			socket.close();
-			return;
-		}
-		onMessage(msg);
+		agentStore.dispatch(parsed.data);
+		onMessage(parsed.data);
 	};
 	socket.onclose = () => {
-		ws = null;
+		if (ws === socket) ws = null;
 		setBusy(false);
-		if (versionMismatch) {
-			setConnection(false, versionMismatch);
-			return; // reconnecting can't fix a version mismatch
-		}
-		setConnection(
-			false,
-			everConnected
-				? "Lost the connection to the agent server. Reconnecting…"
-				: `The agent server isn't running (${AGENT_URL}).\n\nStart everything from the repository root with:\n  bun run dev`,
-		);
+		if (incompatible) return; // reconnecting can't fix a version mismatch
+		const wasOnline = agentStore.getSnapshot().connection === "online";
+		offlineMessage = everConnected
+			? "Lost the connection to the agent server. Reconnecting…"
+			: `The agent server isn't running (${agentUrl}).\n\nStart everything from the repository root with:\n  bun run dev`;
+		agentStore.dispatch({ type: "connection", connection: wasOnline ? "connecting" : "offline" });
+		shown = null; // the message may change while the snapshot stays the same
+		renderAgent();
 		setTimeout(connect, 2000);
 	};
 }
@@ -629,10 +696,24 @@ S.initAgentPanel = () => {
 			),
 		),
 	);
+	const noAgent = S.h(
+		"div",
+		{ class: "agent-empty agent-no-agent", hidden: true },
+		S.h("div", { class: "agent-empty-title" }, S.icon("sliders", 22), "Choose an agent to start"),
+		S.h(
+			"p",
+			{},
+			"Vermilion designs with the agent you pick: omp, or Claude Agent with your own Anthropic API key. You can switch any time.",
+		),
+		S.h("button", { type: "button", class: "btn primary", onclick: () => openAgentSettings.emit() }, "Choose an agent"),
+	);
 	el = {
 		log: S.$("#agentLog"),
 		input: S.$<HTMLTextAreaElement>("#agentInput"),
 		send: S.$<HTMLButtonElement>("#agentSend"),
+		attach: S.$<HTMLButtonElement>("#agentAttach"),
+		title: S.$("#agentTitle"),
+		config: S.$("#agentConfig"),
 		model: S.$<HTMLSelectElement>("#agentModel"),
 		thinking: S.$<HTMLSelectElement>("#agentThinking"),
 		conn: S.$("#agentConn"),
@@ -643,10 +724,12 @@ S.initAgentPanel = () => {
 		visionWarning: S.$("#agentVision"),
 		working,
 		empty,
+		noAgent,
 	};
-	el.log.append(el.empty, el.working);
+	el.log.append(el.noAgent, el.empty, el.working);
 
 	S.$("#agentIcon").replaceChildren(S.icon("sparkles", 16));
+	S.$("#agentSettings").replaceChildren(S.icon("sliders", 15));
 	S.$("#agentNew").replaceChildren(S.icon("plus", 15));
 	S.$("#agentClose").replaceChildren(S.icon("close", 15));
 	S.$("#agentAttach").replaceChildren(S.icon("image", 16));
@@ -681,13 +764,14 @@ S.initAgentPanel = () => {
 		e.preventDefault();
 		void addAttachments([...(e.dataTransfer?.files ?? [])]);
 	});
-	S.$("#agentAttach").addEventListener("click", async () => addAttachments(await S.pickFiles("image/*", true)));
+	el.attach.addEventListener("click", async () => addAttachments(await S.pickFiles("image/*", true)));
 	S.$("#agentNew").addEventListener("click", () => {
-		if (!connected || !ws) return;
+		if (!ready()) return;
 		post({ type: "new_chat" });
 		attachments = [];
 		renderAttachments();
 	});
+	S.$("#agentSettings").addEventListener("click", () => openAgentSettings.emit());
 	S.$("#agentClose").addEventListener("click", () => S.toggleAgentPanel(false));
 	S.$("#agentToggle").addEventListener("click", () => S.toggleAgentPanel());
 	el.model.addEventListener("change", () => {
@@ -699,6 +783,27 @@ S.initAgentPanel = () => {
 	S.on("selection", renderContext);
 	S.toggleAgentPanel(S.settings.agentOpen);
 	renderContext();
-	setConnection(false, "Connecting to the agent server…");
+
+	const override = agentUrlOverride(window.location.search);
+	if (override) agentUrl = override;
+	else if (new URLSearchParams(window.location.search).has("agentUrl")) {
+		console.warn(`Ignored ?agentUrl: only ws://localhost or ws://127.0.0.1 URLs are accepted. Using ${agentUrl}.`);
+	}
+	agentStore.subscribe(renderAgent);
+	renderAgent();
 	connect();
+};
+
+S.sendToAgent = post;
+
+S.promptAgent = (text, images = []) => {
+	const parsed = ImageData.array().max(20).safeParse(images);
+	if (!parsed.success) throw new Error("Prompt images must be base64 image data (at most 20).");
+	S.toggleAgentPanel(true);
+	el.input.value = text;
+	attachments = parsed.data.map((img) => ({ ...img, url: imageSrc(img) }));
+	renderAttachments();
+	autosize();
+	autoSend = true;
+	if (ready()) send();
 };

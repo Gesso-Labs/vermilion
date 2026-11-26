@@ -1,5 +1,7 @@
 /* Design Studio: commands, menus, context menu, toolbar, keyboard shortcuts, clipboard and startup. */
+import { brandStore, parseBrandKit } from "../brand";
 import { type HChild, type Layer, S, type Settings } from "../engine/core";
+import { openAgentSettings, openOnboarding } from "../shell-events";
 
 declare module "../engine/core" {
 	interface Studio {
@@ -271,6 +273,8 @@ const TOOLS: [tool: string, icon: string, label: string, key: string][] = [
 for (const [tool, , label, key] of TOOLS) cmd(`tool-${tool}`, { label, keys: key, run: () => S.setTool(tool) });
 
 cmd("shortcuts", { label: "Keyboard shortcuts", keys: "?", aliases: ["Shift+/"], run: () => openShortcuts() });
+cmd("run-setup", { label: "Run setup again", run: () => openOnboarding.emit() });
+cmd("agent-settings", { label: "Agent settings…", run: () => openAgentSettings.emit() });
 
 // ---------- Keyboard ----------
 const normalize = (label: string) => {
@@ -445,7 +449,7 @@ const MENUS: [string, string[]][] = [
 			"toggle-agent",
 		],
 	],
-	["Help", ["shortcuts"]],
+	["Help", ["run-setup", "agent-settings", "-", "shortcuts"]],
 ];
 
 let openMenu: { btn: HTMLElement | null; menu: HTMLElement } | null = null;
@@ -714,6 +718,10 @@ export async function startApp() {
 
 	const saved = await S.loadSaved();
 	if (saved?.settings) Object.assign(S.settings, saved.settings);
+	const brand = S.settings.brand == null ? null : parseBrandKit(S.settings.brand);
+	if (brand && !brand.ok) console.warn(`Ignored the saved brand kit: ${brand.error}`);
+	S.settings.brand = brand?.ok ? brand.kit : null;
+	brandStore.replace(S.settings.brand);
 	try {
 		S.applyArtboardHTML(saved?.artboard || TEMPLATE_NIKE());
 	} catch (err) {

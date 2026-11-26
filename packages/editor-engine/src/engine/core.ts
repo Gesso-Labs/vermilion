@@ -10,6 +10,8 @@
 
    src/index.ts imports the modules in dependency order, so every member exists before startup. */
 
+import type { BrandKit } from "../api";
+
 /** A layer is any element child of the artboard or of a group (div, img, svg wrapper…). */
 export type Layer = HTMLElement;
 
@@ -35,6 +37,8 @@ export interface Settings {
 	codeTab: "element" | "artboard";
 	constrain: boolean;
 	agentOpen: boolean;
+	/** The user's brand kit (validated on load, see src/brand.ts). */
+	brand: BrandKit | null;
 }
 
 export interface ViewState {
@@ -196,6 +200,7 @@ export const S = {
 		codeTab: "element",
 		constrain: false,
 		agentOpen: true,
+		brand: null,
 	},
 	editingText: null,
 	clipboard: "",
@@ -344,6 +349,7 @@ S.ICONS = {
 	upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
 	sparkles:
 		'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
+	sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
 };
 
 S.icon = (name, size = 16) => {
