@@ -9,8 +9,11 @@ const flag = (name: string) => {
 
 export const config = {
 	port: Number(flag("port") ?? process.env.AGENT_PORT ?? 4317),
-	/** Which agent runs the design session: a provider id from providers.ts (`--agent` or STUDIO_AGENT). */
-	agent: flag("agent") ?? process.env.STUDIO_AGENT ?? "omp",
+	/**
+	 * The agent to start when the user hasn't chosen one in the studio yet: a provider id from providers.ts (`--agent` or
+	 * STUDIO_AGENT). Without it (or when it can't run) the first available agent starts.
+	 */
+	agent: flag("agent") ?? process.env.STUDIO_AGENT,
 	/**
 	 * Studio origins allowed to open the WebSocket, so other websites can't drive the agent. By default any
 	 * localhost / 127.0.0.1 port is allowed (Next.js picks another port when 3000 is busy); STUDIO_ORIGINS
@@ -24,6 +27,8 @@ export const config = {
 		if (explicit?.length) return explicit.includes(origin);
 		return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 	},
+	/** `--model` and `--thinking` are adapter-specific, so they apply to the `--agent` agent only (omp when none is named). */
+	flagsAgent: flag("agent") ?? process.env.STUDIO_AGENT ?? "omp",
 	modelPattern: flag("model"),
 	thinking: flag("thinking"),
 	imageGen: !argv.includes("--no-image-gen"),

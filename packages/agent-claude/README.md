@@ -4,7 +4,7 @@ The **Claude Agent** adapter: runs the studio's design agent on the [Claude Agen
 
 ## Setup
 
-1. Create an API key at [console.anthropic.com](https://console.anthropic.com) and set it for the agent server:
+1. Create an API key at [console.anthropic.com](https://console.anthropic.com/settings/keys) and give it to the agent server, either in the studio (**Agent settings** or the setup flow: the key is saved on the server's machine in `~/.vermilion/agent-server.json`, never in the browser) or in the server's environment, which wins over a saved key:
 
    ```sh
    # macOS / Linux
@@ -15,7 +15,9 @@ The **Claude Agent** adapter: runs the studio's design agent on the [Claude Agen
 
 2. `bun install` at the repo root. Nothing else is needed: the SDK spawns a native agent binary that ships as an optional per-platform npm package (`@anthropic-ai/claude-agent-sdk-<platform>-<arch>`, e.g. `claude.exe` from `…-win32-x64` on Windows). You do not need Node.js, Git Bash or a global install of any Anthropic CLI. If your package manager skipped optional dependencies, `detect()` reports the missing binary.
 
-Only `ANTHROPIC_API_KEY` is used. A claude.ai login, subscription, OAuth token or Bedrock/Vertex/Foundry setting on the same machine is never picked up (see Isolation). `detect()` returns _unavailable_ with "Set ANTHROPIC_API_KEY to your Anthropic API key (console.anthropic.com)" when the key is missing, otherwise the SDK version.
+Only that API key is used. A claude.ai login, subscription, OAuth token or Bedrock/Vertex/Foundry setting on the same machine is never picked up (see Isolation).
+
+`detect(context)` takes the key from `ANTHROPIC_API_KEY`, else from `context.apiKeys.anthropic` (the saved key), and reports it in `apiKey` (`set`, `source`, and where to get one). Without a key it is _unavailable_ with "Add your Anthropic API key (console.anthropic.com) to use the Claude Agent." With one, it checks the key once with a Models API call (6 s timeout; the answer is cached per key for the life of the process): a rejected key (401/403) makes it _unavailable_ with "That API key was rejected. Check it at console.anthropic.com."; when the API can't be reached it stays _available_ and says the key couldn't be verified (checked again on the next `detect`). Otherwise the detail is the SDK version.
 
 ## What the agent gets
 

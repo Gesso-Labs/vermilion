@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ClientMessage, describeIssues, ServerMessage } from "../src/index.ts";
+import { ClientMessage, describeIssues, PROTOCOL_VERSION, ServerMessage, StateMessage } from "../src/index.ts";
 
 describe("ClientMessage", () => {
 	test("accepts a prompt and defaults its images", () => {
@@ -26,21 +26,104 @@ describe("ClientMessage", () => {
 		});
 		expect(msg.type).toBe("tool_result");
 	});
+
+	test("accepts set_agent with an id and rejects an empty or missing one", () => {
+		expect(ClientMessage.parse({ type: "set_agent", id: "claude" })).toEqual({ type: "set_agent", id: "claude" });
+		expect(ClientMessage.safeParse({ type: "set_agent", id: "" }).success).toBe(false);
+		expect(ClientMessage.safeParse({ type: "set_agent" }).success).toBe(false);
+		expect(ClientMessage.safeParse({ type: "set_agent", id: 3 }).success).toBe(false);
+	});
+
+	test("accepts set_api_key, trimming the key, and null to remove it", () => {
+		expect(ClientMessage.parse({ type: "set_api_key", provider: "anthropic", key: "  sk-ant-abc \n" })).toEqual({
+			type: "set_api_key",
+			provider: "anthropic",
+			key: "sk-ant-abc",
+		});
+		expect(ClientMessage.parse({ type: "set_api_key", provider: "anthropic", key: null })).toEqual({
+			type: "set_api_key",
+			provider: "anthropic",
+			key: null,
+		});
+	});
+
+	test("rejects set_api_key for other providers, blank, missing or over-long keys", () => {
+		const reject = (msg: unknown) => expect(ClientMessage.safeParse(msg).success).toBe(false);
+		reject({ type: "set_api_key", provider: "openai", key: "sk-abc" });
+		reject({ type: "set_api_key", provider: "anthropic", key: "   " });
+		reject({ type: "set_api_key", provider: "anthropic", key: "" });
+		reject({ type: "set_api_key", provider: "anthropic" });
+		reject({ type: "set_api_key", provider: "anthropic", key: 42 });
+		reject({ type: "set_api_key", provider: "anthropic", key: "k".repeat(513) });
+		expect(ClientMessage.safeParse({ type: "set_api_key", provider: "anthropic", key: "k".repeat(512) }).success).toBe(true);
+	});
+
+	test("accepts refresh_agents", () => {
+		expect(ClientMessage.parse({ type: "refresh_agents" })).toEqual({ type: "refresh_agents" });
+	});
 });
 
 describe("ServerMessage", () => {
-	test("requires the protocol version on state messages", () => {
-		const state = {
-			type: "state",
-			harness: "omp",
-			models: [],
-			model: null,
-			thinking: "auto",
-			thinkingLevels: ["auto"],
-			imageGen: false,
-			busy: false,
+	const idle = {
+		type: "state",
+		protocol: PROTOCOL_VERSION,
+		agent: null,
+		agents: [
+			{ id: "omp", name: "omp", description: "Your omp setup.", available: false, detail: "Install omp" },
+			{
+				id: "claude",
+				name: "Claude Agent",
+				description: "Your own API key.",
+				available: false,
+				detail: "Add your key",
+				apiKey: { provider: "anthropic", set: false, url: "https://console.anthropic.com/settings/keys" },
+			},
+		],
+		harness: "",
+		models: [],
+		model: null,
+		thinking: "",
+		thinkingLevels: [],
+		imageGen: false,
+		busy: false,
+		transcript: [],
+	};
+
+	test("is protocol version 2", () => {
+		expect(PROTOCOL_VERSION).toBe(2);
+	});
+
+	test("accepts a state without a running agent", () => {
+		expect(ServerMessage.parse(idle)).toEqual(StateMessage.parse(idle));
+	});
+
+	test("accepts a state with a running agent", () => {
+		const running = {
+			...idle,
+			agent: { id: "omp", name: "omp" },
+			harness: "omp 19.1.1",
+			models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Claude Sonnet 5", vision: true }],
+			model: { provider: "anthropic", id: "claude-sonnet-5" },
+			thinking: "medium",
+			thinkingLevels: ["off", "low", "medium", "high"],
 		};
-		expect(ServerMessage.safeParse(state).success).toBe(false);
-		expect(ServerMessage.safeParse({ ...state, protocol: 1 }).success).toBe(true);
+		expect(ServerMessage.safeParse(running).success).toBe(true);
+	});
+
+	test("requires the protocol version, the agent and the agent list on state messages", () => {
+		const { protocol: _protocol, ...noProtocol } = idle;
+		const { agent: _agent, ...noAgent } = idle;
+		const { agents: _agents, ...noAgents } = idle;
+		expect(ServerMessage.safeParse(noProtocol).success).toBe(false);
+		expect(ServerMessage.safeParse(noAgent).success).toBe(false);
+		expect(ServerMessage.safeParse(noAgents).success).toBe(false);
+	});
+
+	test("rejects agents without a description or with another key provider", () => {
+		const [omp, claude] = idle.agents;
+		const { description: _description, ...noDescription } = omp ?? {};
+		expect(ServerMessage.safeParse({ ...idle, agents: [noDescription] }).success).toBe(false);
+		const otherProvider = { ...claude, apiKey: { provider: "openai", set: true, url: "https://example.com" } };
+		expect(ServerMessage.safeParse({ ...idle, agents: [otherProvider] }).success).toBe(false);
 	});
 });

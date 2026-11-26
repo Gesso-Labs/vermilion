@@ -239,7 +239,7 @@ export class ClaudeSession implements AgentSession {
 			if (msg.apiKeySource !== "ANTHROPIC_API_KEY") {
 				this.closeActive();
 				this.sessionId = undefined;
-				const message = `Stopped: the Claude Agent is not using your ANTHROPIC_API_KEY (credential source: ${msg.apiKeySource}).`;
+				const message = `Stopped: the Claude Agent is not using your Anthropic API key (credential source: ${msg.apiKeySource}).`;
 				this.emit([...this.mapper.reportError(message), ...this.mapper.endRun("Stopped.")]);
 				return;
 			}

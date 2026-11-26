@@ -1,29 +1,59 @@
 /**
- * Design Studio agent server.
+ * Vermilion agent server.
  *
- * Runs an AI design agent (omp, Claude Agent, … see src/providers.ts) and connects it to the open studio
- * tab over a WebSocket: the agent gets the design_* tools, which execute inside the studio, and the studio
- * gets the agent's transcript. The studio UI is apps/web.
+ * Runs an AI design agent (omp, Claude Agent, … see src/providers.ts) and connects it to the open studio tab over a
+ * WebSocket: the agent gets the design_* tools, which execute inside the studio, and the studio gets the agent's
+ * transcript. The studio chooses the agent and saves API keys over the same connection; the choice and the keys are
+ * kept in ~/.vermilion/agent-server.json (VERMILION_CONFIG overrides the path). The studio UI is apps/web.
  *
  *   bun src/index.ts [--agent omp|claude] [--port 4317] [--model <pattern>] [--thinking <level>] [--no-image-gen]
  */
+import { mkdir } from "node:fs/promises";
 import { errorText } from "@design-studio/agent-core";
+import { DESIGN_SYSTEM_PROMPT, DESIGN_TOOLS } from "@design-studio/design-tools";
+import { createToolExecutor } from "@design-studio/design-tools/server";
 import { ClientMessage, describeIssues, type ServerMessage } from "@design-studio/protocol";
 import { config } from "./config.ts";
-import { addClient, type Client, removeClient } from "./lib/bridge.ts";
-import { type Hub, startHub } from "./lib/hub.ts";
+import { addClient, broadcast, type Client, callStudio, removeClient, setActiveClient, settleToolCall } from "./lib/bridge.ts";
+import { createHub } from "./lib/hub.ts";
+import { createUserConfigStore, userConfigPath } from "./lib/user-config.ts";
+import { providers } from "./providers.ts";
 
 const send = (ws: Client, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
-console.log(`Starting the ${config.agent} agent…`);
-let hub: Hub;
+await mkdir(config.workDir, { recursive: true });
+const execute = createToolExecutor(callStudio);
+const store = createUserConfigStore(userConfigPath());
+
+const hub = createHub<Client>({
+	providers,
+	store,
+	preferredAgent: config.agent,
+	sessionOptions: (provider) => {
+		const flags = provider.id === config.flagsAgent;
+		return {
+			tools: DESIGN_TOOLS,
+			execute,
+			systemPrompt: DESIGN_SYSTEM_PROMPT,
+			workDir: config.workDir,
+			...(flags && config.modelPattern ? { model: config.modelPattern } : {}),
+			...(flags && config.thinking ? { thinking: config.thinking } : {}),
+			imageGen: config.imageGen,
+		};
+	},
+	broadcast,
+	setActiveClient,
+	settleToolCall,
+	log: (line) => console.log(line),
+});
+
+console.log(`Settings: ${store.file}`);
 try {
-	hub = await startHub();
+	await hub.start();
 } catch (err) {
 	console.error(errorText(err));
 	process.exit(1);
 }
-const { provider, detail, session, state, handleMessage } = hub;
 
 let seq = 0;
 
@@ -43,13 +73,13 @@ Bun.serve<{ id: number }>({
 		maxPayloadLength: 64 * 1024 * 1024,
 		open(ws: Client) {
 			addClient(ws);
-			send(ws, state());
+			send(ws, hub.state());
 		},
 		async message(ws: Client, raw) {
 			try {
 				const parsed = ClientMessage.safeParse(JSON.parse(String(raw)));
 				if (!parsed.success) throw new Error(`Invalid message from the studio: ${describeIssues(parsed.error)}`);
-				await handleMessage(parsed.data, ws);
+				await hub.handleMessage(parsed.data, ws);
 			} catch (err) {
 				send(ws, { type: "error", message: errorText(err) });
 			}
@@ -60,15 +90,18 @@ Bun.serve<{ id: number }>({
 	},
 });
 
-const current = session.state();
-console.log(`Agent:   ${provider.name} (${current.harness}; ${detail})`);
-console.log(`Model:   ${current.model ? `${current.model.provider}/${current.model.id}` : "none"}`);
-console.log(`Tools:   ${current.tools.join(", ")}`);
+const running = hub.running();
+if (running) {
+	const current = running.session.state();
+	console.log(`Agent:   ${running.provider.name} (${current.harness}; ${running.detail})`);
+	console.log(`Model:   ${current.model ? `${current.model.provider}/${current.model.id}` : "none"}`);
+	console.log(`Tools:   ${current.tools.join(", ")}`);
+} else console.log("Agent:   none yet");
 console.log(`Origins: ${process.env.STUDIO_ORIGINS || "any http://localhost or 127.0.0.1 port"}`);
 console.log(`\nAgent server ready → ws://localhost:${config.port}/ws\n`);
 
 const shutdown = async () => {
-	await session.dispose().catch(() => {});
+	await hub.dispose().catch(() => {});
 	process.exit(0);
 };
 process.on("SIGINT", shutdown);

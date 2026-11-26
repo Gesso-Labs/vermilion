@@ -162,6 +162,7 @@ describe.skipIf(!binary)("Claude Agent session against a local fake API", () => 
 			},
 			systemPrompt: "You are the design agent of a test.",
 			workDir,
+			context: { apiKeys: {} },
 			thinking: "high",
 		});
 		session.subscribe((e) => {

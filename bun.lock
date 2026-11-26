@@ -21,6 +21,7 @@
         "@design-studio/agent-omp": "workspace:*",
         "@design-studio/design-tools": "workspace:*",
         "@design-studio/protocol": "workspace:*",
+        "zod": "^4.1.0",
       },
       "devDependencies": {
         "@design-studio/config": "workspace:*",
@@ -131,6 +132,7 @@
         "@design-studio/protocol": "workspace:*",
         "codemirror": "^5.65.20",
         "html-to-image": "1.11.11",
+        "zod": "^4.1.0",
       },
       "devDependencies": {
         "@design-studio/config": "workspace:*",
