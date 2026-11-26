@@ -641,7 +641,6 @@ function buildToolbar() {
 	S.$("#zoomOut").addEventListener("click", () => S.zoomBy(0.8));
 	S.$("#zoomLabel").addEventListener("click", () => S.zoomToFit());
 	S.$("#exportBtn").addEventListener("click", () => S.openExportDialog());
-	S.$("#brandIcon").replaceChildren(S.icon("logo", 18));
 }
 
 // ---------- Shortcuts dialog ----------

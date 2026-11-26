@@ -3,8 +3,9 @@ export function TopBar() {
 	return (
 		<header className="topbar ui">
 			<div className="brand">
-				<span id="brandIcon" />
-				<span>Design Studio</span>
+				{/* biome-ignore lint/performance/noImgElement: a static 18px SVG logo needs no Next.js image optimisation */}
+				<img className="brand-mark" src="/icon.svg" width={18} height={18} alt="" />
+				<span>Vermilion</span>
 			</div>
 			<nav className="menubar" id="menubar" />
 			<div className="tools" id="tools" />

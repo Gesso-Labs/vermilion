@@ -1,13 +1,24 @@
-# Design Studio
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
+    <img src="docs/brand/lockup-light.svg" alt="Vermilion" width="420">
+  </picture>
+</p>
 
-[![CI](https://github.com/el-noir/studio/actions/workflows/ci.yml/badge.svg)](https://github.com/el-noir/studio/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<p align="center">
+  <b>The open-source, HTML-native design studio with bring-your-own AI agents.</b>
+</p>
 
-An open-source, HTML-native design studio with a built-in AI design agent. Every layer on the canvas is real HTML with inline CSS: edit it visually, in the code panel, or by asking the agent. The agent runs on [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) through its SDK.
+<p align="center">
+  <a href="https://github.com/el-noir/studio/actions/workflows/ci.yml"><img src="https://github.com/el-noir/studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+</p>
+
+Vermilion is a design studio where every layer on the canvas is real HTML with inline CSS: edit it visually, in the code panel, or by asking the agent. The agent runs on [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) through its SDK.
 
 Where it's going: websites and apps as real Next.js/React projects, more design areas (app UI, slides, print, brand), and bring-your-own agents (omp, Claude Agent, or your own Claude Code/Cursor over MCP). See the [roadmap](docs/ROADMAP.md).
 
-![Design Studio](docs/screenshots/studio.png)
+![Vermilion](docs/screenshots/studio.png)
 
 ## Made with the agent
 

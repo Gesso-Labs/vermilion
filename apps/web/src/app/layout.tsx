@@ -5,8 +5,8 @@ import "codemirror/theme/material-darker.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-	title: "Design Studio",
-	description: "An HTML/CSS design studio with an omp-powered design agent.",
+	title: "Vermilion",
+	description: "An open-source, HTML-native design studio with bring-your-own AI design agents.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
