@@ -35,6 +35,7 @@ const NO_MODELS = "No authenticated models found. Run `omp` and log in to a prov
 export const ompProvider: AgentProvider = {
 	id: "omp",
 	name: "omp",
+	description: "Runs on your omp setup: any provider you're logged in to, including local models.",
 	async detect() {
 		try {
 			const { sdk, source, modelRegistry } = await connect();

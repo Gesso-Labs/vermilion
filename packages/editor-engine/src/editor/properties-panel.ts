@@ -524,7 +524,7 @@ function header(els: Layer[]) {
 function alignSection(els: Layer[]) {
 	const single = els.length === 1;
 	const a = (mode: Parameters<Studio["alignLayers"]>[1], icon: string, title: string) =>
-		iconBtn(icon, title + (single ? " (to parent)" : " (to selection)"), () => {
+		iconBtn(icon, S.tip(`${title} ${single ? "to parent" : "to selection"}`, `align-${mode}`), () => {
 			S.alignLayers(els, mode);
 			commit();
 		});
@@ -631,11 +631,11 @@ function layoutSection(els: Layer[]) {
 				constrainBtn,
 			),
 			row(
-				iconBtn("flipH", "Flip horizontal (Shift+H)", () => {
+				iconBtn("flipH", S.tip("Flip horizontal", "flip-h"), () => {
 					S.flipLayers(els, "h");
 					commit();
 				}),
-				iconBtn("flipV", "Flip vertical (Shift+V)", () => {
+				iconBtn("flipV", S.tip("Flip vertical", "flip-v"), () => {
 					S.flipLayers(els, "v");
 					commit();
 				}),
@@ -685,7 +685,7 @@ function layoutSection(els: Layer[]) {
 			numField({ key: "rot", label: "°", value: g.rot, title: "Rotation: drag to adjust", onInput: (v) => S.setGeom(el, { rot: v }) }),
 			iconBtn(
 				"flipH",
-				"Flip horizontal (Shift+H)",
+				S.tip("Flip horizontal", "flip-h"),
 				() => {
 					S.flipLayers(els, "h");
 					commit();
@@ -694,7 +694,7 @@ function layoutSection(els: Layer[]) {
 			),
 			iconBtn(
 				"flipV",
-				"Flip vertical (Shift+V)",
+				S.tip("Flip vertical", "flip-v"),
 				() => {
 					S.flipLayers(els, "v");
 					commit();
@@ -1273,17 +1273,12 @@ function artboardSections() {
 				onInput: (p) => S.writePaint(ab, "bg", p),
 			}),
 		]),
-		section("tips", "Tips", [
-			S.h(
-				"ul",
-				{ class: "tips" },
-				S.h("li", {}, "Pick a tool in the top bar (R, O, L, T) and drag on the artboard."),
-				S.h("li", {}, "Double-click text to edit it. Double-click a group to step inside."),
-				S.h("li", {}, "Every layer is real HTML. Edit it in the code panel and the canvas updates."),
-				S.h("li", {}, "Drop images onto the canvas, or paste them with Ctrl+V."),
-				S.h("li", {}, "Press ? to see all keyboard shortcuts."),
-			),
-		]),
+		S.h(
+			"div",
+			{ class: "props-empty" },
+			S.h("p", {}, "Select a layer to edit its properties."),
+			S.h("p", {}, "Press ? for keyboard shortcuts."),
+		),
 	];
 }
 

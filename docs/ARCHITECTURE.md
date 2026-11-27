@@ -30,7 +30,7 @@ flowchart LR
 | `packages/design-tools`  | Design tools and the system prompt shared by every agent; `/server` validates tool arguments and runs server-side tools (image search and download).                                 |
 | `packages/agent-core`    | The agent adapter interface (`AgentProvider`, `AgentSession`, shared event stream).                                                                                                  |
 | `packages/agent-omp`     | The omp adapter.                                                                                                                                                                     |
-| `packages/agent-claude`  | _In progress._ The Claude Agent adapter (Claude Agent SDK, using your own Anthropic API key).                                                                                        |
+| `packages/agent-claude`  | The Claude Agent adapter (Claude Agent SDK, using your own Anthropic API key; never a claude.ai login).                                                                              |
 | `packages/config`        | Shared tsconfig presets.                                                                                                                                                             |
 
 Other folders:

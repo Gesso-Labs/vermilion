@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - Browser tests with Playwright in `tests/e2e` (`bun run test:e2e`), run in CI.
 - `scripts/screenshots.ts` (`bun run screenshots`) regenerates the showcase images from the example designs.
 - README-only folders describing planned work: `apps/docs`, `packages/mcp-server`, `packages/code-projects`, `packages/renderer`, `packages/exporters`, `packages/importers`, `packages/ui` and `kits/`.
+- Claude Agent adapter (`packages/agent-claude`): run the design agent on the Claude Agent SDK with your own Anthropic API key. The agent only gets the design tools, web search and a task list.
+- First-run onboarding: choose an agent, model and effort, what you're making (with real formats) and your brand kit, then get a first design from the agent, with a live preview throughout.
+- Switch agents inside the studio (status badge in the top bar, Agent settings), and save an Anthropic API key on your computer; the key is checked with Anthropic before use.
+- Brand kit (name, colors, fonts, logo) that the agent receives with every prompt.
+- Vermilion visual design across the studio: warm dark theme, vermilion accent, refined panels, agent chat, menus, dialogs and motion.
 
 ### Changed
 

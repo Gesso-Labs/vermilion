@@ -12,22 +12,39 @@ const isLocal = (url: string) => {
 };
 
 interface StudioFixtures {
-	/** The studio, loaded fresh (empty IndexedDB, so the starter template) with no page errors allowed. */
+	/** The studio, loaded fresh (empty IndexedDB, so the starter template) with onboarding already done and no page errors allowed. */
 	studio: Page;
+	/** The studio on a first launch: onboarding not done yet, so it opens over the studio. No page errors allowed. */
+	firstRun: Page;
+}
+
+/** Blocks everything outside localhost and the agent server, then loads the studio. */
+async function openStudio(page: Page, onboardingDone: boolean) {
+	await page.route(
+		(url) => !isLocal(url.href),
+		(route) => route.abort(),
+	);
+	// The agent server is not running; keep the studio from trying to reach one that happens to be.
+	await page.routeWebSocket(/:4317\//, (ws) => ws.close());
+	if (onboardingDone) {
+		await page.addInitScript(() => localStorage.setItem("vermilion.onboarding", JSON.stringify({ version: 1, done: true })));
+	}
+	await page.goto("/");
+	await expect(page.locator("#layerTree .layer-row").first()).toBeVisible({ timeout: 60_000 });
 }
 
 export const test = base.extend<StudioFixtures>({
 	studio: async ({ page }, use) => {
 		const errors: string[] = [];
 		page.on("pageerror", (err) => errors.push(err.message));
-		await page.route(
-			(url) => !isLocal(url.href),
-			(route) => route.abort(),
-		);
-		// The agent server is not running; keep the studio from trying to reach one that happens to be.
-		await page.routeWebSocket(/:4317\//, (ws) => ws.close());
-		await page.goto("/");
-		await expect(page.locator("#layerTree .layer-row").first()).toBeVisible({ timeout: 60_000 });
+		await openStudio(page, true);
+		await use(page);
+		expect(errors, "page errors").toEqual([]);
+	},
+	firstRun: async ({ page }, use) => {
+		const errors: string[] = [];
+		page.on("pageerror", (err) => errors.push(err.message));
+		await openStudio(page, false);
 		await use(page);
 		expect(errors, "page errors").toEqual([]);
 	},

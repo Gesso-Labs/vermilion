@@ -1,4 +1,4 @@
-/* Design Studio editor engine entry point.
+/* Vermilion editor engine entry point.
    Modules attach their APIs to the shared `S` namespace when evaluated, so import order matters:
    engine → editor panels → file I/O → agent → commands (which wires everything together). */
 import { S } from "./engine/core";
@@ -13,6 +13,10 @@ import "./io/files";
 import "./agent/agent-tools";
 import "./agent/agent-panel";
 import { startApp } from "./editor/commands";
+import { studio } from "./studio-api";
+
+export type { AgentConnection, AgentSnapshot, ArtboardSpec, BrandKit, Store, StudioApi } from "./api";
+export { studio };
 
 declare global {
 	interface Window {
@@ -20,20 +24,31 @@ declare global {
 		__designStudioStarted?: boolean;
 		/** The engine namespace, exposed in development for debugging in devtools. */
 		S?: typeof S;
+		/** The public StudioApi, exposed in development for debugging in devtools. */
+		studio?: typeof studio;
 	}
 }
 
 /**
- * Boots the editor against the DOM rendered by <Studio />.
+ * Boots the editor against the DOM rendered by <Studio />. Resolves once the saved settings (brand kit
+ * included) are loaded and the editor UI is built; rejects if startup fails.
  * The engine attaches window/document listeners and builds menus once per page. When dev hot reload
- * re-evaluates these modules, a second start would duplicate all of that, so reload the page instead.
+ * re-evaluates these modules, a second start would duplicate all of that, so it reloads the page instead
+ * (the returned promise then never settles).
  */
-export function startStudio() {
+export function startStudio(): Promise<void> {
 	if (window.__designStudioStarted) {
 		window.location.reload();
-		return;
+		return new Promise(() => {});
 	}
 	window.__designStudioStarted = true;
-	startApp().catch((err) => console.error("Design Studio failed to start", err));
-	if (process.env.NODE_ENV !== "production") window.S = S; // handy for debugging in devtools
+	if (process.env.NODE_ENV !== "production") {
+		// Handy for debugging in devtools.
+		window.S = S;
+		window.studio = studio;
+	}
+	return startApp().catch((err: unknown) => {
+		console.error("Vermilion failed to start", err);
+		throw err;
+	});
 }

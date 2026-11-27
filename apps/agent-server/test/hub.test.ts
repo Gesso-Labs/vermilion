@@ -1,0 +1,450 @@
+import { describe, expect, test } from "bun:test";
+import type {
+	AgentEvent,
+	AgentProvider,
+	AgentSession,
+	AgentSessionState,
+	ProviderContext,
+	ProviderStatus,
+	SessionOptions,
+} from "@design-studio/agent-core";
+import { type ClientMessage, type ServerMessage, StateMessage } from "@design-studio/protocol";
+import { createHub, NO_AGENT } from "../src/lib/hub.ts";
+import type { UserConfig, UserConfigStore } from "../src/lib/user-config.ts";
+
+class FakeSession implements AgentSession {
+	aborted = 0;
+	disposed = false;
+	prompts: string[] = [];
+	private listeners = new Set<(event: AgentEvent) => void>();
+
+	constructor(
+		readonly providerId: string,
+		readonly options: SessionOptions,
+	) {}
+
+	state(): AgentSessionState {
+		return {
+			harness: `${this.providerId} 1.0`,
+			models: [{ provider: "test", id: "m1", name: "Model 1", vision: true }],
+			model: { provider: "test", id: "m1" },
+			thinking: "medium",
+			thinkingLevels: ["low", "medium", "high"],
+			imageGen: false,
+			tools: ["design_read"],
+			busy: false,
+		};
+	}
+	transcript() {
+		return [{ kind: "user" as const, text: `hello ${this.providerId}` }];
+	}
+	subscribe(listener: (event: AgentEvent) => void) {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+	emit(event: AgentEvent) {
+		for (const l of this.listeners) l(event);
+	}
+	async prompt(input: { text: string }) {
+		this.prompts.push(input.text);
+	}
+	async abort() {
+		this.aborted++;
+	}
+	async newChat() {}
+	async setModel() {}
+	async setThinking() {}
+	async dispose() {
+		this.disposed = true;
+	}
+}
+
+interface FakeProvider extends AgentProvider {
+	sessions: FakeSession[];
+	contexts: ProviderContext[];
+	/** Set to make createSession fail. */
+	failCreate?: string;
+	/** Set to hold createSession until it resolves. */
+	gate?: Promise<void>;
+	/** Records when createSession calls start and end, shared between providers to see overlaps. */
+	trace?: string[];
+}
+
+function fakeProvider(id: string, status: (ctx: ProviderContext) => ProviderStatus): FakeProvider {
+	const provider: FakeProvider = {
+		id,
+		name: `Agent ${id}`,
+		description: `The ${id} agent.`,
+		sessions: [],
+		contexts: [],
+		async detect(ctx) {
+			provider.contexts.push(ctx);
+			return status(ctx);
+		},
+		async createSession(options) {
+			provider.trace?.push(`start ${id}`);
+			try {
+				await provider.gate;
+				if (provider.failCreate) throw new Error(provider.failCreate);
+				const session = new FakeSession(id, options);
+				provider.sessions.push(session);
+				return session;
+			} finally {
+				provider.trace?.push(`end ${id}`);
+			}
+		},
+	};
+	return provider;
+}
+
+const available = (detail = "1.0"): ProviderStatus => ({ available: true, detail });
+const unavailable = (detail = "Not installed"): ProviderStatus => ({ available: false, detail });
+
+/** Like the Claude adapter: needs an Anthropic key; "sk-bad" is rejected. */
+function keyProvider(id: string, env?: string): FakeProvider {
+	return fakeProvider(id, (ctx) => {
+		const key = env ?? ctx.apiKeys.anthropic;
+		const apiKey = {
+			provider: "anthropic" as const,
+			set: !!key,
+			url: "https://keys.example",
+			source: env ? ("env" as const) : key ? ("saved" as const) : null,
+		};
+		if (!key) return { available: false, detail: "Add a key", apiKey };
+		if (key === "sk-bad") return { available: false, detail: "That API key was rejected.", apiKey };
+		return { available: true, detail: "2.0", apiKey };
+	});
+}
+
+interface MemoryStore extends UserConfigStore {
+	saved: UserConfig;
+	writes: UserConfig[];
+	failWrites: boolean;
+}
+
+function memoryStore(initial: UserConfig = {}): MemoryStore {
+	const store: MemoryStore = {
+		file: "/memory/agent-server.json",
+		saved: initial,
+		writes: [],
+		failWrites: false,
+		async read() {
+			return store.saved;
+		},
+		async write(config) {
+			if (store.failWrites) throw new Error("disk full");
+			store.writes.push(config);
+			store.saved = config;
+		},
+	};
+	return store;
+}
+
+async function setup(providers: FakeProvider[], options: { saved?: UserConfig; preferred?: string } = {}) {
+	const store = memoryStore(options.saved);
+	const sent: ServerMessage[] = [];
+	const logs: string[] = [];
+	const active: string[] = [];
+	const hub = createHub<string>({
+		providers,
+		store,
+		preferredAgent: options.preferred,
+		sessionOptions: () => ({ tools: [], execute: async () => ({ text: "" }), systemPrompt: "Design.", workDir: "/work" }),
+		broadcast: (msg) => sent.push(msg),
+		setActiveClient: (client) => active.push(client),
+		settleToolCall: () => {},
+		log: (line) => logs.push(line),
+	});
+	await hub.start();
+	const states = () => sent.filter((m) => m.type === "state").map((m) => StateMessage.parse(m));
+	const lastState = () => {
+		const all = states();
+		const last = all[all.length - 1];
+		if (!last) throw new Error("No state was broadcast");
+		return last;
+	};
+	return { hub, store, sent, logs, active, states, lastState };
+}
+
+describe("startup", () => {
+	test("starts the saved agent first", async () => {
+		const [a, b, c] = [fakeProvider("a", () => available()), fakeProvider("b", () => available()), fakeProvider("c", () => available())];
+		const { hub } = await setup([a, b, c], { saved: { agent: "c" }, preferred: "b" });
+		expect(hub.running()?.provider.id).toBe("c");
+		expect(a.sessions.length + b.sessions.length).toBe(0);
+	});
+
+	test("then the --agent choice, when the saved one can't run", async () => {
+		const [a, b, c] = [fakeProvider("a", () => available()), fakeProvider("b", () => available()), fakeProvider("c", () => unavailable())];
+		const { hub } = await setup([a, b, c], { saved: { agent: "c" }, preferred: "b" });
+		expect(hub.running()?.provider.id).toBe("b");
+	});
+
+	test("then the first available agent", async () => {
+		const [a, b] = [fakeProvider("a", () => unavailable()), fakeProvider("b", () => available())];
+		const { hub, logs } = await setup([a, b], { saved: { agent: "gone" }, preferred: "nope" });
+		expect(hub.running()?.provider.id).toBe("b");
+		expect(logs.join("\n")).toContain('Unknown agent "gone"');
+	});
+
+	test("moves on when an available agent fails to start", async () => {
+		const [a, b] = [fakeProvider("a", () => available()), fakeProvider("b", () => available())];
+		a.failCreate = "boom";
+		const { hub, lastState, sent } = await setup([a, b]);
+		expect(hub.running()?.provider.id).toBe("b");
+		sent.push(hub.state());
+		expect(lastState().agents[0]).toMatchObject({ id: "a", available: false, detail: "boom" });
+	});
+
+	test("runs without an agent when none is available, and reports every status", async () => {
+		const [a, b] = [fakeProvider("a", () => unavailable("Install a")), keyProvider("b")];
+		const { hub, logs } = await setup([a, b]);
+		expect(hub.running()).toBeNull();
+		expect(logs.join("\n")).toContain("Install a");
+		const state = StateMessage.parse(hub.state());
+		expect(state).toEqual({
+			type: "state",
+			protocol: 2,
+			agent: null,
+			agents: [
+				{ id: "a", name: "Agent a", description: "The a agent.", available: false, detail: "Install a" },
+				{
+					id: "b",
+					name: "Agent b",
+					description: "The b agent.",
+					available: false,
+					detail: "Add a key",
+					apiKey: { provider: "anthropic", set: false, url: "https://keys.example" },
+				},
+			],
+			harness: "",
+			models: [],
+			model: null,
+			thinking: "",
+			thinkingLevels: [],
+			imageGen: false,
+			busy: false,
+			transcript: [],
+		});
+	});
+
+	test("hands the saved key to detect and createSession", async () => {
+		const b = keyProvider("b");
+		const { hub } = await setup([b], { saved: { apiKeys: { anthropic: "sk-good" } } });
+		expect(b.contexts).toEqual([{ apiKeys: { anthropic: "sk-good" } }]);
+		expect(b.sessions[0]?.options.context).toEqual({ apiKeys: { anthropic: "sk-good" } });
+		expect(hub.running()?.detail).toBe("2.0");
+	});
+});
+
+describe("set_agent", () => {
+	test("replaces the session, saves the choice and redraws the chat from the new session", async () => {
+		const [a, b] = [fakeProvider("a", () => available()), fakeProvider("b", () => available("b 3.1"))];
+		const { hub, store, lastState } = await setup([a, b]);
+		const old = a.sessions[0];
+		await hub.handleMessage({ type: "set_agent", id: "b" }, "tab");
+		expect(old?.aborted).toBeGreaterThan(0);
+		expect(old?.disposed).toBe(true);
+		expect(hub.running()?.provider.id).toBe("b");
+		expect(store.saved).toEqual({ agent: "b" });
+		const state = lastState();
+		expect(state.agent).toEqual({ id: "b", name: "Agent b" });
+		expect(state.harness).toBe("b 1.0");
+		expect(state.transcript).toEqual([{ kind: "user", text: "hello b" }]);
+	});
+
+	test("keeps the running session when it's chosen again, and remembers the choice", async () => {
+		const a = fakeProvider("a", () => available());
+		const { hub, store, lastState } = await setup([a]);
+		await hub.handleMessage({ type: "set_agent", id: "a" }, "tab");
+		expect(a.sessions).toHaveLength(1);
+		expect(a.sessions[0]?.disposed).toBe(false);
+		expect(store.saved).toEqual({ agent: "a" });
+		expect(lastState().agent?.id).toBe("a");
+	});
+
+	test("ignores events from the replaced session and forwards the new one's", async () => {
+		const [a, b] = [fakeProvider("a", () => available()), fakeProvider("b", () => available())];
+		const { hub, sent } = await setup([a, b]);
+		const old = a.sessions[0];
+		await hub.handleMessage({ type: "set_agent", id: "b" }, "tab");
+		sent.length = 0;
+		old?.emit({ type: "text_delta", delta: "late" });
+		b.sessions[0]?.emit({ type: "text_delta", delta: "fresh" });
+		b.sessions[0]?.emit({ type: "state_changed" });
+		expect(sent.map((m) => m.type)).toEqual(["text_delta", "state"]);
+		expect(sent[0]).toEqual({ type: "text_delta", delta: "fresh" });
+	});
+
+	test("rejects unknown and unavailable agents and changes nothing", async () => {
+		const [a, b] = [fakeProvider("a", () => available()), fakeProvider("b", () => unavailable("Run omp and /login"))];
+		const { hub, store } = await setup([a, b]);
+		await expect(hub.handleMessage({ type: "set_agent", id: "zzz" }, "tab")).rejects.toThrow('Unknown agent "zzz"');
+		await expect(hub.handleMessage({ type: "set_agent", id: "b" }, "tab")).rejects.toThrow("Agent b isn't available: Run omp and /login");
+		expect(hub.running()?.session).toBe(a.sessions[0] as AgentSession);
+		expect(a.sessions[0]?.disposed).toBe(false);
+		expect(store.writes).toEqual([]);
+	});
+
+	test("keeps the current session when the new one fails to start", async () => {
+		const [a, b] = [fakeProvider("a", () => available()), fakeProvider("b", () => available())];
+		b.failCreate = "no models";
+		const { hub, store } = await setup([a, b]);
+		await expect(hub.handleMessage({ type: "set_agent", id: "b" }, "tab")).rejects.toThrow("no models");
+		expect(hub.running()?.provider.id).toBe("a");
+		expect(a.sessions[0]?.disposed).toBe(false);
+		expect(store.writes).toEqual([]);
+	});
+
+	test("starts an agent when none was running", async () => {
+		let ready = false;
+		const a = fakeProvider("a", () => (ready ? available() : unavailable()));
+		const { hub, lastState } = await setup([a]);
+		expect(hub.running()).toBeNull();
+		ready = true;
+		await hub.handleMessage({ type: "set_agent", id: "a" }, "tab");
+		expect(lastState().agent?.id).toBe("a");
+	});
+
+	test("still switches when the choice can't be saved, and says so", async () => {
+		const [a, b] = [fakeProvider("a", () => available()), fakeProvider("b", () => available())];
+		const { hub, store, sent } = await setup([a, b]);
+		store.failWrites = true;
+		await hub.handleMessage({ type: "set_agent", id: "b" }, "tab");
+		expect(hub.running()?.provider.id).toBe("b");
+		expect(sent.some((m) => m.type === "notice" && m.text.includes("disk full"))).toBe(true);
+	});
+
+	test("runs switches one at a time", async () => {
+		const [a, b, c] = [fakeProvider("a", () => available()), fakeProvider("b", () => available()), fakeProvider("c", () => available())];
+		const { hub, store } = await setup([a, b, c]);
+		const gate = Promise.withResolvers<void>();
+		const trace: string[] = [];
+		for (const p of [b, c]) {
+			p.gate = gate.promise;
+			p.trace = trace;
+		}
+		const toB = hub.handleMessage({ type: "set_agent", id: "b" }, "tab");
+		const toC = hub.handleMessage({ type: "set_agent", id: "c" }, "tab");
+		gate.resolve();
+		await Promise.all([toB, toC]);
+		expect(trace).toEqual(["start b", "end b", "start c", "end c"]);
+		expect(hub.running()?.provider.id).toBe("c");
+		expect(b.sessions[0]?.disposed).toBe(true);
+		expect(a.sessions[0]?.disposed).toBe(true);
+		expect(store.saved.agent).toBe("c");
+	});
+});
+
+describe("set_api_key", () => {
+	test("saves the key, re-checks every agent and starts one when none was running", async () => {
+		const [a, b] = [fakeProvider("a", () => unavailable()), keyProvider("b")];
+		const { hub, store, lastState, sent } = await setup([a, b]);
+		expect(hub.running()).toBeNull();
+		await hub.handleMessage({ type: "set_api_key", provider: "anthropic", key: "sk-good" }, "tab");
+		expect(store.saved).toEqual({ apiKeys: { anthropic: "sk-good" } });
+		expect(a.contexts.at(-1)).toEqual({ apiKeys: { anthropic: "sk-good" } });
+		expect(b.contexts.at(-1)).toEqual({ apiKeys: { anthropic: "sk-good" } });
+		const state = lastState();
+		expect(state.agent?.id).toBe("b");
+		expect(state.agents[1]?.apiKey).toEqual({ provider: "anthropic", set: true, url: "https://keys.example" });
+		// The key never goes back to the studio.
+		expect(JSON.stringify(sent)).not.toContain("sk-good");
+	});
+
+	test("reports a rejected key without starting the agent", async () => {
+		const b = keyProvider("b");
+		const { hub, lastState } = await setup([b]);
+		await hub.handleMessage({ type: "set_api_key", provider: "anthropic", key: "sk-bad" }, "tab");
+		expect(hub.running()).toBeNull();
+		expect(lastState().agents[0]).toMatchObject({ available: false, detail: "That API key was rejected.", apiKey: { set: true } });
+	});
+
+	test("restarts the running agent that uses the key", async () => {
+		const b = keyProvider("b");
+		const { hub, lastState } = await setup([b], { saved: { agent: "b", apiKeys: { anthropic: "sk-one" } } });
+		const old = b.sessions[0];
+		await hub.handleMessage({ type: "set_api_key", provider: "anthropic", key: "sk-two" }, "tab");
+		expect(old?.disposed).toBe(true);
+		expect(b.sessions).toHaveLength(2);
+		expect(b.sessions[1]?.options.context).toEqual({ apiKeys: { anthropic: "sk-two" } });
+		expect(hub.running()?.session).toBe(b.sessions[1] as AgentSession);
+		expect(lastState().transcript).toBeDefined();
+	});
+
+	test("doesn't restart for the same key, another agent or a key from the environment", async () => {
+		const [a, b] = [fakeProvider("a", () => available()), keyProvider("b")];
+		const first = await setup([a, b], { saved: { apiKeys: { anthropic: "sk-one" } } });
+		await first.hub.handleMessage({ type: "set_api_key", provider: "anthropic", key: "sk-two" }, "tab");
+		expect(a.sessions).toHaveLength(1);
+		expect(a.sessions[0]?.disposed).toBe(false);
+
+		const envKey = keyProvider("e", "sk-env");
+		const second = await setup([envKey], { saved: { apiKeys: { anthropic: "sk-one" } } });
+		await second.hub.handleMessage({ type: "set_api_key", provider: "anthropic", key: "sk-two" }, "tab");
+		expect(envKey.sessions).toHaveLength(1);
+
+		const same = keyProvider("s");
+		const third = await setup([same], { saved: { apiKeys: { anthropic: "sk-one" } } });
+		await third.hub.handleMessage({ type: "set_api_key", provider: "anthropic", key: "sk-one" }, "tab");
+		expect(same.sessions).toHaveLength(1);
+	});
+
+	test("removing the key stops that agent and falls back to another available one", async () => {
+		const [a, b] = [fakeProvider("a", () => available()), keyProvider("b")];
+		const { hub, store, lastState } = await setup([a, b], { saved: { agent: "b", apiKeys: { anthropic: "sk-one" } } });
+		expect(hub.running()?.provider.id).toBe("b");
+		await hub.handleMessage({ type: "set_api_key", provider: "anthropic", key: null }, "tab");
+		expect(store.saved).toEqual({ agent: "b" });
+		expect(b.sessions[0]?.disposed).toBe(true);
+		expect(lastState().agent?.id).toBe("a");
+	});
+
+	test("changes nothing when the key can't be saved", async () => {
+		const b = keyProvider("b");
+		const { hub, store } = await setup([b]);
+		store.failWrites = true;
+		const checks = b.contexts.length;
+		await expect(hub.handleMessage({ type: "set_api_key", provider: "anthropic", key: "sk-good" }, "tab")).rejects.toThrow("disk full");
+		expect(b.contexts).toHaveLength(checks);
+		expect(hub.running()).toBeNull();
+	});
+});
+
+describe("refresh_agents", () => {
+	test("re-checks every agent and starts one once it can run", async () => {
+		let installed = false;
+		const a = fakeProvider("a", () => (installed ? available("a 2.0") : unavailable()));
+		const { hub, lastState } = await setup([a]);
+		await hub.handleMessage({ type: "refresh_agents" }, "tab");
+		expect(lastState()).toMatchObject({ agent: null, agents: [{ available: false }] });
+		installed = true;
+		await hub.handleMessage({ type: "refresh_agents" }, "tab");
+		expect(lastState()).toMatchObject({ agent: { id: "a" }, agents: [{ available: true, detail: "a 2.0" }] });
+	});
+});
+
+describe("without an agent", () => {
+	test("asks the user to choose one for prompts, new chats, models and thinking", async () => {
+		const { hub, active } = await setup([fakeProvider("a", () => unavailable())]);
+		const messages: ClientMessage[] = [
+			{ type: "prompt", text: "Hi", images: [] },
+			{ type: "new_chat" },
+			{ type: "set_model", provider: "x", id: "y" },
+			{ type: "set_thinking", level: "high" },
+		];
+		for (const msg of messages) {
+			await expect(hub.handleMessage(msg, "tab")).rejects.toThrow(NO_AGENT);
+		}
+		await hub.handleMessage({ type: "abort" }, "tab");
+		expect(active).toEqual([]);
+	});
+
+	test("forwards prompts with the studio context once an agent runs", async () => {
+		const a = fakeProvider("a", () => available());
+		const { hub, active } = await setup([a]);
+		await hub.handleMessage({ type: "prompt", text: "Hi", images: [], context: "Artboard 1" }, "tab-2");
+		expect(active).toEqual(["tab-2"]);
+		expect(a.sessions[0]?.prompts[0]).toContain("<studio_context>\nArtboard 1\n</studio_context>");
+	});
+});
