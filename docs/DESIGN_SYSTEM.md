@@ -14,59 +14,59 @@ The studio UI is calm, dense and monochrome. Colour belongs to the user's design
 
 Neutral scale (dark):
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `--gray-1` | `#0A0A0B` | App background, canvas area |
-| `--gray-2` | `#111113` | Panels, top bar, dialogs |
-| `--gray-3` | `#18181B` | Inputs, cards, secondary buttons, menus |
-| `--gray-4` | `#1F1F23` | Hover |
-| `--gray-5` | `#26262B` | Pressed / selected rows |
-| `--gray-6` | `#2E2E33` | Hairline borders |
-| `--gray-7` | `#3A3A40` | Input and card borders |
-| `--gray-8` | `#4A4A52` | Strong borders, hover borders |
-| `--gray-9` | `#6B6B74` | Disabled text, placeholders |
-| `--gray-10` | `#8B8B94` | Tertiary text |
-| `--gray-11` | `#A1A1AA` | Secondary text |
+| Token       | Value     | Use                                     |
+| ----------- | --------- | --------------------------------------- |
+| `--gray-1`  | `#0A0A0B` | App background, canvas area             |
+| `--gray-2`  | `#111113` | Panels, top bar, dialogs                |
+| `--gray-3`  | `#18181B` | Inputs, cards, secondary buttons, menus |
+| `--gray-4`  | `#1F1F23` | Hover                                   |
+| `--gray-5`  | `#26262B` | Pressed / selected rows                 |
+| `--gray-6`  | `#2E2E33` | Hairline borders                        |
+| `--gray-7`  | `#3A3A40` | Input and card borders                  |
+| `--gray-8`  | `#4A4A52` | Strong borders, hover borders           |
+| `--gray-9`  | `#6B6B74` | Disabled text, placeholders             |
+| `--gray-10` | `#8B8B94` | Tertiary text                           |
+| `--gray-11` | `#A1A1AA` | Secondary text                          |
 | `--gray-12` | `#EDEDEF` | Primary text, primary button background |
 
 Semantic tokens (use these in components, not the raw scale):
 
-| Token | Value |
-| --- | --- |
-| `--bg` | `var(--gray-1)` |
-| `--panel` | `var(--gray-2)` |
-| `--panel-2` | `var(--gray-3)` |
-| `--elevated` | `var(--gray-3)` |
-| `--hover` | `var(--gray-4)` |
-| `--active` | `var(--gray-5)` |
-| `--border` | `var(--gray-6)` |
-| `--border-strong` | `var(--gray-7)` |
-| `--text` | `var(--gray-12)` |
-| `--muted` | `var(--gray-11)` |
-| `--faint` | `var(--gray-10)` |
-| `--placeholder` | `var(--gray-9)` |
-| `--accent` | `var(--gray-12)` (primary button background, selected indicators, progress) |
-| `--accent-fg` | `var(--gray-1)` (text on `--accent`) |
-| `--accent-weak` | `rgba(255, 255, 255, 0.06)` (selected backgrounds) |
-| `--focus` | `0 0 0 2px var(--gray-1), 0 0 0 3px var(--gray-11)` |
-| `--selection` | `#3B82F6` (canvas selection, handles, marquee only) |
-| `--guide` | `#22D3EE` (snapping guides only) |
+| Token                          | Value                                                                                           |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `--bg`                         | `var(--gray-1)`                                                                                 |
+| `--panel`                      | `var(--gray-2)`                                                                                 |
+| `--panel-2`                    | `var(--gray-3)`                                                                                 |
+| `--elevated`                   | `var(--gray-3)`                                                                                 |
+| `--hover`                      | `var(--gray-4)`                                                                                 |
+| `--active`                     | `var(--gray-5)`                                                                                 |
+| `--border`                     | `var(--gray-6)`                                                                                 |
+| `--border-strong`              | `var(--gray-7)`                                                                                 |
+| `--text`                       | `var(--gray-12)`                                                                                |
+| `--muted`                      | `var(--gray-11)`                                                                                |
+| `--faint`                      | `var(--gray-10)`                                                                                |
+| `--placeholder`                | `var(--gray-9)`                                                                                 |
+| `--accent`                     | `var(--gray-12)` (primary button background, selected indicators, progress)                     |
+| `--accent-fg`                  | `var(--gray-1)` (text on `--accent`)                                                            |
+| `--accent-weak`                | `rgba(255, 255, 255, 0.06)` (selected backgrounds)                                              |
+| `--focus`                      | `0 0 0 2px var(--gray-1), 0 0 0 3px var(--gray-11)`                                             |
+| `--selection`                  | `#3B82F6` (canvas selection, handles, marquee only)                                             |
+| `--guide`                      | `#22D3EE` (snapping guides only)                                                                |
 | `--ok` / `--warn` / `--danger` | `#3DD68C` / `#F5A524` / `#F2555A` (status text, dots and error borders only; never large fills) |
 
 ## Type
 
 `--font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif` for everything. `--font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace` for code. The display face (Unbounded) is used only inside the logo lockup.
 
-| Token | Size / line height | Use |
-| --- | --- | --- |
-| `--text-xs` | 11 / 16 | Labels, captions, badges |
-| `--text-sm` | 12 / 16 | Studio chrome default |
-| `--text-md` | 13 / 20 | Body in dialogs, chat |
-| `--text-lg` | 14 / 20 | Emphasised body, list titles |
-| `--text-xl` | 16 / 24 | Section titles |
-| `--text-2xl` | 20 / 28 | Dialog titles |
-| `--text-3xl` | 24 / 32 | Page titles |
-| `--text-4xl` | 32 / 40 | Onboarding headlines (weight 600, tracking −0.02em) |
+| Token        | Size / line height | Use                                                 |
+| ------------ | ------------------ | --------------------------------------------------- |
+| `--text-xs`  | 11 / 16            | Labels, captions, badges                            |
+| `--text-sm`  | 12 / 16            | Studio chrome default                               |
+| `--text-md`  | 13 / 20            | Body in dialogs, chat                               |
+| `--text-lg`  | 14 / 20            | Emphasised body, list titles                        |
+| `--text-xl`  | 16 / 24            | Section titles                                      |
+| `--text-2xl` | 20 / 28            | Dialog titles                                       |
+| `--text-3xl` | 24 / 32            | Page titles                                         |
+| `--text-4xl` | 32 / 40            | Onboarding headlines (weight 600, tracking −0.02em) |
 
 Weights: 400 body, 500 labels and buttons, 600 titles.
 
