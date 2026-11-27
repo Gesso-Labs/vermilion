@@ -5,7 +5,7 @@ test("first run: keyboard through onboarding without an agent server, brand pers
 	await expect(onboarding).toBeVisible();
 
 	// Welcome: the heading has focus, Enter continues.
-	await expect(page.getByRole("heading", { name: "Design with an agent that sees what it makes." })).toBeFocused();
+	await expect(page.getByRole("heading", { name: "Design and build with an agent that sees what it makes." })).toBeFocused();
 	await page.keyboard.press("Enter");
 
 	// Agent: the server is unreachable, so the offline help shows and Continue stays disabled.
