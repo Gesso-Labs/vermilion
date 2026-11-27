@@ -1,6 +1,6 @@
-# Contributing to Design Studio
+# Contributing to Vermilion
 
-Thanks for helping! Design Studio is an HTML-native design tool with bring-your-own AI agents. Bug fixes, new features, agent adapters, kits, exporters, docs and design examples are all welcome.
+Thanks for helping! Vermilion is an open-source studio to design and build with the AI agent you already use. Bug fixes, new features, agent adapters, kits, exporters, docs and design examples are all welcome.
 
 ## How contributions flow
 

@@ -2,7 +2,7 @@
 	"name": "design-studio",
 	"version": "0.1.0",
 	"private": true,
-	"description": "An open-source, HTML-native design studio with bring-your-own AI design agents.",
+	"description": "Design it. Build it. One open-source studio, with the AI agent you already use.",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
