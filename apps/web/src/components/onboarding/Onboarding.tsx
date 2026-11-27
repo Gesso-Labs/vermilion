@@ -554,10 +554,10 @@ function Welcome({ headingId, onStart, onSkip }: { headingId: string; onStart():
 				<VermilionMark size={32} intro />
 			</div>
 			<motion.h2 variants={heroItem} id={headingId} className="ob-hero-title" tabIndex={-1} ref={focusOnMount}>
-				Design with an agent that sees what it makes.
+				Design and build with an agent that sees what it makes.
 			</motion.h2>
 			<motion.p variants={heroItem} className="ob-hero-lead">
-				Your own AI agent designs in real HTML, looks at every render and fixes what it sees, right here on your canvas.
+				Your own AI agent designs and builds right on your canvas. It looks at every result and refines it until it's right.
 			</motion.p>
 			<motion.div variants={heroItem} className="ob-hero-actions">
 				<button type="button" className="vm-btn is-hero" onClick={onStart}>
@@ -568,7 +568,7 @@ function Welcome({ headingId, onStart, onSkip }: { headingId: string; onStart():
 				</button>
 			</motion.div>
 			<motion.p variants={heroItem} className="ob-points">
-				Bring your own agent · Real, exportable HTML · Runs on your machine
+				Bring your own agent · Everything is real code · Runs on your machine
 			</motion.p>
 		</motion.div>
 	);

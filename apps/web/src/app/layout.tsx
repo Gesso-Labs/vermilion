@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
 	title: "Vermilion",
-	description: "An open-source, HTML-native design studio with bring-your-own AI design agents.",
+	description: "Design it. Build it. One open-source studio, with the AI agent you already use.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
