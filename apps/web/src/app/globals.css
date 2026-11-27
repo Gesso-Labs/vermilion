@@ -38,7 +38,7 @@
 	--radius-md: 10px;
 	--radius-lg: 14px;
 	--radius-xl: 20px;
-	--shadow-pop: 0 12px 40px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+	--shadow-pop: 0 8px 24px -6px rgba(0, 0, 0, 0.5);
 
 	/* Motion */
 	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -60,7 +60,6 @@
 	--code-bg: #101013;
 	--code-h: 280px;
 	--checker: repeating-conic-gradient(#8a8a8a 0 25%, #c4c4c4 0 50%);
-	--shimmer: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.06) 50%, transparent 100%);
 }
 
 /* Same reset as exported pages, so the artboard renders identically in both. */
@@ -186,36 +185,21 @@ body {
 		background-color var(--dur-1) var(--ease-out),
 		border-color var(--dur-1) var(--ease-out),
 		color var(--dur-1) var(--ease-out),
-		filter var(--dur-1) var(--ease-out),
-		transform var(--dur-1) var(--ease-out),
 		box-shadow var(--dur-1) var(--ease-out);
 }
 .ui .btn:hover:not(:disabled) {
 	background: var(--input-hover);
 	border-color: rgba(255, 255, 255, 0.18);
 }
-.ui .btn:active:not(:disabled) {
-	transform: scale(0.97);
-}
 .ui .btn.primary {
-	background: linear-gradient(135deg, #ff7a3d 0%, #ff5230 38%, #e2163f 100%);
+	background: var(--accent);
 	border-color: transparent;
 	color: #fff;
 	font-weight: 600;
-	text-shadow: 0 1px 1px rgba(80, 0, 10, 0.35);
-	box-shadow:
-		inset 0 1px 0 rgba(255, 255, 255, 0.22),
-		0 1px 2px rgba(0, 0, 0, 0.4),
-		0 6px 16px -6px rgba(255, 82, 48, 0.55);
 }
 .ui .btn.primary:hover:not(:disabled) {
-	background: linear-gradient(135deg, #ff7a3d 0%, #ff5230 38%, #e2163f 100%);
+	background: #f04a29;
 	border-color: transparent;
-	filter: brightness(1.08) saturate(1.05);
-	box-shadow:
-		inset 0 1px 0 rgba(255, 255, 255, 0.26),
-		0 1px 2px rgba(0, 0, 0, 0.4),
-		0 8px 22px -6px rgba(255, 82, 48, 0.7);
 }
 .ui .btn.primary:focus-visible {
 	box-shadow: var(--focus);
@@ -234,12 +218,9 @@ body {
 .ui .btn.primary.danger {
 	background: var(--danger);
 	border-color: transparent;
-	text-shadow: none;
-	box-shadow: 0 6px 16px -8px rgba(255, 77, 94, 0.7);
 }
 .ui .btn.danger:hover:not(:disabled) {
-	background: #ff6371;
-	filter: none;
+	background: #f0434f;
 }
 
 .ui .icon-btn {
@@ -256,8 +237,7 @@ body {
 	cursor: pointer;
 	transition:
 		background-color var(--dur-1) var(--ease-out),
-		color var(--dur-1) var(--ease-out),
-		transform var(--dur-1) var(--ease-out);
+		color var(--dur-1) var(--ease-out);
 }
 .ui .icon-btn:hover:not(:disabled) {
 	background: var(--hover);
@@ -265,7 +245,6 @@ body {
 }
 .ui .icon-btn:active:not(:disabled) {
 	background: var(--press);
-	transform: scale(0.94);
 }
 .ui .icon-btn.active {
 	background: var(--accent-weak);
@@ -320,7 +299,7 @@ body {
 .ui textarea:focus {
 	border-color: rgba(255, 82, 48, 0.7);
 	background-color: var(--panel-2);
-	box-shadow: 0 0 0 3px rgba(255, 82, 48, 0.14);
+	box-shadow: none;
 }
 .ui input:disabled,
 .ui select:disabled {
@@ -370,10 +349,6 @@ body {
 	box-shadow:
 		0 0 0 1px rgba(0, 0, 0, 0.35),
 		0 2px 6px rgba(0, 0, 0, 0.45);
-	transition: transform var(--dur-1) var(--ease-out);
-}
-.ui input[type="range"]:hover::-webkit-slider-thumb {
-	transform: scale(1.12);
 }
 .ui input[type="range"]::-moz-range-track {
 	height: 4px;
@@ -442,14 +417,7 @@ body {
 	content: "";
 	position: absolute;
 	inset: 0;
-	background: var(--shimmer);
-	transform: translateX(-100%);
-	animation: shimmer 1.4s var(--ease-in-out) infinite;
-}
-@keyframes shimmer {
-	to {
-		transform: translateX(100%);
-	}
+	background: rgba(255, 255, 255, 0.04);
 }
 
 /* ---------- Top bar ---------- */
@@ -459,7 +427,7 @@ body {
 	align-items: center;
 	gap: 10px;
 	padding: 0 10px 0 12px;
-	background: linear-gradient(180deg, #17171c 0%, var(--panel) 100%);
+	background: var(--panel);
 	border-bottom: 1px solid var(--border);
 	z-index: 5;
 	min-width: 0;
@@ -484,9 +452,6 @@ body {
 .brand-mark {
 	display: block;
 	border-radius: 5px;
-	box-shadow:
-		0 0 0 1px rgba(255, 255, 255, 0.08),
-		0 2px 10px -2px rgba(255, 82, 48, 0.55);
 }
 .menubar {
 	display: flex;
@@ -540,42 +505,16 @@ body {
 	cursor: default;
 	transition:
 		background-color var(--dur-1) var(--ease-out),
-		color var(--dur-1) var(--ease-out),
-		transform var(--dur-1) var(--ease-out);
+		color var(--dur-1) var(--ease-out);
 }
 .tool-btn:hover {
 	background: var(--hover);
 	color: var(--text);
 }
-.tool-btn:active {
-	transform: scale(0.94);
-}
 .tool-btn.active,
 .tool-btn.open {
 	background: var(--accent-weak);
-	color: #ff8f73;
-	box-shadow: inset 0 0 0 1px rgba(255, 82, 48, 0.28);
-}
-/* Active pill indicator under the current tool. */
-.tool-btn::after {
-	content: "";
-	position: absolute;
-	left: 50%;
-	bottom: 2px;
-	width: 12px;
-	height: 2px;
-	margin-left: -6px;
-	border-radius: 2px;
-	background: var(--accent-gradient);
-	opacity: 0;
-	transform: scaleX(0.3);
-	transition:
-		opacity var(--dur-2) var(--ease-out),
-		transform var(--dur-2) var(--ease-out);
-}
-.tool-btn.active::after {
-	opacity: 1;
-	transform: scaleX(1);
+	color: var(--accent-text);
 }
 .tool-btn:focus-visible {
 	box-shadow: var(--focus);
@@ -940,12 +879,8 @@ body {
 	bottom: 10px;
 	padding: 5px 10px;
 	border-radius: 999px;
-	background: rgba(20, 20, 24, 0.78);
-	-webkit-backdrop-filter: blur(10px) saturate(1.3);
-	backdrop-filter: blur(10px) saturate(1.3);
-	box-shadow:
-		0 0 0 1px var(--border),
-		0 4px 16px -4px rgba(0, 0, 0, 0.5);
+	background: var(--panel);
+	border: 1px solid var(--border);
 	color: var(--muted);
 	font-size: 11px;
 	pointer-events: none;
@@ -1282,7 +1217,6 @@ body {
 }
 .num-field:focus-within {
 	border-color: rgba(255, 82, 48, 0.7);
-	box-shadow: 0 0 0 3px rgba(255, 82, 48, 0.14);
 }
 .num-field .num-label {
 	flex: none;
@@ -1336,7 +1270,6 @@ body {
 }
 .color-field:focus-within {
 	border-color: rgba(255, 82, 48, 0.7);
-	box-shadow: 0 0 0 3px rgba(255, 82, 48, 0.14);
 }
 .swatch {
 	position: relative;
@@ -1350,10 +1283,6 @@ body {
 		100% 100%,
 		8px 8px;
 	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-	transition: transform var(--dur-1) var(--ease-out);
-}
-.swatch:hover {
-	transform: scale(1.08);
 }
 .swatch:focus-within {
 	box-shadow: var(--focus);
@@ -1543,21 +1472,12 @@ body {
 	max-height: 80vh;
 	overflow: auto;
 	padding: 5px;
-	background: rgba(30, 30, 36, 0.86);
-	-webkit-backdrop-filter: blur(20px) saturate(1.5);
-	backdrop-filter: blur(20px) saturate(1.5);
+	background: var(--elevated);
 	border: 1px solid var(--border-strong);
 	border-radius: var(--radius-md);
 	box-shadow: var(--shadow-pop);
 	pointer-events: auto;
-	transform-origin: top left;
-	animation: pop-in 160ms var(--ease-out);
-}
-@keyframes pop-in {
-	from {
-		opacity: 0;
-		transform: translateY(-4px) scale(0.97);
-	}
+	animation: fade-in 120ms var(--ease-out);
 }
 .menu-item {
 	display: flex;
@@ -1649,59 +1569,35 @@ body {
 	max-width: 560px;
 	padding: 9px 14px 9px 12px;
 	border-radius: var(--radius-md);
-	background: rgba(30, 30, 36, 0.92);
-	-webkit-backdrop-filter: blur(16px) saturate(1.4);
-	backdrop-filter: blur(16px) saturate(1.4);
+	background: var(--elevated);
+	border: 1px solid var(--border-strong);
 	color: var(--text);
 	font-weight: 500;
 	line-height: 1.45;
 	box-shadow: var(--shadow-pop);
-	animation: toast-in var(--dur-3) var(--ease-out);
-	transition:
-		opacity 240ms var(--ease-out),
-		transform 240ms var(--ease-out);
+	animation: fade-in 160ms var(--ease-out);
+	transition: opacity 160ms var(--ease-out);
 }
 .toast::before {
 	content: "";
 	flex: none;
-	width: 7px;
-	height: 7px;
+	width: 6px;
+	height: 6px;
 	border-radius: 50%;
-	background: var(--accent);
-	box-shadow: 0 0 0 3px rgba(255, 82, 48, 0.18);
+	background: var(--muted);
 }
 .toast.ok::before,
 .toast.success::before {
 	background: var(--ok);
-	box-shadow: 0 0 0 3px rgba(45, 212, 160, 0.18);
-}
-.toast.error {
-	box-shadow:
-		0 12px 40px -8px rgba(0, 0, 0, 0.6),
-		0 0 0 1px rgba(255, 77, 94, 0.45);
 }
 .toast.error::before {
 	background: var(--danger);
-	box-shadow: 0 0 0 3px rgba(255, 77, 94, 0.2);
-}
-.toast.warn {
-	box-shadow:
-		0 12px 40px -8px rgba(0, 0, 0, 0.6),
-		0 0 0 1px rgba(255, 194, 75, 0.4);
 }
 .toast.warn::before {
 	background: var(--warn);
-	box-shadow: 0 0 0 3px rgba(255, 194, 75, 0.2);
 }
 .toast.leaving {
 	opacity: 0;
-	transform: translateY(6px) scale(0.97);
-}
-@keyframes toast-in {
-	from {
-		opacity: 0;
-		transform: translateY(14px) scale(0.96);
-	}
 }
 
 /* ---------- Dialogs ---------- */
@@ -1711,13 +1607,11 @@ dialog.ui {
 	--input-hover: #19191f;
 	margin: auto;
 	padding: 0;
-	border: 0;
+	border: 1px solid var(--border-strong);
 	border-radius: var(--radius-lg);
 	background: var(--elevated);
 	color: var(--text);
-	box-shadow:
-		var(--shadow-pop),
-		0 40px 80px -20px rgba(0, 0, 0, 0.6);
+	box-shadow: var(--shadow-pop);
 }
 dialog.ui select,
 dialog.ui input[type="text"],
@@ -1725,21 +1619,13 @@ dialog.ui input[type="number"] {
 	border-color: var(--border);
 }
 dialog.ui[open] {
-	animation: dialog-in var(--dur-3) var(--ease-out);
+	animation: fade-in 160ms var(--ease-out);
 }
 dialog.ui::backdrop {
-	background: rgba(6, 6, 8, 0.55);
-	-webkit-backdrop-filter: blur(6px);
-	backdrop-filter: blur(6px);
+	background: rgba(0, 0, 0, 0.5);
 }
 dialog.ui[open]::backdrop {
-	animation: fade-in var(--dur-2) var(--ease-out);
-}
-@keyframes dialog-in {
-	from {
-		opacity: 0;
-		transform: translateY(8px) scale(0.96);
-	}
+	animation: fade-in 160ms var(--ease-out);
 }
 @keyframes fade-in {
 	from {
@@ -1857,7 +1743,7 @@ kbd {
 		sans-serif;
 	text-align: center;
 	color: var(--text);
-	background: linear-gradient(180deg, #2a2a31 0%, #232329 100%);
+	background: var(--input-hover);
 	border: 1px solid var(--border-strong);
 	border-bottom-width: 2px;
 	border-radius: 5px;
@@ -1873,14 +1759,7 @@ kbd {
 }
 .studio.agent-open #agentPanel {
 	display: flex;
-	animation: panel-in var(--dur-3) var(--ease-out);
-}
-/* The grid column snaps (the canvas never animates); only the panel's contents ease in. */
-@keyframes panel-in {
-	from {
-		opacity: 0;
-		transform: translateX(12px);
-	}
+	animation: fade-in 160ms var(--ease-out);
 }
 .agent-head {
 	display: flex;
@@ -1897,10 +1776,10 @@ kbd {
 	justify-content: center;
 	width: 24px;
 	height: 24px;
-	border-radius: 7px;
-	color: #fff;
-	background: var(--accent-gradient);
-	box-shadow: 0 4px 12px -4px rgba(255, 82, 48, 0.6);
+	border-radius: var(--radius-sm);
+	color: var(--muted);
+	background: var(--input-hover);
+	box-shadow: inset 0 0 0 1px var(--border);
 }
 .agent-icon svg {
 	width: 14px;
@@ -1927,11 +1806,11 @@ kbd {
 .conn-dot.ok,
 .conn-dot[data-state="online"] {
 	background: var(--ok);
-	box-shadow: 0 0 0 3px rgba(45, 212, 160, 0.16);
+	box-shadow: none;
 }
 .conn-dot[data-state="connecting"] {
 	background: var(--warn);
-	box-shadow: 0 0 0 3px rgba(255, 194, 75, 0.16);
+	box-shadow: none;
 	animation: pulse 1.2s ease-in-out infinite;
 }
 .conn-dot[data-state="offline"] {
@@ -1940,13 +1819,12 @@ kbd {
 }
 .conn-dot[data-state="incompatible"] {
 	background: var(--danger);
-	box-shadow: 0 0 0 3px rgba(255, 77, 94, 0.18);
+	box-shadow: none;
 }
 /* Busy: online and the agent is working. */
 #agentPanel:has(.working:not([hidden])) .conn-dot[data-state="online"] {
 	background: var(--accent);
-	box-shadow: 0 0 0 3px rgba(255, 82, 48, 0.2);
-	animation: pulse 1s ease-in-out infinite;
+	box-shadow: none;
 }
 .spacer {
 	flex: 1;
@@ -2006,13 +1884,7 @@ kbd {
 }
 .agent-log > * {
 	flex-shrink: 0;
-	animation: msg-in var(--dur-2) var(--ease-out);
-}
-@keyframes msg-in {
-	from {
-		opacity: 0;
-		transform: translateY(6px);
-	}
+	animation: fade-in 160ms var(--ease-out);
 }
 .agent-empty {
 	display: flex;
@@ -2029,22 +1901,17 @@ kbd {
 	align-self: flex-start;
 	margin-top: 6px;
 }
-.agent-no-agent .agent-empty-title .icon {
-	color: var(--accent-3);
-}
 .agent-empty-title {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	margin-bottom: 4px;
+	gap: 8px;
+	margin-bottom: 2px;
 	color: var(--text);
-	font-family: var(--font-display);
-	font-size: 14px;
+	font-size: 13px;
 	font-weight: 600;
-	letter-spacing: -0.005em;
 }
 .agent-empty-title .icon {
-	color: var(--accent);
+	color: var(--muted);
 }
 .suggestion {
 	text-align: left;
@@ -2058,16 +1925,11 @@ kbd {
 	cursor: pointer;
 	transition:
 		border-color var(--dur-1) var(--ease-out),
-		background-color var(--dur-1) var(--ease-out),
-		transform var(--dur-1) var(--ease-out);
+		background-color var(--dur-1) var(--ease-out);
 }
 .suggestion:hover {
-	border-color: rgba(255, 82, 48, 0.45);
+	border-color: var(--border-strong);
 	background: var(--input-hover);
-	transform: translateY(-1px);
-}
-.suggestion:active {
-	transform: translateY(0) scale(0.99);
 }
 
 .msg {
@@ -2079,8 +1941,8 @@ kbd {
 	max-width: 88%;
 	padding: 8px 12px;
 	border-radius: 14px 14px 4px 14px;
-	background: linear-gradient(135deg, rgba(255, 120, 70, 0.2), rgba(226, 22, 63, 0.16));
-	border: 1px solid rgba(255, 82, 48, 0.28);
+	background: var(--input-hover);
+	border: 1px solid var(--border);
 	color: var(--text);
 	white-space: pre-wrap;
 }
@@ -2221,21 +2083,14 @@ kbd {
 		border-color var(--dur-2) var(--ease-out),
 		background-color var(--dur-2) var(--ease-out);
 }
-.tool-card.running {
-	border-color: rgba(255, 82, 48, 0.3);
-}
-.tool-card.running::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	background: linear-gradient(100deg, transparent 20%, rgba(255, 82, 48, 0.1) 50%, transparent 80%);
-	transform: translateX(-100%);
-	animation: shimmer 1.6s var(--ease-in-out) infinite;
-	pointer-events: none;
+.tool-card.running .tool-head::after {
+	content: "Running…";
+	flex: none;
+	color: var(--faint);
+	font-size: 11px;
 }
 .tool-card.error {
-	border-color: rgba(255, 77, 94, 0.35);
-	background: rgba(255, 77, 94, 0.05);
+	border-color: rgba(255, 77, 94, 0.3);
 }
 .tool-head {
 	display: flex;
@@ -2260,42 +2115,34 @@ kbd {
 }
 .tool-status {
 	position: relative;
-	width: 14px;
-	height: 14px;
+	width: 12px;
+	height: 12px;
 	flex: none;
 	border-radius: 50%;
 }
 .tool-card.running .tool-status {
-	border: 2px solid rgba(255, 82, 48, 0.25);
-	border-top-color: var(--accent);
-	animation: spin 0.7s linear infinite;
-}
-.tool-card.done .tool-status {
-	background: rgba(45, 212, 160, 0.16);
-	animation: pop 260ms var(--ease-out);
+	border: 1.5px solid var(--border-strong);
+	border-top-color: var(--muted);
+	animation: spin 0.9s linear infinite;
 }
 .tool-card.done .tool-status::after {
 	content: "";
 	position: absolute;
-	left: 4.5px;
-	top: 2.5px;
+	left: 4px;
+	top: 1.5px;
 	width: 3.5px;
 	height: 6.5px;
-	border: solid var(--ok);
-	border-width: 0 1.6px 1.6px 0;
+	border: solid var(--muted);
+	border-width: 0 1.5px 1.5px 0;
 	transform: rotate(45deg);
-}
-.tool-card.error .tool-status {
-	background: rgba(255, 77, 94, 0.18);
-	animation: pop 260ms var(--ease-out);
 }
 .tool-card.error .tool-status::before,
 .tool-card.error .tool-status::after {
 	content: "";
 	position: absolute;
-	left: 6.2px;
-	top: 3.5px;
-	width: 1.6px;
+	left: 5.25px;
+	top: 2.5px;
+	width: 1.5px;
 	height: 7px;
 	border-radius: 1px;
 	background: var(--danger);
@@ -2303,12 +2150,6 @@ kbd {
 }
 .tool-card.error .tool-status::after {
 	transform: rotate(-45deg);
-}
-@keyframes pop {
-	from {
-		transform: scale(0.5);
-		opacity: 0;
-	}
 }
 .tool-label {
 	font-weight: 600;
@@ -2369,10 +2210,6 @@ kbd {
 	cursor: zoom-in;
 	background: var(--checker);
 	background-size: 12px 12px;
-	transition: transform var(--dur-2) var(--ease-out);
-}
-.tool-images img:hover {
-	transform: scale(1.01);
 }
 @keyframes spin {
 	to {
@@ -2410,25 +2247,17 @@ kbd {
 	color: var(--muted);
 	font-size: 11.5px;
 	padding: 2px 2px 8px;
-	background: linear-gradient(90deg, var(--muted) 0%, var(--text) 50%, var(--muted) 100%) 0 0 / 200% 100%;
-	-webkit-background-clip: text;
-	background-clip: text;
-	-webkit-text-fill-color: transparent;
-	animation: text-shimmer 2s linear infinite;
 }
 .working[hidden] {
 	display: none;
 }
-@keyframes text-shimmer {
-	to {
-		background-position: -200% 0;
-	}
-}
 .dots {
-	width: 18px;
-	height: 6px;
-	background: radial-gradient(circle, var(--accent) 2.5px, transparent 3px) 0 0 / 6px 6px repeat-x;
-	animation: pulse 1s ease-in-out infinite;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	border: 1.5px solid var(--border-strong);
+	border-top-color: var(--muted);
+	animation: spin 0.9s linear infinite;
 }
 @keyframes pulse {
 	50% {
@@ -2484,7 +2313,7 @@ kbd {
 	position: relative;
 	width: 52px;
 	height: 52px;
-	animation: pop 220ms var(--ease-out);
+	animation: fade-in 160ms var(--ease-out);
 }
 .attachment img {
 	width: 100%;
@@ -2530,9 +2359,7 @@ kbd {
 }
 .ui .agent-composer textarea:focus {
 	border-color: rgba(255, 82, 48, 0.45);
-	box-shadow:
-		0 0 0 3px rgba(255, 82, 48, 0.12),
-		0 8px 28px -10px rgba(255, 82, 48, 0.35);
+	box-shadow: var(--focus);
 }
 .composer-actions {
 	display: flex;
@@ -2549,46 +2376,14 @@ kbd {
 	text-overflow: ellipsis;
 }
 
-/* ---------- Reduced motion: keep fades, drop movement and loops ---------- */
+/* ---------- Reduced motion: no loops beyond a slowed spinner; fades stay ---------- */
 @media (prefers-reduced-motion: reduce) {
-	.tool-btn::after {
-		transition: opacity var(--dur-2) linear;
-	}
-	.menu,
-	.toast,
-	dialog.ui[open],
-	.studio.agent-open #agentPanel,
-	.agent-log > *,
-	.attachment {
-		animation: fade-in var(--dur-2) linear;
-	}
-	.toast.leaving {
-		transform: none;
-	}
-	#agentPanel:has(.working:not([hidden])) .conn-dot[data-state="online"],
-	.conn-dot[data-state="connecting"],
-	.tool-card.running::after,
-	.skeleton::after,
-	.tool-card.done .tool-status,
-	.tool-card.error .tool-status {
+	.conn-dot[data-state="connecting"] {
 		animation: none;
 	}
-	.working {
-		animation: none;
-		-webkit-text-fill-color: currentColor;
-		background: none;
-	}
-	.tool-card.running .tool-status {
-		animation-duration: 2s;
-	}
-	.ui .btn:active:not(:disabled),
-	.ui .icon-btn:active:not(:disabled),
-	.tool-btn:active,
-	.suggestion:hover,
-	.suggestion:active,
-	.swatch:hover,
-	.tool-images img:hover {
-		transform: none;
+	.tool-card.running .tool-status,
+	.dots {
+		animation-duration: 2.4s;
 	}
 }
 
