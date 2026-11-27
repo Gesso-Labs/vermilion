@@ -14,7 +14,8 @@
 		"@design-studio/agent-core": "workspace:*",
 		"@design-studio/agent-omp": "workspace:*",
 		"@design-studio/design-tools": "workspace:*",
-		"@design-studio/protocol": "workspace:*"
+		"@design-studio/protocol": "workspace:*",
+		"zod": "^4.1.0"
 	},
 	"devDependencies": {
 		"@design-studio/config": "workspace:*",

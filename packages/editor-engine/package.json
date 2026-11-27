@@ -14,7 +14,8 @@
 		"@design-studio/document": "workspace:*",
 		"@design-studio/protocol": "workspace:*",
 		"codemirror": "^5.65.20",
-		"html-to-image": "1.11.11"
+		"html-to-image": "1.11.11",
+		"zod": "^4.1.0"
 	},
 	"devDependencies": {
 		"@design-studio/config": "workspace:*",

@@ -90,14 +90,14 @@ Each design below was generated from a single prompt. The agent found the real p
 
 ## Getting started
 
-Requirements: [Bun](https://bun.sh) 1.4+, and one agent:
+Requirements: [Bun](https://bun.sh) 1.4+, and at least one agent:
 
-| Agent             | Setup                                                                                                                                                                          | Start with                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
-| **omp** (default) | Install [omp](https://github.com/can1357/oh-my-pi) globally and log in to at least one model provider (`bun install -g @oh-my-pi/pi-coding-agent`, then `/login` inside `omp`) | `bun run dev`                     |
-| **Claude Agent**  | Your own Anthropic API key from [console.anthropic.com](https://console.anthropic.com), in `ANTHROPIC_API_KEY`                                                                 | `STUDIO_AGENT=claude bun run dev` |
+| Agent            | Setup                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **omp**          | Install [omp](https://github.com/can1357/oh-my-pi) globally and log in to at least one model provider (`bun install -g @oh-my-pi/pi-coding-agent`, then `/login` inside `omp`) |
+| **Claude Agent** | Your own Anthropic API key from [console.anthropic.com](https://console.anthropic.com). Paste it during setup or in Agent settings                                             |
 
-The Claude Agent uses only the API key you provide, never a claude.ai login. Details: [packages/agent-claude](packages/agent-claude/README.md).
+On first launch, Vermilion walks you through choosing an agent, a model, what you're making and your brand. You can switch agents any time from the status badge in the top bar or **Help › Agent settings**. API keys are saved only on your computer (`~/.vermilion/agent-server.json`), never in the browser; an `ANTHROPIC_API_KEY` environment variable also works. The Claude Agent uses only the key you provide, never a claude.ai login. Details: [packages/agent-claude](packages/agent-claude/README.md).
 
 ```bash
 bun install

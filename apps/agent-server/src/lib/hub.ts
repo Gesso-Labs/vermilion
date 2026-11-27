@@ -1,105 +1,336 @@
 /**
- * Connects the configured agent to the studio: starts its session with the design tools, forwards its
- * events to every studio tab and handles the messages the tabs send.
+ * Runs the chosen agent for the studio: starts and switches its session, keeps every agent's status, forwards the
+ * session's events to the studio tabs and handles the messages the tabs send.
+ *
+ * The server always runs, even when no agent is available yet (first run): the session is then null and the
+ * studio's setup flow picks an agent, or adds an API key, over the same connection.
  */
-import { mkdir } from "node:fs/promises";
-import { type AgentProvider, type AgentSession, errorText, withStudioContext } from "@design-studio/agent-core";
-import { DESIGN_SYSTEM_PROMPT, DESIGN_TOOLS } from "@design-studio/design-tools";
-import { createToolExecutor } from "@design-studio/design-tools/server";
-import { type ClientMessage, PROTOCOL_VERSION, type StateMessage } from "@design-studio/protocol";
-import { config } from "../config.ts";
-import { providers } from "../providers.ts";
-import { broadcast, type Client, callStudio, setActiveClient, settleToolCall } from "./bridge.ts";
+import {
+	type AgentProvider,
+	type AgentSession,
+	errorText,
+	type ProviderContext,
+	type ProviderStatus,
+	type SessionOptions,
+	withStudioContext,
+} from "@design-studio/agent-core";
+import {
+	type AgentInfo,
+	type ClientMessage,
+	PROTOCOL_VERSION,
+	type ServerMessage,
+	type StateMessage,
+	type ToolOutput,
+} from "@design-studio/protocol";
+import type { UserConfig, UserConfigStore } from "./user-config.ts";
 
-export interface Hub {
+export const NO_AGENT = "Choose an agent first (Agent settings).";
+
+export interface HubOptions<Client> {
+	/** Every agent the server can run, in order of preference for the automatic choice. */
+	providers: readonly AgentProvider[];
+	store: UserConfigStore;
+	/** The agent asked for on the command line (`--agent`) or in STUDIO_AGENT. */
+	preferredAgent: string | undefined;
+	/** Options for a new session of `provider`, without the user's secrets (the hub adds those). */
+	sessionOptions(provider: AgentProvider): Omit<SessionOptions, "context">;
+	/** Sends a message to every studio tab. */
+	broadcast(msg: ServerMessage): void;
+	/** The tab that sent a prompt runs that run's design tools. */
+	setActiveClient(client: Client): void;
+	/** Settles a design tool call with the studio's answer. */
+	settleToolCall(id: string, result: ToolOutput | undefined, error: string | undefined): void;
+	log(line: string): void;
+}
+
+/** The agent the session runs on. */
+export interface RunningAgent {
 	provider: AgentProvider;
-	/** The provider's detect() detail, e.g. its version. */
-	detail: string;
 	session: AgentSession;
-	/** Everything the chat panel needs to (re)draw itself. */
+	/** The provider's detect() detail when the session started, e.g. its version. */
+	detail: string;
+}
+
+export interface Hub<Client> {
+	/** Reads the saved settings, checks every agent and starts the first one that can run. */
+	start(): Promise<void>;
+	/** The running agent, or null when none is. */
+	running(): RunningAgent | null;
+	/** Everything the studio needs to (re)draw the agent UI and the chat. */
 	state(withTranscript?: boolean): StateMessage;
-	/** Handles one message from a studio tab. */
+	/** Handles one message from a studio tab; rejects with an error to send back to that tab. */
 	handleMessage(msg: ClientMessage, from: Client): Promise<void>;
+	dispose(): Promise<void>;
 }
 
-async function describeProviders(): Promise<string> {
-	const lines = await Promise.all(
-		providers.map(async (p) => {
-			const status = await p.detect();
-			return `  ${p.id.padEnd(8)} ${p.name}: ${status.available ? "available" : "unavailable"}, ${status.detail}`;
-		}),
-	);
-	return lines.join("\n");
+interface Running extends RunningAgent {
+	unsubscribe(): void;
 }
 
-/** Picks the configured provider and checks it can run, with an error that lists every provider otherwise. */
-async function pickProvider(): Promise<{ provider: AgentProvider; detail: string }> {
-	const provider = providers.find((p) => p.id === config.agent);
-	if (!provider) {
-		throw new Error(`Unknown agent "${config.agent}". Pick one with --agent <id> or STUDIO_AGENT:\n${await describeProviders()}`);
+const CHECKING: ProviderStatus = { available: false, detail: "Checking…" };
+
+export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
+	const { providers, store, broadcast, log } = options;
+	let saved: UserConfig = {};
+	const statuses = new Map<string, ProviderStatus>();
+	let current: Running | null = null;
+	/** Agent switches, key changes and re-checks run one at a time, in order. */
+	let queue: Promise<unknown> = Promise.resolve();
+
+	function exclusive(task: () => Promise<void>): Promise<void> {
+		const run = queue.then(task);
+		queue = run.catch(() => {});
+		return run;
 	}
-	const status = await provider.detect();
-	if (!status.available) {
-		throw new Error(`${provider.name} isn't available: ${status.detail}\n\nAgents:\n${await describeProviders()}`);
-	}
-	return { provider, detail: status.detail };
-}
 
-export async function startHub(): Promise<Hub> {
-	const { provider, detail } = await pickProvider();
-	await mkdir(config.workDir, { recursive: true });
-	const session = await provider.createSession({
-		tools: DESIGN_TOOLS,
-		execute: createToolExecutor(callStudio),
-		systemPrompt: DESIGN_SYSTEM_PROMPT,
-		workDir: config.workDir,
-		...(config.modelPattern ? { model: config.modelPattern } : {}),
-		...(config.thinking ? { thinking: config.thinking } : {}),
-		imageGen: config.imageGen,
-	});
+	const context = (): ProviderContext => ({ apiKeys: saved.apiKeys?.anthropic ? { anthropic: saved.apiKeys.anthropic } : {} });
 
-	function state(withTranscript = true): StateMessage {
-		// The tool list is for the startup log; the studio doesn't need it.
-		const { tools: _tools, ...current } = session.state();
+	function agentInfo(provider: AgentProvider): AgentInfo {
+		const { available, detail, apiKey } = statuses.get(provider.id) ?? CHECKING;
 		return {
-			type: "state",
-			protocol: PROTOCOL_VERSION,
-			...current,
-			...(withTranscript ? { transcript: session.transcript() } : {}),
+			id: provider.id,
+			name: provider.name,
+			description: provider.description,
+			available,
+			detail,
+			// Only whether a key is set: the key itself never leaves the server.
+			...(apiKey ? { apiKey: { provider: apiKey.provider, set: apiKey.set, url: apiKey.url } } : {}),
 		};
 	}
 
-	session.subscribe((event) => broadcast(event.type === "state_changed" ? state(false) : event));
+	function state(withTranscript = true): StateMessage {
+		const agents = providers.map(agentInfo);
+		if (!current) {
+			return {
+				type: "state",
+				protocol: PROTOCOL_VERSION,
+				agent: null,
+				agents,
+				harness: "",
+				models: [],
+				model: null,
+				thinking: "",
+				thinkingLevels: [],
+				imageGen: false,
+				busy: false,
+				...(withTranscript ? { transcript: [] } : {}),
+			};
+		}
+		// The tool list is for the startup log; the studio doesn't need it.
+		const { tools: _tools, ...session } = current.session.state();
+		return {
+			type: "state",
+			protocol: PROTOCOL_VERSION,
+			agent: { id: current.provider.id, name: current.provider.name },
+			agents,
+			...session,
+			...(withTranscript ? { transcript: current.session.transcript() } : {}),
+		};
+	}
+
+	async function detect(provider: AgentProvider): Promise<ProviderStatus> {
+		let status: ProviderStatus;
+		try {
+			status = await provider.detect(context());
+		} catch (err) {
+			status = { available: false, detail: errorText(err) };
+		}
+		statuses.set(provider.id, status);
+		return status;
+	}
+
+	async function detectAll(): Promise<void> {
+		await Promise.all(providers.map(detect));
+	}
+
+	function describeAgents(): string {
+		return providers
+			.map((p) => {
+				const { available, detail } = statuses.get(p.id) ?? CHECKING;
+				return `  ${p.id.padEnd(8)} ${p.name}: ${available ? "available" : "unavailable"}, ${detail}`;
+			})
+			.join("\n");
+	}
+
+	async function startSession(provider: AgentProvider): Promise<Running> {
+		const session = await provider.createSession({ ...options.sessionOptions(provider), context: context() });
+		const running: Running = { provider, session, detail: statuses.get(provider.id)?.detail ?? "", unsubscribe: () => {} };
+		running.unsubscribe = session.subscribe((event) => {
+			// A replaced session's late events (its abort, say) must not reach the studio.
+			if (current !== running) return;
+			broadcast(event.type === "state_changed" ? state(false) : event);
+		});
+		return running;
+	}
+
+	async function stopSession(running: Running): Promise<void> {
+		running.unsubscribe();
+		await running.session.abort().catch((err: unknown) => log(`Could not stop the ${running.provider.name} run: ${errorText(err)}`));
+		await running.session.dispose().catch((err: unknown) => log(`Could not close the ${running.provider.name} session: ${errorText(err)}`));
+	}
+
+	/** Starts the saved agent, else the one asked for at startup, else the first available one. Null when none can run. */
+	async function startPreferred(): Promise<Running | null> {
+		const ids = [saved.agent, options.preferredAgent, ...providers.map((p) => p.id)].filter((id): id is string => !!id);
+		for (const id of new Set(ids)) {
+			const provider = providers.find((p) => p.id === id);
+			if (!provider) {
+				log(`Unknown agent "${id}"; known agents: ${providers.map((p) => p.id).join(", ")}.`);
+				continue;
+			}
+			if (!statuses.get(id)?.available) continue;
+			try {
+				return await startSession(provider);
+			} catch (err) {
+				log(`Could not start ${provider.name}: ${errorText(err)}`);
+				statuses.set(id, { ...(statuses.get(id) ?? CHECKING), available: false, detail: errorText(err) });
+			}
+		}
+		return null;
+	}
+
+	/** After a re-check: start an agent if none runs yet. Returns whether the session changed. */
+	async function startIfIdle(): Promise<boolean> {
+		if (current) return false;
+		current = await startPreferred();
+		if (current) log(`Started ${current.provider.name} (${current.detail}).`);
+		return current !== null;
+	}
+
+	async function save(next: UserConfig): Promise<void> {
+		await store.write(next);
+		saved = next;
+	}
+
+	/** Remembers the user's choice for the next start; a failure is reported but doesn't undo the switch. */
+	async function saveChoice(provider: AgentProvider): Promise<void> {
+		if (saved.agent === provider.id) return;
+		try {
+			await save({ ...saved, agent: provider.id });
+		} catch (err) {
+			log(`Could not save the choice of agent in ${store.file}: ${errorText(err)}`);
+			broadcast({ type: "notice", text: `${provider.name} runs now, but the choice couldn't be saved: ${errorText(err)}` });
+		}
+	}
+
+	async function setAgent(id: string): Promise<void> {
+		const provider = providers.find((p) => p.id === id);
+		if (!provider) throw new Error(`Unknown agent "${id}".`);
+		if (current?.provider === provider) {
+			await saveChoice(provider);
+			broadcast(state(false));
+			return;
+		}
+		const before = JSON.stringify(statuses.get(id));
+		const status = await detect(provider);
+		if (!status.available) {
+			if (JSON.stringify(status) !== before) broadcast(state(false));
+			throw new Error(`${provider.name} isn't available: ${status.detail}`);
+		}
+		const previous = current;
+		// Stop the old agent's run first, but keep its session until the new one has started, so a failure changes nothing.
+		await previous?.session.abort().catch(() => {});
+		const next = await startSession(provider);
+		current = next;
+		if (previous) await stopSession(previous);
+		log(`Switched to ${provider.name} (${next.detail}).`);
+		await saveChoice(provider);
+		broadcast(state(true));
+	}
+
+	async function setApiKey(key: string | null): Promise<void> {
+		const before = saved.apiKeys?.anthropic;
+		const { anthropic: _old, ...otherKeys } = saved.apiKeys ?? {};
+		const apiKeys = key ? { ...otherKeys, anthropic: key } : otherKeys;
+		const { apiKeys: _apiKeys, ...rest } = saved;
+		// A failed write changes nothing and the error goes back to the studio.
+		await save(Object.keys(apiKeys).length ? { ...rest, apiKeys } : rest);
+		log(key ? "Saved the Anthropic API key." : "Removed the saved Anthropic API key.");
+		await detectAll();
+
+		let changed = false;
+		const running = current;
+		const runningKey = running ? statuses.get(running.provider.id)?.apiKey : undefined;
+		// The running agent uses this key (and not one from its environment, which wins): restart it with the new one.
+		if (running && runningKey?.provider === "anthropic" && runningKey.source !== "env" && before !== (key ?? undefined)) {
+			current = null;
+			changed = true;
+			await stopSession(running);
+			if (statuses.get(running.provider.id)?.available) {
+				try {
+					current = await startSession(running.provider);
+					log(`Restarted ${running.provider.name} with the new API key.`);
+				} catch (err) {
+					broadcast({ type: "error", message: `Could not restart ${running.provider.name}: ${errorText(err)}` });
+				}
+			} else log(`Stopped ${running.provider.name}: ${statuses.get(running.provider.id)?.detail ?? "unavailable"}`);
+		}
+		if (await startIfIdle()) changed = true;
+		broadcast(state(changed));
+	}
+
+	async function refreshAgents(): Promise<void> {
+		await detectAll();
+		broadcast(state(await startIfIdle()));
+	}
+
+	function requireSession(): AgentSession {
+		if (!current) throw new Error(NO_AGENT);
+		return current.session;
+	}
 
 	async function handleMessage(msg: ClientMessage, from: Client): Promise<void> {
 		switch (msg.type) {
 			case "tool_result":
-				settleToolCall(msg.id, msg.result, msg.error === undefined ? undefined : msg.error || "The studio reported an error.");
+				options.settleToolCall(msg.id, msg.result, msg.error === undefined ? undefined : msg.error || "The studio reported an error.");
 				return;
-			case "prompt":
-				setActiveClient(from);
+			case "prompt": {
+				const session = requireSession();
+				options.setActiveClient(from);
 				// Not awaited: a run lasts as long as the agent works; its progress arrives as events.
 				session
 					.prompt({ text: withStudioContext(msg.text, msg.context), images: msg.images })
 					.catch((err: unknown) => broadcast({ type: "error", message: errorText(err) }));
 				return;
+			}
 			case "abort":
-				await session.abort();
+				await current?.session.abort();
 				return;
 			case "new_chat":
-				await session.newChat();
+				await requireSession().newChat();
 				broadcast(state());
 				return;
 			case "set_model":
-				await session.setModel(msg.provider, msg.id);
+				await requireSession().setModel(msg.provider, msg.id);
 				broadcast(state(false));
 				return;
 			case "set_thinking":
-				await session.setThinking(msg.level);
+				await requireSession().setThinking(msg.level);
 				broadcast(state(false));
 				return;
+			case "set_agent":
+				return exclusive(() => setAgent(msg.id));
+			case "set_api_key":
+				return exclusive(() => setApiKey(msg.key));
+			case "refresh_agents":
+				return exclusive(refreshAgents);
 		}
 	}
 
-	return { provider, detail, session, state, handleMessage };
+	async function start(): Promise<void> {
+		saved = await store.read();
+		await detectAll();
+		log(`Agents:\n${describeAgents()}`);
+		current = await startPreferred();
+		if (!current) log("No agent can run yet: choose one in the studio (Agent settings), or install omp or add an Anthropic API key.");
+	}
+
+	async function dispose(): Promise<void> {
+		await queue;
+		const running = current;
+		current = null;
+		if (running) await stopSession(running);
+	}
+
+	return { start, running: () => current, state, handleMessage, dispose };
 }

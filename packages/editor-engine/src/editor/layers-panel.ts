@@ -90,7 +90,7 @@ function row(el: Layer, depth: number) {
 		"button",
 		{
 			class: `row-btn${locked ? " on" : ""}`,
-			title: locked ? "Unlock" : "Lock (can't be selected on the canvas)",
+			title: S.tip(locked ? "Unlock" : "Lock", "toggle-lock"),
 			onclick: (e: MouseEvent) => {
 				e.stopPropagation();
 				el.toggleAttribute("data-locked");
@@ -104,7 +104,7 @@ function row(el: Layer, depth: number) {
 		"button",
 		{
 			class: `row-btn${el.hidden ? " on" : ""}`,
-			title: el.hidden ? "Show" : "Hide",
+			title: S.tip(el.hidden ? "Show" : "Hide", "toggle-hide"),
 			onclick: (e: MouseEvent) => {
 				e.stopPropagation();
 				el.hidden = !el.hidden;

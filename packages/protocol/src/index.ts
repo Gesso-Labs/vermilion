@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const ImageData = z.object({
 	/** Base64 without the `data:` prefix. */
@@ -37,6 +37,15 @@ export const ClientMessage = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("new_chat") }),
 	z.object({ type: z.literal("set_model"), provider: z.string(), id: z.string() }),
 	z.object({ type: z.literal("set_thinking"), level: z.string() }),
+	/** Switch to another agent (AgentInfo.id). The server ends the current session and starts the new one. */
+	z.object({ type: z.literal("set_agent"), id: z.string().min(1) }),
+	/**
+	 * Save (or, with null, remove) an API key on the agent server's machine, then re-check every agent.
+	 * Keys never come back to the studio; only `AgentInfo.apiKey.set` does.
+	 */
+	z.object({ type: z.literal("set_api_key"), provider: z.literal("anthropic"), key: z.string().trim().min(1).max(512).nullable() }),
+	/** Re-check which agents are installed and logged in. */
+	z.object({ type: z.literal("refresh_agents") }),
 	/** The studio's answer to a `tool_call`. */
 	z.object({
 		type: z.literal("tool_result"),
@@ -70,9 +79,37 @@ export const TranscriptItem = z.object({
 });
 export type TranscriptItem = z.infer<typeof TranscriptItem>;
 
+/** An agent the server can run, and whether it's ready. */
+export const AgentInfo = z.object({
+	/** Stable id, e.g. "omp" or "claude". */
+	id: z.string(),
+	/** Display name, e.g. "omp" or "Claude Agent". */
+	name: z.string(),
+	/** One line describing the agent for people choosing one. */
+	description: z.string(),
+	available: z.boolean(),
+	/** Version when available; otherwise what the user must do (install, log in, add a key). */
+	detail: z.string(),
+	/** Which API key the agent needs from the user, if any. */
+	apiKey: z
+		.object({
+			provider: z.literal("anthropic"),
+			/** A key is saved on the server (or set in its environment). */
+			set: z.boolean(),
+			/** Where to get one. */
+			url: z.string(),
+		})
+		.optional(),
+});
+export type AgentInfo = z.infer<typeof AgentInfo>;
+
 export const StateMessage = z.object({
 	type: z.literal("state"),
 	protocol: z.number().int(),
+	/** The agent the session runs on, or null when none is running yet (first run, or it isn't available). */
+	agent: z.object({ id: z.string(), name: z.string() }).nullable(),
+	/** Every agent the server knows, with its status. */
+	agents: z.array(AgentInfo),
 	harness: z.string(),
 	models: z.array(ModelInfo),
 	model: z.object({ provider: z.string(), id: z.string() }).nullable(),

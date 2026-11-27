@@ -5,7 +5,7 @@
  * and a way to execute them, and turns the adapter's event stream into protocol messages for the studio.
  * Adding support for another agent means implementing `AgentProvider`; nothing else changes.
  */
-import type { ImageData, ModelInfo, ToolOutput, TranscriptItem } from "@design-studio/protocol";
+import type { AgentInfo, ImageData, ModelInfo, ToolOutput, TranscriptItem } from "@design-studio/protocol";
 import type { z } from "zod";
 
 /** A tool the agent can call. Schemas are zod v4 objects; adapters convert them to their SDK's format. */
@@ -70,12 +70,19 @@ export interface AgentSession {
 	dispose(): Promise<void>;
 }
 
+/** Secrets the user saved for the agents in the agent server's per-user config. An adapter's own environment variables win. */
+export interface ProviderContext {
+	apiKeys: { anthropic?: string };
+}
+
 export interface SessionOptions {
 	tools: AgentTool[];
 	execute: ToolExecutor;
 	systemPrompt: string;
 	/** An empty working directory for the session, so no project context leaks into the agent. */
 	workDir: string;
+	/** The user's saved secrets. */
+	context: ProviderContext;
 	/** Model selector (adapter-specific pattern or id). */
 	model?: string;
 	thinking?: string;
@@ -87,6 +94,11 @@ export interface ProviderStatus {
 	available: boolean;
 	/** A version when available, otherwise what the user must do (install, log in, set a key). */
 	detail: string;
+	/** The API key the agent needs from the user, if any, and whether one is present. */
+	apiKey?: NonNullable<AgentInfo["apiKey"]> & {
+		/** Where the key in use comes from: the environment wins over a saved key. */
+		source: "env" | "saved" | null;
+	};
 }
 
 export interface AgentProvider {
@@ -94,7 +106,10 @@ export interface AgentProvider {
 	id: string;
 	/** Name shown to users, e.g. "omp" or "Claude Agent". */
 	name: string;
-	detect(): Promise<ProviderStatus>;
+	/** One short line for people choosing an agent. */
+	description: string;
+	/** Whether the agent can run. Never throws; failures are reported as unavailable. */
+	detect(context: ProviderContext): Promise<ProviderStatus>;
 	createSession(options: SessionOptions): Promise<AgentSession>;
 }
 

@@ -8,14 +8,25 @@
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ProviderContext } from "@design-studio/agent-core";
 import { z } from "zod";
 
-export const NO_KEY_DETAIL = "Set ANTHROPIC_API_KEY to your Anthropic API key (console.anthropic.com)";
+export const NO_KEY_DETAIL = "Add your Anthropic API key (console.anthropic.com) to use the Claude Agent.";
+
+/** Where users create API keys. */
+export const API_KEY_URL = "https://console.anthropic.com/settings/keys";
 
 const SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
 
-export function apiKeyFromEnv(env: Record<string, string | undefined> = process.env): string | undefined {
-	return env.ANTHROPIC_API_KEY?.trim() || undefined;
+/** The key the agent uses: ANTHROPIC_API_KEY from the environment wins over the key the user saved in the studio. */
+export function resolveApiKey(
+	context: ProviderContext,
+	env: Record<string, string | undefined> = process.env,
+): { key: string; source: "env" | "saved" } | null {
+	const fromEnv = env.ANTHROPIC_API_KEY?.trim();
+	if (fromEnv) return { key: fromEnv, source: "env" };
+	const saved = context.apiKeys.anthropic?.trim();
+	return saved ? { key: saved, source: "saved" } : null;
 }
 
 /**
