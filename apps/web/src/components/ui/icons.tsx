@@ -1,0 +1,61 @@
+import type { SVGProps } from "react";
+
+type IconProps = SVGProps<SVGSVGElement> & { size?: number };
+
+/** Functional icons only (close, chevrons, check, copy), 1.5 stroke per the design system. */
+function Icon({ size = 16, children, ...rest }: IconProps) {
+	return (
+		<svg
+			width={size}
+			height={size}
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth={1.5}
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			aria-hidden="true"
+			focusable="false"
+			{...rest}
+		>
+			{children}
+		</svg>
+	);
+}
+
+export const CheckIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M5 12.5l4.2 4.2L19 7" />
+	</Icon>
+);
+
+export const CloseIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M6 6l12 12M18 6L6 18" />
+	</Icon>
+);
+
+export const CopyIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<rect x="9" y="9" width="11" height="11" rx="2.5" />
+		<path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" />
+	</Icon>
+);
+
+export const ArrowLeftIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M15 6l-6 6 6 6" />
+	</Icon>
+);
+
+export const ArrowRightIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M9 6l6 6-6 6" />
+	</Icon>
+);
+
+export const ChevronDownIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M6 9l6 6 6-6" />
+	</Icon>
+);

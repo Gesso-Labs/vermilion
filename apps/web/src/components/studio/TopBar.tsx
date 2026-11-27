@@ -1,10 +1,12 @@
-/** Top bar: brand, menus and tools (filled by the editor engine), zoom, agent toggle and export. */
+import { AgentStatusBadge } from "../agent/AgentStatusBadge";
+import { VermilionMark } from "../brand/VermilionMark";
+
+/** Top bar: brand, menus and tools (filled by the editor engine), zoom, agent status, agent toggle and export. */
 export function TopBar() {
 	return (
 		<header className="topbar ui">
 			<div className="brand">
-				{/* biome-ignore lint/performance/noImgElement: a static 18px SVG logo needs no Next.js image optimisation */}
-				<img className="brand-mark" src="/icon.svg" width={18} height={18} alt="" />
+				<VermilionMark className="brand-mark" size={16} tone="mono" />
 				<span>Vermilion</span>
 			</div>
 			<nav className="menubar" id="menubar" />
@@ -21,6 +23,7 @@ export function TopBar() {
 						+
 					</button>
 				</div>
+				<AgentStatusBadge />
 				<button type="button" className="btn agent-toggle" id="agentToggle" title="Design agent (Ctrl+L)">
 					Agent
 				</button>
