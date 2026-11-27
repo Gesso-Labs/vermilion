@@ -1,12 +1,12 @@
 # Roadmap
 
-Design Studio is an open-source, **HTML-native** design tool for designers and developers, with **bring-your-own AI agents**. What you design is real HTML/CSS, and for websites and apps it is a real Next.js/React project.
+Vermilion is an open-source studio to **design and build** with **the AI agent you already use**, for designers and developers. Everything you make is real code you own, and websites and apps are real Next.js/React projects.
 
 ## Vision
 
 - **Every kind of design work in one tool:** websites and web apps, app UI, social and ads, presentations, print, brand identity and graphics, all sharing one brand kit.
 - **Two kinds of documents:**
-  - **Canvas documents** for graphics, ads, print, slides and brand work. The studio's HTML document is the source of truth.
+  - **Canvas documents** for graphics, ads, print, slides and brand work. The studio's document is the source of truth.
   - **Code projects** for websites and apps. The project's files (Next.js App Router, React, Tailwind) are the source of truth: the studio runs the project's dev server, shows it live on the canvas at several breakpoints, and turns visual edits into real code changes.
 - **Any agent you already use:**
   - **omp** (default): any provider, including local models.

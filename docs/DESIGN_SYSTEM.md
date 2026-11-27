@@ -4,7 +4,7 @@ The studio UI is calm, dense and monochrome. Colour belongs to the user's design
 
 ## Principles
 
-1. **Monochrome chrome.** Neutral greys only. The primary action is a light button on dark; there is no brand accent colour in the UI. The logo keeps its own colours and is the only coloured element.
+1. **Monochrome chrome.** Neutral greys only. The primary action is a light button on dark; there is no brand accent colour in the UI. The logo is monochrome too: white chevrons on a near-black tile (`docs/brand`), or chevrons in the current text colour inside the studio.
 2. **Borders, not shadows.** Surfaces are separated by 1px hairlines and a one-step change in grey. Only floating layers (menus, popovers, dialogs, toasts) get the single `--shadow-pop`. No glows, no coloured shadows, no gradients, no blur.
 3. **Few icons.** Icons are functional only (close, chevrons, check, copy, tool icons). Never decorate headings, cards, chips or list items with icons; use words.
 4. **Quiet motion.** Short fades (`--dur-1`/`--dur-2`), optionally with a 4–8px slide for things that enter. No springs, bounces, pulses (except a connecting status dot) or shimmer.
