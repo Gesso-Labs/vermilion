@@ -262,15 +262,16 @@ cmd("toggle-agent", {
 });
 
 // Tools
-const TOOLS: [tool: string, icon: string, label: string, key: string][] = [
-	["select", "select", "Move / select", "V"],
-	["hand", "hand", "Hand: pan the canvas (or hold Space)", "H"],
-	["rect", "rect", "Rectangle", "R"],
-	["ellipse", "ellipse", "Ellipse", "O"],
-	["line", "line", "Line", "L"],
-	["text", "text", "Text", "T"],
+/** Tools: id, icon, tooltip name, command label (menus and the shortcuts dialog), shortcut. */
+const TOOLS: [tool: string, icon: string, name: string, label: string, key: string][] = [
+	["select", "select", "Move", "Move / select", "V"],
+	["hand", "hand", "Hand", "Hand: pan the canvas (or hold Space)", "H"],
+	["rect", "rect", "Rectangle", "Rectangle", "R"],
+	["ellipse", "ellipse", "Ellipse", "Ellipse", "O"],
+	["line", "line", "Line", "Line", "L"],
+	["text", "text", "Text", "Text", "T"],
 ];
-for (const [tool, , label, key] of TOOLS) cmd(`tool-${tool}`, { label, keys: key, run: () => S.setTool(tool) });
+for (const [tool, , , label, key] of TOOLS) cmd(`tool-${tool}`, { label, keys: key, run: () => S.setTool(tool) });
 
 cmd("shortcuts", { label: "Keyboard shortcuts", keys: "?", aliases: ["Shift+/"], run: () => openShortcuts() });
 cmd("run-setup", { label: "Run setup again", run: () => openOnboarding.emit() });
@@ -567,10 +568,10 @@ function buildMenubar() {
 function buildToolbar() {
 	const bar = S.$("#tools");
 	const buttons: HTMLButtonElement[] = [];
-	for (const [tool, icon, label, key] of TOOLS) {
+	for (const [tool, icon, name] of TOOLS) {
 		const b = S.h(
 			"button",
-			{ class: "tool-btn", title: `${label} (${key})`, dataset: { tool }, onclick: () => S.setTool(tool) },
+			{ class: "tool-btn", title: S.tip(name, `tool-${tool}`), "aria-label": name, dataset: { tool }, onclick: () => S.setTool(tool) },
 			S.icon(icon, 18),
 		);
 		buttons.push(b);
@@ -580,7 +581,7 @@ function buildToolbar() {
 
 	const shapesBtn = S.h(
 		"button",
-		{ class: "tool-btn", title: "Shapes and HTML blocks", dataset: { tool: "shapes" } },
+		{ class: "tool-btn", title: "Shapes and HTML blocks", "aria-label": "Shapes and HTML blocks", dataset: { tool: "shapes" } },
 		S.icon("shapes", 18),
 		S.icon("chevronDown", 10),
 	);
@@ -629,7 +630,12 @@ function buildToolbar() {
 	bar.append(
 		S.h(
 			"button",
-			{ class: "tool-btn", title: "Image: import from your computer (Ctrl+Shift+K)", onclick: () => S.importImageDialog() },
+			{
+				class: "tool-btn",
+				title: S.tip("Import image", "import-image"),
+				"aria-label": "Import image",
+				onclick: () => S.importImageDialog(),
+			},
 			S.icon("image", 18),
 		),
 	);
@@ -641,6 +647,16 @@ function buildToolbar() {
 	S.on("tool", sync);
 	sync();
 
+	// Top bar: tooltips name the command and its shortcut, from the same command table as the menus.
+	for (const [sel, label, id] of [
+		["#zoomOut", "Zoom out", "zoom-out"],
+		["#zoomLabel", "Zoom to fit", "zoom-fit"],
+		["#zoomIn", "Zoom in", "zoom-in"],
+		["#agentToggle", "Agent", "toggle-agent"],
+		["#exportBtn", "Export", "export"],
+	] as const) {
+		S.$(sel).title = S.tip(label, id);
+	}
 	S.$("#zoomIn").addEventListener("click", () => S.zoomBy(1.25));
 	S.$("#zoomOut").addEventListener("click", () => S.zoomBy(0.8));
 	S.$("#zoomLabel").addEventListener("click", () => S.zoomToFit());

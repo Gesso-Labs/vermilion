@@ -733,7 +733,8 @@ S.initAgentPanel = () => {
 	S.$("#agentNew").replaceChildren(S.icon("plus", 15));
 	S.$("#agentClose").replaceChildren(S.icon("close", 15));
 	S.$("#agentAttach").replaceChildren(S.icon("image", 16));
-	S.$("#agentToggle").prepend(S.icon("sparkles", 16));
+	S.$("#agentToggle").prepend(S.icon("agent", 16));
+	S.$("#agentClose").title = S.tip("Hide the agent", "toggle-agent");
 
 	el.send.addEventListener("click", send);
 	el.input.addEventListener("keydown", (e) => {
