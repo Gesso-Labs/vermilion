@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Browser tests with Playwright in `tests/e2e` (`bun run test:e2e`), run in CI.
 - `scripts/screenshots.ts` (`bun run screenshots`) regenerates the showcase images from the example designs.
 - README-only folders describing planned work: `apps/docs`, `packages/mcp-server`, `packages/code-projects`, `packages/renderer`, `packages/exporters`, `packages/importers`, `packages/ui` and `kits/`.
+- Claude Agent adapter (`packages/agent-claude`): run the design agent on the Claude Agent SDK with your own Anthropic API key (`STUDIO_AGENT=claude`). The agent only gets the design tools, web search and a task list.
 
 ### Changed
 

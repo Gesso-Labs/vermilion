@@ -50,6 +50,7 @@ packages/document      Project file format, versioning and migrations
 packages/design-tools  Design tools + system prompt shared by every agent
 packages/agent-core    Agent adapter interface
 packages/agent-omp     omp adapter
+packages/agent-claude  Claude Agent adapter (your own Anthropic API key)
 packages/config        Shared tsconfig presets
 examples/designs       Editable showcase designs
 tests/e2e              Browser tests (Playwright)
@@ -57,7 +58,7 @@ scripts                Maintenance scripts (showcase screenshots)
 docs/                  Roadmap, architecture and showcase screenshots
 ```
 
-Folders with only a `README.md` (`apps/docs`, `packages/mcp-server`, `packages/code-projects`, `packages/renderer`, `packages/exporters`, `packages/importers`, `packages/ui`, `kits/`) are planned work: each README describes the intended design and how to start. `packages/agent-claude` (Claude Agent adapter) is in progress.
+Folders with only a `README.md` (`apps/docs`, `packages/mcp-server`, `packages/code-projects`, `packages/renderer`, `packages/exporters`, `packages/importers`, `packages/ui`, `kits/`) are planned work: each README describes the intended design and how to start.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together and [docs/ROADMAP.md](docs/ROADMAP.md) for where the project is going.
 
