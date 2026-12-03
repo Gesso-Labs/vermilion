@@ -1,7 +1,8 @@
 "use client";
 
+import type { ProjectBackend } from "@design-studio/editor-engine";
 import { AnimatePresence } from "motion/react";
-import { memo, useEffect } from "react";
+import { memo, type ReactNode, useEffect } from "react";
 import { AgentSettingsDialog } from "../agent/AgentSettingsDialog";
 import { StudioEngineProvider, StudioUiProvider, useAgentSnapshot, useStudio, useStudioUi } from "../engine/StudioEngine";
 import { Onboarding } from "../onboarding/Onboarding";
@@ -31,12 +32,21 @@ const StudioShell = memo(function StudioShell() {
 	);
 });
 
-export function Studio() {
+interface StudioProps {
+	/** The project to edit (loaded from and saved to the local server). */
+	project?: ProjectBackend;
+	onStartError?(err: unknown): void;
+	/** Extra layers above the studio (command palette), inside the engine and UI providers. */
+	children?: ReactNode;
+}
+
+export function Studio({ project, onStartError, children }: StudioProps) {
 	return (
-		<StudioEngineProvider>
+		<StudioEngineProvider project={project} onStartError={onStartError}>
 			<StudioUiProvider>
 				<StudioShell />
 				<StudioLayers />
+				{children}
 			</StudioUiProvider>
 		</StudioEngineProvider>
 	);
