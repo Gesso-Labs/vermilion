@@ -19,12 +19,16 @@ All notable changes to this project are documented here. The format follows [Kee
 - First-run onboarding: choose an agent, model and effort, what you're making (with real formats) and your brand kit, then get a first design from the agent, with a live preview throughout.
 - Switch agents inside the studio (status badge in the top bar, Agent settings), and save an Anthropic API key on your computer; the key is checked with Anthropic before use.
 - Brand kit (name, colors, fonts, logo) that the agent receives with every prompt.
-- Vermilion visual design across the studio: warm dark theme, vermilion accent, refined panels, agent chat, menus, dialogs and motion.
+- Monochrome design system (`docs/DESIGN_SYSTEM.md`) applied across the studio: neutral greys, borders instead of shadows, Lucide icons and quiet motion.
+- Workspaces: projects are folders on your computer (`~/Vermilion`, `VERMILION_HOME` overrides) served by the local server's `/api` routes. Home with recent projects and format shortcuts, All projects with search, sorting and rename/duplicate/delete, a workspace switcher, and a Ctrl+K command palette.
+- Canvas projects open at their own address, autosave to disk with thumbnails, show their save state in the top bar and warn when another tab changed the project.
+- One-click import of the design that earlier versions autosaved in the browser.
 
 ### Changed
 
 - The editor engine is now strict TypeScript.
 - The agent server accepts the studio from any `localhost` port by default (`STUDIO_ORIGINS` pins explicit origins).
+- `apps/agent-server` is now `apps/server` (`@design-studio/server`): it serves the workspace API next to the agent WebSocket.
 - The showcase project files moved from `docs/designs` to `examples/designs`.
 
 ## [0.1.0] - 2026-11-25

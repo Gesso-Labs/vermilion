@@ -20,6 +20,15 @@ Bring the agent you already use: [omp (oh-my-pi)](https://github.com/can1357/oh-
 
 ![Vermilion](docs/screenshots/studio.png)
 
+## Workspaces
+
+Your work lives in workspaces: folders on your computer (`~/Vermilion` by default), one folder per project. Home shows what you worked on recently, All projects lets you search, rename, duplicate and delete, and **Ctrl+K** jumps to any project or action.
+
+|                                                             |                                                                       |
+| ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| ![Home](docs/screenshots/workspace/01-home.png)             | ![All projects](docs/screenshots/workspace/02-projects.png)           |
+| ![New design](docs/screenshots/workspace/03-new-design.png) | ![Command palette](docs/screenshots/workspace/04-command-palette.png) |
+
 ## First run
 
 On first launch Vermilion sets you up in five steps: pick your agent, its model and effort, what you're making, your brand, then describe your first design. The preview on the right follows every choice.
@@ -98,7 +107,7 @@ Each design below was generated from a single prompt. The agent found the real p
 - **Design agent**: reads the design, builds and edits layers, renders the result to look at it, runs a quality check (contrast, overlaps, clipping, alignment, tiny text) and refines. Supports reference images, the current selection, model and thinking-level selection, steering mid-run and reverting a run.
 - **Bring your own agent**: omp or Claude Agent (your own Anthropic API key), switchable any time from the status badge in the top bar.
 - **Onboarding and brand kit**: a first-run setup, and a brand kit (name, colours, fonts, logo) the agent receives with every prompt.
-- **Files**: autosave in the browser (IndexedDB), save/open project files, export PNG, JPG, SVG or a standalone web page.
+- **Workspaces and projects**: projects saved as folders on your computer with thumbnails, Home with recent projects, All projects with search, and a Ctrl+K command palette. Save/open `.studio.json` files and export PNG, JPG, SVG or a standalone web page.
 
 ## Getting started
 
