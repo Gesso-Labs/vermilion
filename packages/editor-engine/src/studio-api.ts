@@ -6,6 +6,7 @@ import type { ArtboardSpec, StudioApi } from "./api";
 import { brandStore, parseBrandKit } from "./brand";
 import { S } from "./engine/core";
 import { clearAutosave, readAutosave } from "./io/browser-storage";
+import { studioMode } from "./mode";
 import { flushProject, projectState, renameProject } from "./project/session";
 import { openAgentSettings, openOnboarding } from "./shell-events";
 
@@ -32,6 +33,9 @@ function sendChecked(msg: ClientMessage): boolean {
 }
 
 function newArtboard(input: ArtboardSpec) {
+	if (studioMode() === "agent-only") {
+		throw new Error("studio.document.newArtboard needs the canvas editor: this page runs only the agent panel (website project).");
+	}
 	const parsed = ArtboardSpecSchema.safeParse(input);
 	if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? SIDE_ERROR);
 	const { width, height, name, background } = parsed.data;

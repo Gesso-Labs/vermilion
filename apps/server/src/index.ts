@@ -11,22 +11,45 @@
  */
 import { mkdir } from "node:fs/promises";
 import { errorText } from "@design-studio/agent-core";
-import { DESIGN_SYSTEM_PROMPT, DESIGN_TOOLS } from "@design-studio/design-tools";
+import { createCodeProjects } from "@design-studio/code-projects";
+import { CODE_TOOLS, DESIGN_SYSTEM_PROMPT, DESIGN_TOOLS } from "@design-studio/design-tools";
 import { createToolExecutor } from "@design-studio/design-tools/server";
 import { ClientMessage, describeIssues, type ServerMessage } from "@design-studio/protocol";
+import { createRenderer } from "@design-studio/renderer";
 import { createWorkspaceStore } from "@design-studio/workspace/server";
 import { config } from "./config.ts";
 import { createApiHandler, statusFromState } from "./lib/api.ts";
 import { addClient, broadcast, type Client, callStudio, removeClient, setActiveClient, settleToolCall } from "./lib/bridge.ts";
 import { createHub } from "./lib/hub.ts";
+import { createThumbnailer } from "./lib/thumbnails.ts";
 import { createUserConfigStore, userConfigPath } from "./lib/user-config.ts";
 import { providers } from "./providers.ts";
 
 const send = (ws: Client, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
 await mkdir(config.workDir, { recursive: true });
-const execute = createToolExecutor(callStudio);
 const store = createUserConfigStore(userConfigPath());
+const codeProjects = createCodeProjects();
+const workspaces = createWorkspaceStore({ root: config.workspacesRoot, scaffold: codeProjects.scaffold });
+const renderer = createRenderer();
+const thumbnails = createThumbnailer({
+	dev: codeProjects.dev,
+	renderer,
+	writeThumbnail: workspaces.writeThumbnail,
+	log: (line) => console.log(line),
+});
+const execute = createToolExecutor({
+	callStudio,
+	openProject: () => hub.activeProject(),
+	code: codeProjects,
+	renderer,
+	onFilesChanged: (open) => {
+		thumbnails.changed(open);
+		workspaces
+			.touchProject(open.project.workspaceId, open.project.id)
+			.catch((err: unknown) => console.log(`Couldn't mark "${open.project.name}" as edited: ${errorText(err)}`));
+	},
+});
 
 const hub = createHub<Client>({
 	providers,
@@ -35,7 +58,7 @@ const hub = createHub<Client>({
 	sessionOptions: (provider) => {
 		const flags = provider.id === config.flagsAgent;
 		return {
-			tools: DESIGN_TOOLS,
+			tools: [...DESIGN_TOOLS, ...CODE_TOOLS],
 			execute,
 			systemPrompt: DESIGN_SYSTEM_PROMPT,
 			workDir: config.workDir,
@@ -47,6 +70,11 @@ const hub = createHub<Client>({
 	broadcast,
 	setActiveClient,
 	settleToolCall,
+	resolveProject: (ref) => workspaces.projectFolder(ref.workspaceId, ref.projectId),
+	projectOpened: (open) => {
+		if (open.project.type === "website") thumbnails.watch(open);
+	},
+	runEnded: () => thumbnails.runEnded(),
 	log: (line) => console.log(line),
 });
 
@@ -58,9 +86,9 @@ try {
 	process.exit(1);
 }
 
-const workspaces = createWorkspaceStore({ root: config.workspacesRoot });
 const api = createApiHandler({
 	store: workspaces,
+	code: codeProjects,
 	status: () => statusFromState(hub.state(false), workspaces.root),
 	isAllowedOrigin: config.isAllowedOrigin,
 });
@@ -73,7 +101,11 @@ Bun.serve<{ id: number }>({
 	fetch(req, server) {
 		const url = new URL(req.url);
 		if (url.pathname === "/health") return Response.json({ ok: true });
-		if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return api(req);
+		if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+			// Starting a dev server waits for `bun install` and the first compile: minutes, not the default 10 s idle limit.
+			if (req.method === "POST" && url.pathname.endsWith("/dev/start")) server.timeout(req, 0);
+			return api(req);
+		}
 		if (url.pathname !== "/ws") return new Response("Not found", { status: 404 });
 		// Only the studio may drive the agent; this blocks other websites open in the same browser.
 		if (!config.isAllowedOrigin(req.headers.get("origin"))) return new Response("Forbidden origin", { status: 403 });
@@ -97,6 +129,7 @@ Bun.serve<{ id: number }>({
 		},
 		close(ws: Client) {
 			removeClient(ws);
+			hub.clientClosed(ws);
 		},
 	},
 });
@@ -113,7 +146,8 @@ console.log(`Workspaces: ${workspaces.root}`);
 console.log(`\nVermilion server ready → http://localhost:${config.port} (agent: ws://localhost:${config.port}/ws)\n`);
 
 const shutdown = async () => {
-	await hub.dispose().catch(() => {});
+	thumbnails.dispose();
+	await Promise.all([hub.dispose().catch(() => {}), codeProjects.dev.stopAll().catch(() => {}), renderer.close()]);
 	process.exit(0);
 };
 process.on("SIGINT", shutdown);

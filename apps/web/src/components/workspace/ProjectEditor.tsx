@@ -1,22 +1,25 @@
 "use client";
 
-import type { ProjectBackend } from "@design-studio/editor-engine";
-import { Id } from "@design-studio/workspace";
+import type { StartOptions } from "@design-studio/editor-engine";
+import { Id, type Project } from "@design-studio/workspace";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiRequestError, getProject, openWorkspace } from "@/lib/api";
+import { ApiRequestError, agentUrlForServerOverride, getProject, openWorkspace } from "@/lib/api";
 import { leaveEditor } from "@/lib/leaveEditor";
 import { createProjectBackend } from "@/lib/projectBackend";
 import { useStudio, useStudioUi } from "../engine/StudioEngine";
 import { Studio } from "../studio/Studio";
+import { WebsiteEditor } from "../website/WebsiteEditor";
 import { CommandPalette, type PaletteAction, useCommandPaletteShortcut } from "./CommandPalette";
+import { PendingPrompt } from "./PendingPrompt";
 import { ErrorState, OfflineState } from "./StateViews";
 import { errorMessage } from "./WorkspaceContext";
 import "./workspace.css";
 
 type EditorState =
 	| { kind: "loading" }
-	| { kind: "ready"; backend: ProjectBackend }
+	| { kind: "canvas"; options: StartOptions }
+	| { kind: "website"; project: Project }
 	| { kind: "not_found" }
 	| { kind: "offline" }
 	| { kind: "error"; message: string };
@@ -27,7 +30,7 @@ function failure(err: unknown): EditorState {
 	return { kind: "error", message: errorMessage(err) };
 }
 
-/** The canvas editor for one project: loads it from the local server, then starts the studio on it. */
+/** The editor for one project: loads it from the local server, then starts the canvas studio or the website editor on it. */
 export function ProjectEditor({ workspaceId, projectId }: { workspaceId: string; projectId: string }) {
 	const [state, setState] = useState<EditorState>({ kind: "loading" });
 
@@ -38,7 +41,15 @@ export function ProjectEditor({ workspaceId, projectId }: { workspaceId: string;
 		}
 		setState({ kind: "loading" });
 		try {
-			setState({ kind: "ready", backend: createProjectBackend(await getProject(workspaceId, projectId)) });
+			const project = await getProject(workspaceId, projectId);
+			const projectRef = { workspaceId: project.workspaceId, projectId: project.id, type: project.type };
+			if (project.type === "website") setState({ kind: "website", project });
+			else if (project.type === "canvas")
+				setState({
+					kind: "canvas",
+					options: { project: createProjectBackend(project), projectRef, agentUrl: agentUrlForServerOverride() },
+				});
+			else setState({ kind: "error", message: "App projects need a newer version of Vermilion." });
 		} catch (err) {
 			setState(failure(err));
 		}
@@ -54,12 +65,15 @@ export function ProjectEditor({ workspaceId, projectId }: { workspaceId: string;
 	switch (state.kind) {
 		case "loading":
 			return <div className="ws-standalone ui" aria-busy="true" />;
-		case "ready":
+		case "canvas":
 			return (
-				<Studio project={state.backend} onStartError={onStartError}>
+				<Studio options={state.options} onStartError={onStartError}>
 					<EditorPalette workspaceId={workspaceId} />
+					<PendingPrompt projectId={projectId} />
 				</Studio>
 			);
+		case "website":
+			return <WebsiteEditor project={state.project} onStartError={onStartError} />;
 		case "not_found":
 			return (
 				<div className="ws-standalone ui">

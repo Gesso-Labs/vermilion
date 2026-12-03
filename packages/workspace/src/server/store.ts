@@ -13,7 +13,7 @@
  * operations run one at a time, so slug allocation and manifest updates never race.
  */
 import type { Dirent } from "node:fs";
-import { copyFile, lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { createProjectFile, type ProjectFile, ProjectFormatError, parseProjectFile, primaryArtboard } from "@design-studio/document";
 import { z } from "zod";
@@ -27,6 +27,7 @@ import {
 	type RenameWorkspace,
 	type SaveDocument,
 	type UpdateProject,
+	type WebsiteTemplate,
 	Workspace,
 } from "../index.ts";
 import {
@@ -80,7 +81,12 @@ export interface WorkspaceStoreOptions {
 	warn?: (message: string) => void;
 	/** The clock, for tests. */
 	now?: () => Date;
+	/** Fills a new, empty website project folder from a template (`@design-studio/code-projects`). */
+	scaffold?: (dir: string, template: WebsiteTemplate, name: string) => Promise<void>;
 }
+
+/** What a duplicated website leaves behind: dependencies, build output, Vermilion's dev-server state, the manifest. */
+const NOT_DUPLICATED = new Set(["node_modules", ".next", ".vermilion", MANIFEST_FILE]);
 
 export interface WorkspaceStore {
 	/** Absolute path of the root folder. */
@@ -112,6 +118,13 @@ export interface WorkspaceStore {
 	writeThumbnail(workspaceId: string, projectId: string, png: Uint8Array): Promise<Project>;
 	/** Opened projects across every workspace, most recently opened first, at most 20. */
 	recent(): Promise<RecentList["recent"]>;
+	/** The project's absolute folder and manifest (code projects work on the folder directly). */
+	projectFolder(workspaceId: string, projectId: string): Promise<{ dir: string; project: Project }>;
+	/**
+	 * Records a change made in the folder (website code) or an open: "edited" advances `updatedAt` (strictly) and
+	 * `openedAt`, "opened" only `openedAt`.
+	 */
+	touchProject(workspaceId: string, projectId: string, change?: "edited" | "opened"): Promise<Project>;
 }
 
 const escapeAttr = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
@@ -334,6 +347,14 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions): WorkspaceS
 
 	async function createProjectNow(workspaceId: string, input: CreateProject): Promise<Project> {
 		const { workspace } = await findWorkspace(workspaceId);
+		if (input.type === "website") {
+			const { scaffold } = options;
+			if (!scaffold) throw new WorkspaceError("internal", "This server can't create website projects.");
+			return addProject(workspace, input.name, async (dir) => {
+				await scaffold(dir, input.template, input.name);
+				return { type: "website", size: null, thumbnailVersion: 0 };
+			});
+		}
 		return addProject(workspace, input.name, async (dir) => {
 			let document = input.document;
 			if (!document) {
@@ -353,6 +374,19 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions): WorkspaceS
 		const suffix = " copy";
 		const name = `${project.name.slice(0, MAX_NAME - suffix.length).trimEnd()}${suffix}`;
 		return addProject(workspace, name, async (dir) => {
+			if (project.type === "website") {
+				// The site's code, without what `bun install` and the dev server recreate.
+				await cp(source, dir, {
+					recursive: true,
+					verbatimSymlinks: true,
+					filter: (from) => path.dirname(from) !== source || !NOT_DUPLICATED.has(path.basename(from).toLowerCase()),
+				});
+				const thumbnail = await lstat(path.join(dir, THUMBNAIL_FILE)).then(
+					() => true,
+					() => false,
+				);
+				return { type: project.type, size: project.size, thumbnailVersion: thumbnail ? 1 : 0 };
+			}
 			const copied = async (file: string) => {
 				try {
 					await copyFile(path.join(source, file), path.join(dir, file));
@@ -480,6 +514,15 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions): WorkspaceS
 					.flat()
 					.filter((item) => item.project.openedAt !== null);
 				return items.sort((a, b) => Date.parse(b.project.openedAt ?? "") - Date.parse(a.project.openedAt ?? "")).slice(0, RECENT_LIMIT);
+			}),
+		projectFolder: (workspaceId, projectId) => serial(async () => readProject((await findWorkspace(workspaceId)).workspace, projectId)),
+		touchProject: (workspaceId, projectId, change = "edited") =>
+			serial(async () => {
+				const { dir, project } = await readProject((await findWorkspace(workspaceId)).workspace, projectId);
+				const time = now().getTime();
+				if (change === "opened") return writeManifest(dir, { ...project, openedAt: new Date(time).toISOString() });
+				const updatedAt = new Date(Math.max(time, Date.parse(project.updatedAt) + 1)).toISOString();
+				return writeManifest(dir, { ...project, updatedAt, openedAt: updatedAt });
 			}),
 	};
 }

@@ -90,7 +90,7 @@ export type Project = z.infer<typeof Project>;
 export const ProjectList = z.object({ projects: z.array(Project) });
 export type ProjectList = z.infer<typeof ProjectList>;
 
-export const CreateProject = z.object({
+const CreateCanvasProject = z.object({
 	name: Name,
 	type: z.literal("canvas"),
 	/** Start from this document (import, migration of the browser autosave); otherwise an empty artboard of `size`. */
@@ -98,6 +98,18 @@ export const CreateProject = z.object({
 	size: z.object({ width: z.number().int().min(1).max(20000), height: z.number().int().min(1).max(20000) }).optional(),
 	background: z.string().max(2000).optional(),
 });
+
+/** Website templates shipped with Vermilion (Next.js App Router + Tailwind CSS v4 + TypeScript). */
+export const WebsiteTemplate = z.enum(["landing", "blank"]);
+export type WebsiteTemplate = z.infer<typeof WebsiteTemplate>;
+
+const CreateWebsiteProject = z.object({
+	name: Name,
+	type: z.literal("website"),
+	template: WebsiteTemplate,
+});
+
+export const CreateProject = z.discriminatedUnion("type", [CreateCanvasProject, CreateWebsiteProject]);
 export type CreateProject = z.infer<typeof CreateProject>;
 
 export const UpdateProject = z.object({ name: Name });
@@ -137,3 +149,62 @@ export const ServerStatus = z.object({
 	workspacesRoot: z.string(),
 });
 export type ServerStatus = z.infer<typeof ServerStatus>;
+
+// ---------- Code projects (websites) ----------
+//
+//   GET  /api/workspaces/:ws/projects/:p/files                → FileList      (excludes node_modules, .next, .git, .vermilion)
+//   GET  /api/workspaces/:ws/projects/:p/files/content?path=  → FileContent   (text files ≤ MAX_TEXT_FILE_BYTES)
+//   PUT  /api/workspaces/:ws/projects/:p/files/content WriteFile → FileContent (409 on stale baseUpdatedAt)
+//   GET  /api/workspaces/:ws/projects/:p/pages                → PageList      (routes from app/**/page.tsx)
+//   GET  /api/workspaces/:ws/projects/:p/dev                  → DevServer
+//   POST /api/workspaces/:ws/projects/:p/dev/start            → DevServer     (installs dependencies first if needed)
+//   POST /api/workspaces/:ws/projects/:p/dev/stop             → DevServer
+//
+// Paths are POSIX-style and relative to the project folder; the server rejects absolute paths, `..` segments,
+// and anything outside the project after resolving symlinks.
+
+export const ProjectPath = z
+	.string()
+	.min(1)
+	.max(400)
+	.refine(
+		(p) => !p.startsWith("/") && !/^[a-zA-Z]:/.test(p) && !p.split(/[\\/]/).includes(".."),
+		"Must be a relative path inside the project",
+	);
+export type ProjectPath = z.infer<typeof ProjectPath>;
+
+export const FileEntry = z.object({
+	path: ProjectPath,
+	size: z.number().int().nonnegative(),
+	/** Text files can be opened in the code panel; binaries (images, fonts) can't. */
+	text: z.boolean(),
+});
+export const FileList = z.object({ files: z.array(FileEntry) });
+export type FileList = z.infer<typeof FileList>;
+
+export const FileContent = z.object({ path: ProjectPath, content: z.string(), updatedAt: IsoDate });
+export type FileContent = z.infer<typeof FileContent>;
+
+export const WriteFile = z.object({ path: ProjectPath, content: z.string(), baseUpdatedAt: IsoDate.nullable() });
+export type WriteFile = z.infer<typeof WriteFile>;
+
+export const SitePage = z.object({
+	/** URL path, e.g. "/" or "/pricing". Dynamic segments keep their brackets: "/blog/[slug]". */
+	route: z.string().startsWith("/"),
+	/** The page file, e.g. "app/pricing/page.tsx". */
+	file: ProjectPath,
+});
+export const PageList = z.object({ pages: z.array(SitePage) });
+export type PageList = z.infer<typeof PageList>;
+
+export const DevServer = z.object({
+	state: z.enum(["stopped", "installing", "starting", "running", "failed"]),
+	/** The project's own dev server, e.g. "http://localhost:4510". Set while running. */
+	url: z.string().url().nullable(),
+	error: z.string().nullable(),
+	/** The last lines of install/dev output, for the UI's log drawer. */
+	log: z.array(z.string()).max(200),
+});
+export type DevServer = z.infer<typeof DevServer>;
+
+export const MAX_TEXT_FILE_BYTES = 1024 * 1024;

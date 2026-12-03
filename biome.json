@@ -2,7 +2,7 @@
 	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
 	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
 	"files": {
-		"includes": ["**", "!**/*.studio.json", "!**/.next", "!apps/web/next-env.d.ts"]
+		"includes": ["**", "!**/*.studio.json", "!**/.next", "!apps/web/next-env.d.ts", "!packages/code-projects/templates"]
 	},
 	"formatter": {
 		"enabled": true,

@@ -1,20 +1,48 @@
-# packages/code-projects: websites and apps as real code
+# packages/code-projects: websites as real code
 
-**Status:** Planned (phases 2 and 3, Code projects), see [docs/ROADMAP.md](../../docs/ROADMAP.md). This folder has no code yet and is not a workspace package until it gets a `package.json`.
+`@design-studio/code-projects` is the server-side library behind website projects. A website project is a real Next.js (App Router) + Tailwind CSS v4 + TypeScript project in its workspace folder. `apps/server` uses this package for the `/api` code-project routes, and the agent's code tools use it too. The HTTP contract and schemas live in `@design-studio/workspace`.
 
-## Purpose
+```ts
+const code = createCodeProjects(); // options: portRange, installCommand, devCommand
+await code.scaffold(dir, "landing", "My site");
+await code.listFiles(dir); // FileList
+await code.readFile(dir, "app/page.tsx"); // FileContent (text, ≤ MAX_TEXT_FILE_BYTES)
+await code.writeFile(dir, { path, content, baseUpdatedAt }); // ConflictError on a stale base
+await code.listPages(dir); // PageList
+await code.dev.ensure(dir); // the running dev server's URL
+```
 
-For websites and web apps, the source of truth is a real project on disk (Next.js App Router, React, Tailwind), not the canvas HTML. This package lets the studio open, preview and visually edit such a project, writing real code changes.
+## Files
 
-## Intended design
+- Paths are POSIX-style and relative to the project. Absolute paths, drive letters, `..`, NTFS streams, trailing dots and device names are refused with `CodePathError`. So is anything whose nearest existing ancestor resolves outside the project once symlinks are followed.
+- `.git/` and `.vermilion/` can't be read or written. `node_modules/` and `.next/` can be read but not written. The workspace store's `project.json` and `thumbnail.png` at the root aren't part of the site's code.
+- Listings skip `node_modules`, `.next`, `.git`, `.vermilion` (at any depth) and symlinks, and stop at 5000 files. A file counts as text when its extension says so, or else when its first bytes contain no NUL and decode as UTF-8.
+- `updatedAt` is the file's modification time in milliseconds. A non-null `baseUpdatedAt` must match it, and every write moves it strictly forward. Writes to one file run one at a time.
 
-- **Projects:** create from a template (Next.js + Tailwind + shadcn/ui) or open an existing folder; detect the package manager and run the project's own dev server.
-- **Preview:** the running app shown live on the canvas at several breakpoints; routes listed as pages.
-- **Click-to-source:** a dev-only instrumentation plugin tags rendered elements with their source file and position, so selecting on the canvas opens the right JSX in the code panel.
-- **Edits:** Tailwind classes, text and structure changes applied through AST transforms (not string replacement), recorded in an undo journal.
-- **Components panel** with typed props read from the project's TypeScript.
-- **Agent support:** code and design tools for agents, each agent task on its own branch with a diff to review, and typecheck/build checks before accepting.
+## Pages
 
-## Contributing
+Routes come from `app/**/page.{tsx,ts,jsx,js,mdx}` (or `src/app/`):
 
-Phase 2 (viewing) comes first: open an issue to discuss the dev-server runner and the instrumentation plugin before writing code. See [CONTRIBUTING.md](../../CONTRIBUTING.md).
+- Route groups `(marketing)` are stripped.
+- Dynamic segments keep their brackets (`/blog/[slug]`).
+- Private folders (`_x`), parallel-route slots (`@x`) and intercepting routes (`(.)x`) are skipped.
+- Route handlers aren't pages.
+
+## Templates
+
+Templates live in `templates/<template>/` and are copied verbatim, so they're excluded from Biome. In code and JSON files, `{{name}}` becomes the project name escaped for a double-quoted string. In other files it is inserted unchanged. `{{packageName}}` becomes an npm-safe slug of the name.
+
+- **landing**: a neutral landing page made of the hero, features, testimonial, pricing, FAQ, call-to-action and footer sections in `components/`. It also has `app/pricing/page.tsx`, and the site's copy lives in `lib/site.ts`. It uses no external images or fonts.
+- **blank**: one minimal page.
+
+## Dev servers
+
+Each project gets at most one dev server, on a port from 4500–4599, bound to 127.0.0.1.
+
+- Before starting, `start` runs `bun install` if `node_modules` is missing or `package.json` changed since the last install. It keeps a hash in `.vermilion/dev.json` to tell.
+- It then spawns `bun x next dev -p <port> -H 127.0.0.1` and resolves once the server answers HTTP on `/`.
+- Commands are argument arrays, never shell strings.
+- The log keeps the last 200 lines.
+- A server that exits on its own becomes `failed`, with its last error line.
+- `stop` kills the whole process tree: `taskkill /T /F` on Windows, the process group elsewhere.
+- `stopAll` runs on server shutdown. Children are also killed when the server process exits.

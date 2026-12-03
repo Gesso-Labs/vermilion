@@ -1,27 +1,51 @@
 /**
- * Server-side half of the design tools: validates every tool call against its schema, runs the tools that
- * need the server (image downloads, page scraping) and forwards the rest to the studio tab.
+ * Server-side half of the tools: validates every tool call against its schema, runs the code tools on the open
+ * website project, runs the design tools that need the server (image downloads, page scraping) and forwards the rest
+ * to the studio tab.
  */
 import type { ToolExecutor } from "@design-studio/agent-core";
+import type { CodeProjects } from "@design-studio/code-projects";
 import type { ToolOutput } from "@design-studio/protocol";
-import type { z } from "zod";
+import type { Renderer } from "@design-studio/renderer";
 import { DESIGN_TOOLS } from "../index.ts";
+import { CODE_HANDLERS, issues, NO_WEBSITE, type OpenProject } from "./code.ts";
 import { resolveImage } from "./images.ts";
 import { findPageImages, type ImagePreview, previewImage } from "./page-images.ts";
 
 /** Runs a design tool inside the studio tab (see apps/server bridge). */
 export type StudioCall = (name: string, args: unknown, signal: AbortSignal | undefined) => Promise<ToolOutput>;
 
-const toolsByName = new Map(DESIGN_TOOLS.map((t) => [t.name, t]));
-
-function issues(error: z.ZodError): string {
-	return error.issues.map((i) => `${i.path.join(".") || "arguments"}: ${i.message}`).join("; ");
+export interface ToolExecutorOptions {
+	callStudio: StudioCall;
+	/** The project the agent works on (open in the tab that sent the latest prompt) with its folder; null when none is. */
+	openProject(): Promise<OpenProject | null>;
+	code: CodeProjects;
+	renderer: Renderer;
+	/** A code tool changed the files of this project. */
+	onFilesChanged?(open: OpenProject): void;
 }
 
-export function createToolExecutor(callStudio: StudioCall): ToolExecutor {
+export const DESIGN_NEEDS_CANVAS =
+	"The open project is a website: design_* tools only work on canvas projects. Use the code_* and site_* tools instead.";
+
+const toolsByName = new Map(DESIGN_TOOLS.map((t) => [t.name, t]));
+const codeHandlers = new Map(Object.entries(CODE_HANDLERS));
+
+export function createToolExecutor(options: ToolExecutorOptions): ToolExecutor {
+	const { callStudio, code, renderer } = options;
 	return async (name, rawArgs, signal) => {
+		const codeTool = codeHandlers.get(name);
+		if (codeTool) {
+			const open = await options.openProject();
+			if (open?.project.type !== "website") throw new Error(NO_WEBSITE);
+			return codeTool(rawArgs, { open, code, renderer, signal, changed: () => options.onFilesChanged?.(open) });
+		}
 		const tool = toolsByName.get(name);
-		if (!tool) throw new Error(`Unknown design tool "${name}".`);
+		if (!tool) throw new Error(`Unknown tool "${name}".`);
+		if (name.startsWith("design_")) {
+			const open = await options.openProject();
+			if (open && open.project.type !== "canvas") throw new Error(DESIGN_NEEDS_CANVAS);
+		}
 		const parsed = tool.input.safeParse(rawArgs ?? {});
 		if (!parsed.success) throw new Error(`Invalid arguments for ${name}: ${issues(parsed.error)}`);
 		const args = parsed.data;
@@ -70,5 +94,6 @@ async function findProductImages(pageUrl: string, previewCount: number, signal: 
 
 const toError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
 
+export { NO_WEBSITE, type OpenProject } from "./code.ts";
 export { resolveImage } from "./images.ts";
 export { extractPageImages, findPageImages } from "./page-images.ts";

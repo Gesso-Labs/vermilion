@@ -29,6 +29,14 @@ Your work lives in workspaces: folders on your computer (`~/Vermilion` by defaul
 | ![Home](docs/screenshots/workspace/01-home.png)             | ![All projects](docs/screenshots/workspace/02-projects.png)           |
 | ![New design](docs/screenshots/workspace/03-new-design.png) | ![Command palette](docs/screenshots/workspace/04-command-palette.png) |
 
+## Websites
+
+A website is a real Next.js + Tailwind CSS project in your workspace. Vermilion runs its dev server and shows it live at mobile, tablet and desktop widths; ask the agent to build or change it and it edits the code, screenshots the result at several widths, checks it and refines. Edit the files yourself in the code dock any time.
+
+|                                                                   |                                                                    |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
+| ![Website editor](docs/screenshots/website/01-editor-desktop.png) | ![All three viewports](docs/screenshots/website/02-editor-all.png) |
+
 ## First run
 
 On first launch Vermilion sets you up in five steps: pick your agent, its model and effort, what you're making, your brand, then describe your first design. The preview on the right follows every choice.

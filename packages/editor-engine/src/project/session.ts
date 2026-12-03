@@ -1,9 +1,12 @@
 /* Where the open document is saved: the project's backend (debounced saves and thumbnails) or, when the
-   shell opens no project, the browser autosave (IndexedDB). Attaches S.scheduleSave/saveSettings/saveNow. */
+   shell opens no project, the browser autosave (IndexedDB); in agent-only mode only the studio settings.
+   Attaches S.scheduleSave/saveSettings/saveNow. */
 import { createProjectFile, type ProjectFile, primaryArtboard } from "@design-studio/document";
 import type { ProjectBackend, ProjectSnapshot, SaveState } from "../api";
+import { brandStore, parseBrandKit } from "../brand";
 import { S } from "../engine/core";
 import * as storage from "../io/browser-storage";
+import { studioMode } from "../mode";
 import { createStore, jsonEqual } from "../store";
 import { withArtboardHtml } from "./document";
 import { createAutosaver, createThumbnailer, errorMessage } from "./save-queue";
@@ -57,6 +60,22 @@ function settingsSaver() {
 			return save();
 		},
 	};
+}
+
+/** Applies the settings saved in this browser (an invalid brand kit is dropped) and publishes the brand kit. */
+export function restoreSettings(saved: Record<string, unknown> | null) {
+	if (saved) Object.assign(S.settings, saved);
+	const brand = S.settings.brand == null ? null : parseBrandKit(S.settings.brand);
+	if (brand && !brand.ok) console.warn(`Ignored the saved brand kit: ${brand.error}`);
+	S.settings.brand = brand?.ok ? brand.kit : null;
+	brandStore.replace(S.settings.brand);
+}
+
+/** Agent-only mode: there is no document here, only the studio settings (brand kit, agent panel) are saved. */
+export function startSettingsSession() {
+	const settings = settingsSaver();
+	S.saveSettings = settings.schedule;
+	S.saveNow = settings.now;
 }
 
 /**
@@ -136,6 +155,7 @@ export function startBrowserSession() {
 }
 
 export async function renameProject(name: string): Promise<void> {
+	if (studioMode() === "agent-only") throw new Error("This editor runs only the agent panel: rename the project from its own editor.");
 	if (!open) throw new Error("No project is open.");
 	const trimmed = name.trim();
 	if (!trimmed) throw new Error("Project names can't be empty.");

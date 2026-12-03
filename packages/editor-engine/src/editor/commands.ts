@@ -1,10 +1,9 @@
 /* Design Studio: commands, menus, context menu, toolbar, keyboard shortcuts, clipboard and startup. */
 import { primaryArtboard } from "@design-studio/document";
-import type { ProjectBackend } from "../api";
-import { brandStore, parseBrandKit } from "../brand";
+import type { StartOptions } from "../api";
 import { type HChild, type Layer, S, type Settings } from "../engine/core";
 import { loadStartupState } from "../io/browser-storage";
-import { startBrowserSession, startProjectSession } from "../project/session";
+import { restoreSettings, startBrowserSession, startProjectSession } from "../project/session";
 import { openAgentSettings, openOnboarding } from "../shell-events";
 
 declare module "../engine/core" {
@@ -732,17 +731,13 @@ function openShortcuts() {
 // ---------- Startup ----------
 // Called once by startStudio (src/index.ts) after React has rendered the studio shell. With a project,
 // the document comes from (and is saved to) the project; otherwise from the browser autosave.
-export async function startApp(project?: ProjectBackend) {
+export async function startApp({ project, projectRef, agentUrl }: StartOptions) {
 	S.artboard = S.$("#artboard");
 	document.head.append(S.h("style", {}, S.ARTBOARD_BASE_CSS));
 	S.loadFonts();
 
 	const [saved, loaded] = await Promise.all([loadStartupState(), project?.load()]);
-	if (saved.settings) Object.assign(S.settings, saved.settings);
-	const brand = S.settings.brand == null ? null : parseBrandKit(S.settings.brand);
-	if (brand && !brand.ok) console.warn(`Ignored the saved brand kit: ${brand.error}`);
-	S.settings.brand = brand?.ok ? brand.kit : null;
-	brandStore.replace(S.settings.brand);
+	restoreSettings(saved.settings);
 	if (project && loaded) {
 		// No template fallback here: autosaving it would overwrite the project.
 		S.applyArtboardHTML(primaryArtboard(loaded).html);
@@ -763,7 +758,7 @@ export async function startApp(project?: ProjectBackend) {
 	S.initLayersPanel();
 	S.initPropsPanel();
 	S.initCodePanel();
-	S.initAgentPanel();
+	S.initAgentPanel({ projectRef, agentUrl });
 	buildToolbar();
 	buildMenubar();
 	buildKeymap();

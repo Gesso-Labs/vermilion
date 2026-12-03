@@ -23,6 +23,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - Workspaces: projects are folders on your computer (`~/Vermilion`, `VERMILION_HOME` overrides) served by the local server's `/api` routes. Home with recent projects and format shortcuts, All projects with search, sorting and rename/duplicate/delete, a workspace switcher, and a Ctrl+K command palette.
 - Canvas projects open at their own address, autosave to disk with thumbnails, show their save state in the top bar and warn when another tab changed the project.
 - One-click import of the design that earlier versions autosaved in the browser.
+- Website projects: real Next.js + Tailwind CSS projects created from a Landing page or Blank template. Vermilion runs each project's dev server and shows it live in Mobile, Tablet and Desktop frames, with pages, files and a code dock that saves to disk.
+- Agent code tools for websites: read, write and edit files, list pages, screenshot routes at several widths and run checks, all kept inside the project. Website thumbnails are rendered from the running site.
+- Home asks "What do you want to make?" and starts a project with the prompt; format cards show small visual previews, with more formats (YouTube thumbnail, LinkedIn banner, email header, business card) and website templates.
 
 ### Changed
 
