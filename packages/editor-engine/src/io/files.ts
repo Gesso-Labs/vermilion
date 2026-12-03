@@ -1,7 +1,8 @@
 /* Design Studio: images, project files, HTML/PNG/JPG/SVG export, clipboard helpers. */
-import { createProjectFile, parseProjectFile, primaryArtboard } from "@design-studio/document";
+import { parseProjectFile, primaryArtboard } from "@design-studio/document";
 import { toCanvas, toJpeg, toPng, toSvg } from "html-to-image";
 import { S } from "../engine/core";
+import { currentProjectFile, isProjectMode, projectState } from "../project/session";
 
 /** An image ready to place: a data URL (downscaled when large) and its pixel size. */
 export interface PreparedImage {
@@ -35,6 +36,8 @@ declare module "../engine/core" {
 		/** Renders the artboard to a canvas at `pixelRatio`; `filter(node)` returning false leaves a node out. */
 		renderArtboardCanvas(pixelRatio: number, filter?: (node: HTMLElement) => boolean): Promise<HTMLCanvasElement>;
 		exportImage(opts: ImageExportOptions): Promise<void>;
+		/** A PNG of the artboard with its longest side at `maxSide` px, or null while a text layer is being edited. */
+		renderThumbnail(maxSide: number): Promise<Blob | null>;
 		openExportDialog(): void;
 	}
 }
@@ -138,9 +141,11 @@ S.replaceImage = async (el) => {
 };
 
 // ---------- Project files ----------
+// Downloads the document (in project mode the whole project file, named after the project).
 S.saveProject = () => {
-	const project = createProjectFile(S.snapshot());
-	S.download(`${slug(designName())}.studio.json`, JSON.stringify(project, null, 2), "application/json");
+	const project = currentProjectFile();
+	const name = projectState.getSnapshot().name ?? designName();
+	S.download(`${slug(name)}.studio.json`, JSON.stringify(project, null, 2), "application/json");
 	S.toast("Project saved to your downloads");
 };
 
@@ -161,7 +166,9 @@ S.openProject = async () => {
 			if (!ab) throw new Error('No element with id="artboard" was found in that HTML file.');
 			html = ab.outerHTML;
 		}
-		S.loadDocument(html);
+		// In a project the opened file replaces the project's design as one undo step (and is saved there).
+		if (isProjectMode()) S.replaceDocument(html);
+		else S.loadDocument(html);
 		S.toast(`Opened ${file.name}`);
 	} catch (err) {
 		S.toast(errorMessage(err), "error");
@@ -246,6 +253,18 @@ S.renderArtboardCanvas = async (pixelRatio, filter) => {
 		style: ARTBOARD_RENDER_STYLE,
 		...(filter ? { filter } : {}),
 	});
+};
+
+S.renderThumbnail = async (maxSide) => {
+	// Rendering ends text editing (see renderArtboardCanvas): wait until the user is done typing.
+	if (S.editingText) return null;
+	const { w, h } = S.artboardSize();
+	if (!w || !h) return null;
+	// The canvas truncates fractional sizes, so the longest side never exceeds maxSide.
+	const canvas = await S.renderArtboardCanvas(maxSide / Math.max(w, h));
+	const { promise, resolve, reject } = Promise.withResolvers<Blob>();
+	canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The thumbnail couldn't be encoded."))), "image/png");
+	return promise;
 };
 
 S.exportImage = async ({ format, scale, scope }) => {

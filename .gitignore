@@ -5,4 +5,4 @@ next-env.d.ts
 *.tsbuildinfo
 .env
 .env.local
-apps/agent-server/.workspace/
+apps/server/.workspace/

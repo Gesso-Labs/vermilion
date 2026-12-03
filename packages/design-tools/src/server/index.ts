@@ -9,7 +9,7 @@ import { DESIGN_TOOLS } from "../index.ts";
 import { resolveImage } from "./images.ts";
 import { findPageImages, type ImagePreview, previewImage } from "./page-images.ts";
 
-/** Runs a design tool inside the studio tab (see apps/agent-server bridge). */
+/** Runs a design tool inside the studio tab (see apps/server bridge). */
 export type StudioCall = (name: string, args: unknown, signal: AbortSignal | undefined) => Promise<ToolOutput>;
 
 const toolsByName = new Map(DESIGN_TOOLS.map((t) => [t.name, t]));

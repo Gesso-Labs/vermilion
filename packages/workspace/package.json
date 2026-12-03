@@ -1,0 +1,23 @@
+{
+	"name": "@design-studio/workspace",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Workspaces and projects on disk: shared schemas and HTTP API contract, plus the server-side folder store.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./server": "./src/server/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@design-studio/document": "workspace:*",
+		"zod": "^4.1.0"
+	},
+	"devDependencies": {
+		"@design-studio/config": "workspace:*",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0"
+	}
+}

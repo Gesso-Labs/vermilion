@@ -1,5 +1,5 @@
 {
-	"name": "@design-studio/agent-server",
+	"name": "@design-studio/server",
 	"version": "0.1.0",
 	"private": true,
 	"description": "Connects the studio to an AI design agent (omp, Claude Agent, …) over WebSocket and runs the design tools.",
@@ -15,7 +15,9 @@
 		"@design-studio/agent-omp": "workspace:*",
 		"@design-studio/design-tools": "workspace:*",
 		"@design-studio/protocol": "workspace:*",
-		"zod": "^4.1.0"
+		"zod": "^4.1.0",
+		"@design-studio/document": "workspace:*",
+		"@design-studio/workspace": "workspace:*"
 	},
 	"devDependencies": {
 		"@design-studio/config": "workspace:*",

@@ -25,7 +25,7 @@ export function useModal(ref: RefObject<HTMLElement | null>, active: boolean) {
 	useEffect(() => {
 		const root = ref.current;
 		if (!active || !root) return;
-		const shell = document.querySelector(".studio");
+		const shell = document.querySelector(".studio, .ws-shell");
 		openModals++;
 		shell?.setAttribute("inert", "");
 

@@ -1,13 +1,13 @@
 import { AgentStatusBadge } from "../agent/AgentStatusBadge";
-import { VermilionMark } from "../brand/VermilionMark";
+import { HomeLink, ProjectTitle } from "./ProjectTitle";
 
-/** Top bar: brand, menus and tools (filled by the editor engine), zoom, agent status, agent toggle and export. */
+/** Top bar: Home link, project name and save state, menus and tools (filled by the editor engine), zoom, agent status, agent toggle and export. */
 export function TopBar() {
 	return (
 		<header className="topbar ui">
 			<div className="brand">
-				<VermilionMark className="brand-mark" size={16} tone="mono" />
-				<span>Vermilion</span>
+				<HomeLink />
+				<ProjectTitle />
 			</div>
 			<nav className="menubar" id="menubar" />
 			<div className="tools" id="tools" />

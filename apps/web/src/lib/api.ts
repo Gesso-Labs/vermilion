@@ -1,0 +1,162 @@
+/**
+ * Typed client for Vermilion's local server (`packages/workspace` HTTP API). Every response is validated with the
+ * workspace schemas; failures throw `ApiRequestError` (code "offline" when the server can't be reached).
+ */
+import {
+	ApiError,
+	type CreateProject,
+	Project,
+	ProjectFile,
+	ProjectList,
+	RecentList,
+	type SaveDocument,
+	ServerStatus,
+	Workspace,
+	WorkspaceList,
+} from "@design-studio/workspace";
+import { z } from "zod";
+
+const DEFAULT_SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:4317";
+const OVERRIDE_KEY = "vermilion.serverUrl";
+
+/**
+ * `?serverUrl=http://localhost:<port>` (development): talk to another local server. Only plain http on localhost
+ * is accepted, so a link can never point the studio at a remote machine.
+ */
+function localServerOrigin(value: string | null): string | null {
+	if (!value) return null;
+	let url: URL;
+	try {
+		url = new URL(value);
+	} catch {
+		return null;
+	}
+	if (url.protocol !== "http:") return null;
+	if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return null;
+	if (url.username || url.password) return null;
+	return url.origin;
+}
+
+let resolvedUrl: string | null = null;
+
+/** The local server's origin: `NEXT_PUBLIC_SERVER_URL`, or the `?serverUrl=` override (kept for this tab). */
+export function serverUrl(): string {
+	if (typeof window === "undefined") return DEFAULT_SERVER_URL.replace(/\/+$/, "");
+	if (resolvedUrl) return resolvedUrl;
+	let url = localServerOrigin(new URLSearchParams(window.location.search).get("serverUrl"));
+	try {
+		// Editor and workspace pages are separate page loads: remember the override for this tab.
+		if (url) window.sessionStorage.setItem(OVERRIDE_KEY, url);
+		else url = localServerOrigin(window.sessionStorage.getItem(OVERRIDE_KEY));
+	} catch {
+		// Storage blocked: the override only lasts for this page.
+	}
+	resolvedUrl = (url ?? DEFAULT_SERVER_URL).replace(/\/+$/, "");
+	return resolvedUrl;
+}
+
+export type ApiErrorCode = ApiError["code"] | "offline";
+
+export class ApiRequestError extends Error {
+	override name = "ApiRequestError";
+	constructor(
+		readonly code: ApiErrorCode,
+		message: string,
+		/** HTTP status, 0 when the server couldn't be reached. */
+		readonly status: number,
+	) {
+		super(message);
+	}
+}
+
+const CODE_BY_STATUS: Record<number, ApiError["code"]> = {
+	400: "invalid",
+	403: "forbidden",
+	404: "not_found",
+	409: "conflict",
+	413: "too_large",
+};
+
+const Ok = z.object({ ok: z.literal(true) });
+
+type Body = { json: unknown } | { blob: Blob };
+
+async function request<T>(method: string, path: string, schema: z.ZodType<T>, body?: Body): Promise<T> {
+	const init: RequestInit = { method, headers: { Accept: "application/json" } };
+	if (body && "json" in body) {
+		init.headers = { Accept: "application/json", "Content-Type": "application/json" };
+		init.body = JSON.stringify(body.json);
+	} else if (body) {
+		init.headers = { Accept: "application/json", "Content-Type": body.blob.type || "application/octet-stream" };
+		init.body = body.blob;
+	}
+	let res: Response;
+	try {
+		res = await fetch(`${serverUrl()}/api${path}`, init);
+	} catch {
+		throw new ApiRequestError("offline", `Can't reach Vermilion's local server at ${serverUrl()}.`, 0);
+	}
+	const data: unknown = await res.json().catch(() => null);
+	if (!res.ok) {
+		const error = ApiError.safeParse(data);
+		if (error.success) throw new ApiRequestError(error.data.code, error.data.error, res.status);
+		throw new ApiRequestError(
+			CODE_BY_STATUS[res.status] ?? "internal",
+			`The local server answered ${res.status} ${res.statusText}.`,
+			res.status,
+		);
+	}
+	const parsed = schema.safeParse(data);
+	if (!parsed.success) {
+		throw new ApiRequestError(
+			"internal",
+			"The local server sent a response this studio doesn't understand. Restart `bun run dev`.",
+			res.status,
+		);
+	}
+	return parsed.data;
+}
+
+const seg = (id: string) => encodeURIComponent(id);
+const projectPath = (ws: string, p: string) => `/workspaces/${seg(ws)}/projects/${seg(p)}`;
+
+// ---------- Workspaces ----------
+export const listWorkspaces = () => request("GET", "/workspaces", WorkspaceList).then((r) => r.workspaces);
+export const createWorkspace = (name: string) => request("POST", "/workspaces", Workspace, { json: { name } });
+export const renameWorkspace = (ws: string, name: string) => request("PATCH", `/workspaces/${seg(ws)}`, Workspace, { json: { name } });
+/** Makes `ws` the current workspace. */
+export const openWorkspace = (ws: string) => request("POST", `/workspaces/${seg(ws)}/open`, Workspace);
+
+// ---------- Projects ----------
+/** Newest first. */
+export const listProjects = (ws: string) => request("GET", `/workspaces/${seg(ws)}/projects`, ProjectList).then((r) => r.projects);
+export const createProject = (ws: string, body: CreateProject) =>
+	request("POST", `/workspaces/${seg(ws)}/projects`, Project, { json: body });
+export const getProject = (ws: string, p: string) => request("GET", projectPath(ws, p), Project);
+export const renameProject = (ws: string, p: string, name: string) => request("PATCH", projectPath(ws, p), Project, { json: { name } });
+export const duplicateProject = (ws: string, p: string) => request("POST", `${projectPath(ws, p)}/duplicate`, Project);
+/** Moves the project folder to the workspace's trash. */
+export const deleteProject = (ws: string, p: string) => request("DELETE", projectPath(ws, p), Ok).then(() => undefined);
+
+export const getDocument = (ws: string, p: string) => request("GET", `${projectPath(ws, p)}/document`, ProjectFile);
+export const saveDocument = (ws: string, p: string, body: SaveDocument) =>
+	request("PUT", `${projectPath(ws, p)}/document`, Project, { json: body });
+export const saveThumbnail = (ws: string, p: string, png: Blob) =>
+	request("PUT", `${projectPath(ws, p)}/thumbnail`, Project, { blob: png });
+
+/** The thumbnail image URL (cache-busted by `thumbnailVersion`), or null when the project has none yet. */
+export function thumbnailUrl(project: Project): string | null {
+	if (project.thumbnailVersion === 0) return null;
+	return `${serverUrl()}/api${projectPath(project.workspaceId, project.id)}/thumbnail?v=${project.thumbnailVersion}`;
+}
+
+/** The editor page of a project. */
+export const projectHref = (project: Pick<Project, "workspaceId" | "id">) => `/p/${seg(project.workspaceId)}/${seg(project.id)}`;
+
+/** When the project was last opened or edited, whichever is later (ms since the epoch). */
+export const lastActive = (project: Project) =>
+	Math.max(Date.parse(project.updatedAt), project.openedAt ? Date.parse(project.openedAt) : 0);
+
+// ---------- Recent & status ----------
+export const listRecent = () => request("GET", "/recent", RecentList).then((r) => r.recent);
+export const getStatus = () => request("GET", "/status", ServerStatus);
