@@ -731,7 +731,7 @@ function openShortcuts() {
 // ---------- Startup ----------
 // Called once by startStudio (src/index.ts) after React has rendered the studio shell. With a project,
 // the document comes from (and is saved to) the project; otherwise from the browser autosave.
-export async function startApp({ project, projectRef }: StartOptions) {
+export async function startApp({ project, projectRef, agentUrl }: StartOptions) {
 	S.artboard = S.$("#artboard");
 	document.head.append(S.h("style", {}, S.ARTBOARD_BASE_CSS));
 	S.loadFonts();
@@ -758,7 +758,7 @@ export async function startApp({ project, projectRef }: StartOptions) {
 	S.initLayersPanel();
 	S.initPropsPanel();
 	S.initCodePanel();
-	S.initAgentPanel({ projectRef });
+	S.initAgentPanel({ projectRef, agentUrl });
 	buildToolbar();
 	buildMenubar();
 	buildKeymap();

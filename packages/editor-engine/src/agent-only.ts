@@ -5,10 +5,10 @@ import { S } from "./engine/core";
 import { loadStartupState } from "./io/browser-storage";
 import { restoreSettings, startSettingsSession } from "./project/session";
 
-export async function startAgentOnly({ projectRef, promptContext }: StartOptions) {
+export async function startAgentOnly({ projectRef, promptContext, agentUrl }: StartOptions) {
 	const saved = await loadStartupState();
 	restoreSettings(saved.settings);
 	startSettingsSession();
-	S.initAgentPanel({ projectRef, promptContext });
+	S.initAgentPanel({ projectRef, promptContext, agentUrl });
 	window.addEventListener("beforeunload", () => S.saveNow());
 }

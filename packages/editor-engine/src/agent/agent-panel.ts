@@ -14,7 +14,7 @@ import { agentStore, agentUrlOverride } from "./agent-store";
 import { isRecord, optString, type ToolImage } from "./agent-tools";
 
 /** What the panel takes from StartOptions. */
-export type AgentPanelOptions = Pick<StartOptions, "projectRef" | "promptContext">;
+export type AgentPanelOptions = Pick<StartOptions, "projectRef" | "promptContext" | "agentUrl">;
 
 declare module "../engine/core" {
 	interface Studio {
@@ -811,10 +811,12 @@ S.initAgentPanel = (options = {}) => {
 	}
 	S.toggleAgentPanel(S.settings.agentOpen);
 
-	const override = agentUrlOverride(window.location.search);
+	const search = window.location.search;
+	const override =
+		agentUrlOverride(search) ?? (options.agentUrl ? agentUrlOverride(`?agentUrl=${encodeURIComponent(options.agentUrl)}`) : null);
 	if (override) agentUrl = override;
-	else if (new URLSearchParams(window.location.search).has("agentUrl")) {
-		console.warn(`Ignored ?agentUrl: only ws://localhost or ws://127.0.0.1 URLs are accepted. Using ${agentUrl}.`);
+	else if (new URLSearchParams(search).has("agentUrl") || options.agentUrl) {
+		console.warn(`Ignored the agent URL override: only ws://localhost or ws://127.0.0.1 URLs are accepted. Using ${agentUrl}.`);
 	}
 	agentStore.subscribe(renderAgent);
 	renderAgent();

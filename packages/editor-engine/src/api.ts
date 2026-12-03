@@ -87,6 +87,11 @@ export interface StartOptions {
 	 * read at send time.
 	 */
 	promptContext?: () => string;
+	/**
+	 * The agent server's WebSocket URL when the shell talks to a non-default local server (development
+	 * `?serverUrl=` override). Only ws://localhost or ws://127.0.0.1 is accepted; `?agentUrl=` still wins.
+	 */
+	agentUrl?: string;
 }
 
 export type SaveState = "saved" | "saving" | "unsaved" | "failed";
