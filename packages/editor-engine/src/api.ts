@@ -72,7 +72,21 @@ export interface ProjectBackend {
 }
 
 export interface StartOptions {
+	/** Canvas projects: load/save the document. Ignored in "agent-only" mode. */
 	project?: ProjectBackend;
+	/**
+	 * "canvas" (default): the full editor. "agent-only": only the agent panel and its connection (website and
+	 * app projects, which have their own React editor); design_* tool calls answer with an error telling the
+	 * agent to use the code tools.
+	 */
+	mode?: "canvas" | "agent-only";
+	/** The open project, sent to the agent server (`set_project`) on every connect, so code tools know where to work. */
+	projectRef?: { workspaceId: string; projectId: string; type: "canvas" | "website" | "app" };
+	/**
+	 * Agent-only mode: extra context appended to every prompt (e.g. the website's current page and viewport),
+	 * read at send time.
+	 */
+	promptContext?: () => string;
 }
 
 export type SaveState = "saved" | "saving" | "unsaved" | "failed";
