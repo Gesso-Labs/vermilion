@@ -5,6 +5,7 @@
  * `subscribe`/`getSnapshot` (works with `useSyncExternalStore`) and calls the actions below.
  * Snapshots are immutable: a new object every time something changes, the same object otherwise.
  */
+import type { ProjectFile } from "@design-studio/document";
 import type { AgentInfo, ImageData, ModelInfo } from "@design-studio/protocol";
 
 export type AgentConnection =
@@ -53,12 +54,56 @@ export interface ArtboardSpec {
 	background?: string;
 }
 
+/**
+ * Where the editor loads and saves its document. The workspace shell passes one per opened project
+ * (backed by the local server); without one the engine keeps today's browser autosave (IndexedDB).
+ */
+export interface ProjectBackend {
+	/** Project name shown in the top bar. */
+	name: string;
+	/** The document to edit (the editor opens its first artboard). */
+	load(): Promise<ProjectFile>;
+	/** Called after edits, debounced by the engine. Rejecting shows "Couldn't save" and retries on the next edit. */
+	save(document: ProjectFile): Promise<void>;
+	/** A PNG of the artboard (longest side ≤ 640px), sent a few seconds after edits settle. */
+	saveThumbnail(png: Blob): Promise<void>;
+	/** Renames the project (from the top bar). Resolves with the stored name. */
+	rename(name: string): Promise<string>;
+}
+
+export interface StartOptions {
+	project?: ProjectBackend;
+}
+
+export type SaveState = "saved" | "saving" | "unsaved" | "failed";
+
+export interface ProjectSnapshot {
+	/** The open project's name, or null in browser-autosave mode. */
+	name: string | null;
+	saveState: SaveState;
+	/** The latest save error, cleared by the next successful save. */
+	error: string | null;
+}
+
 export interface Store<T> {
 	getSnapshot(): T;
 	subscribe(listener: () => void): () => void;
 }
 
 export interface StudioApi {
+	/** The open project: name and save state. Present in both modes (name null with browser autosave). */
+	project: Store<ProjectSnapshot> & {
+		rename(name: string): Promise<void>;
+		/** Saves now (skipping the debounce), e.g. before navigating away. */
+		flush(): Promise<void>;
+	};
+	/** The design autosaved in this browser by earlier versions, for one-time import into a workspace. */
+	legacy: {
+		/** The autosaved design as a project file, or null when there is none. Doesn't need the editor to be started. */
+		readAutosave(): Promise<ProjectFile | null>;
+		/** Forgets the browser autosave after it was imported. */
+		clearAutosave(): Promise<void>;
+	};
 	agent: Store<AgentSnapshot> & {
 		setAgent(id: string): void;
 		/** Saves the key on the agent server's machine (null removes it). */

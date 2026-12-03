@@ -20,7 +20,9 @@
         "@design-studio/agent-core": "workspace:*",
         "@design-studio/agent-omp": "workspace:*",
         "@design-studio/design-tools": "workspace:*",
+        "@design-studio/document": "workspace:*",
         "@design-studio/protocol": "workspace:*",
+        "@design-studio/workspace": "workspace:*",
         "zod": "^4.1.0",
       },
       "devDependencies": {
@@ -33,12 +35,15 @@
       "name": "@design-studio/web",
       "version": "0.1.0",
       "dependencies": {
+        "@design-studio/document": "workspace:*",
         "@design-studio/editor-engine": "workspace:*",
+        "@design-studio/workspace": "workspace:*",
         "codemirror": "^5.65.20",
         "motion": "^14.14.0",
         "next": "^16.4.6",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
+        "zod": "^4.1.0",
       },
       "devDependencies": {
         "@design-studio/config": "workspace:*",
@@ -152,6 +157,19 @@
         "typescript": "^5.9.0",
       },
     },
+    "packages/workspace": {
+      "name": "@design-studio/workspace",
+      "version": "0.1.0",
+      "dependencies": {
+        "@design-studio/document": "workspace:*",
+        "zod": "^4.1.0",
+      },
+      "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@types/bun": "latest",
+        "typescript": "^5.9.0",
+      },
+    },
     "tests/e2e": {
       "name": "@design-studio/e2e",
       "version": "0.1.0",
@@ -229,6 +247,8 @@
     "@design-studio/protocol": ["@design-studio/protocol@workspace:packages/protocol"],
 
     "@design-studio/web": ["@design-studio/web@workspace:apps/web"],
+
+    "@design-studio/workspace": ["@design-studio/workspace@workspace:packages/workspace"],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 
