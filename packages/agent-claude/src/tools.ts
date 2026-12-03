@@ -27,9 +27,9 @@ export function toolNameNote(tools: AgentTool[]): string {
 	const example = tools[0]?.name ?? "design_read";
 	return [
 		"## Tool names",
-		`Your design tools are served over MCP, so their names carry the prefix \`${MCP_PREFIX}\`: wherever these instructions name a tool such as \`${example}\`, call \`${mcpToolName(example)}\`.`,
+		`Your studio tools are served over MCP, so their names carry the prefix \`${MCP_PREFIX}\`: wherever these instructions name a tool such as \`${example}\`, call \`${mcpToolName(example)}\`.`,
 		"Your web search tool is `WebSearch`. For multi-step work, keep a short plan with the task list tools (`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`).",
-		"You have no shell or file tools: the design exists only in the studio, reachable through the design tools.",
+		"You have no shell or general file tools: canvas designs exist only in the studio and website code only in the project, reachable through the design_*, code_* and site_* tools.",
 	].join("\n");
 }
 

@@ -61,6 +61,25 @@ describe("ClientMessage", () => {
 	test("accepts refresh_agents", () => {
 		expect(ClientMessage.parse({ type: "refresh_agents" })).toEqual({ type: "refresh_agents" });
 	});
+
+	test("accepts set_project with a project or null", () => {
+		const project = { workspaceId: "my-workspace", projectId: "launch-site", type: "website" } as const;
+		expect(ClientMessage.parse({ type: "set_project", project })).toEqual({ type: "set_project", project });
+		expect(ClientMessage.parse({ type: "set_project", project: null })).toEqual({ type: "set_project", project: null });
+	});
+
+	test("rejects set_project without a project, with an unknown type or with empty or over-long ids", () => {
+		const project = { workspaceId: "ws", projectId: "p", type: "canvas" };
+		for (const bad of [
+			{ type: "set_project" },
+			{ type: "set_project", project: { ...project, type: "slides" } },
+			{ type: "set_project", project: { ...project, workspaceId: "" } },
+			{ type: "set_project", project: { ...project, projectId: "x".repeat(81) } },
+			{ type: "set_project", project: { workspaceId: "ws", projectId: "p" } },
+		]) {
+			expect(ClientMessage.safeParse(bad).success).toBe(false);
+		}
+	});
 });
 
 describe("ServerMessage", () => {
@@ -89,8 +108,8 @@ describe("ServerMessage", () => {
 		transcript: [],
 	};
 
-	test("is protocol version 2", () => {
-		expect(PROTOCOL_VERSION).toBe(2);
+	test("is protocol version 3", () => {
+		expect(PROTOCOL_VERSION).toBe(3);
 	});
 
 	test("accepts a state without a running agent", () => {
