@@ -1,10 +1,24 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createCodeProjects } from "@design-studio/code-projects";
 import { createProjectFile } from "@design-studio/document";
 import { PROTOCOL_VERSION, type StateMessage } from "@design-studio/protocol";
-import { ApiError, Project, ProjectFile, ProjectList, RecentList, ServerStatus, Workspace, WorkspaceList } from "@design-studio/workspace";
+import {
+	ApiError,
+	DevServer,
+	FileContent,
+	FileList,
+	PageList,
+	Project,
+	ProjectFile,
+	ProjectList,
+	RecentList,
+	ServerStatus,
+	Workspace,
+	WorkspaceList,
+} from "@design-studio/workspace";
 import { createWorkspaceStore } from "@design-studio/workspace/server";
 import { createApiHandler, statusFromState } from "../src/lib/api.ts";
 
@@ -17,17 +31,30 @@ describe("api routes", () => {
 	let api: (req: Request) => Promise<Response>;
 	const logged: string[] = [];
 
+	// Dev servers are tiny Bun HTTP servers, installs only create node_modules: no real `next` in unit tests.
+	const code = createCodeProjects({
+		portRange: [4660, 4679],
+		installCommand: [process.execPath, "-e", "require('node:fs').mkdirSync('node_modules')"],
+		devCommand: (port) => [
+			process.execPath,
+			"-e",
+			`Bun.serve({ port: ${port}, hostname: "127.0.0.1", fetch: () => new Response("site") })`,
+		],
+	});
+
 	beforeEach(async () => {
 		root = await mkdtemp(path.join(tmpdir(), "vermilion-api-"));
 		logged.length = 0;
 		api = createApiHandler({
-			store: createWorkspaceStore({ root, warn: () => {} }),
+			store: createWorkspaceStore({ root, warn: () => {}, scaffold: code.scaffold }),
+			code,
 			status: () => STATUS,
 			isAllowedOrigin: (origin) => origin === ORIGIN,
 			log: (line) => logged.push(line),
 		});
 	});
 	afterEach(async () => {
+		await code.dev.stopAll();
 		await rm(root, { recursive: true, force: true });
 	});
 
@@ -161,5 +188,70 @@ describe("api routes", () => {
 			workspacesRoot: "/home/me/Vermilion",
 		});
 		expect(statusFromState({ ...state, agent: null, model: null, harness: "" }, "/r").model).toBeNull();
+	});
+
+	test("website projects: files, pages and the dev server", async () => {
+		const base = "/api/workspaces/my-workspace/projects";
+		const created = await call("POST", base, { name: "Launch", type: "website", template: "landing" });
+		expect(created.status).toBe(201);
+		const site = Project.parse(await created.json());
+		expect(site).toMatchObject({ id: "launch", type: "website", size: null });
+		const p = `${base}/launch`;
+
+		const files = FileList.parse(await (await call("GET", `${p}/files`)).json()).files.map((f) => f.path);
+		expect(files).toContain("components/hero.tsx");
+		expect(files).not.toContain("project.json");
+		expect(PageList.parse(await (await call("GET", `${p}/pages`)).json()).pages).toEqual([
+			{ route: "/", file: "app/page.tsx" },
+			{ route: "/pricing", file: "app/pricing/page.tsx" },
+		]);
+
+		const read = FileContent.parse(await (await call("GET", `${p}/files/content?path=${encodeURIComponent("lib/site.ts")}`)).json());
+		expect(read.content).toContain('name: "Launch"');
+		const write = await call("PUT", `${p}/files/content`, {
+			path: "lib/site.ts",
+			content: "export const x = 1;\n",
+			baseUpdatedAt: read.updatedAt,
+		});
+		const written = FileContent.parse(await write.json());
+		expect(await readFile(path.join(root, "My workspace", "launch", "lib", "site.ts"), "utf8")).toBe("export const x = 1;\n");
+		await error(
+			await call("PUT", `${p}/files/content`, { path: "lib/site.ts", content: "stale", baseUpdatedAt: read.updatedAt }),
+			409,
+			"conflict",
+		);
+		expect(FileContent.parse(await (await call("GET", `${p}/files/content?path=lib/site.ts`)).json())).toEqual(written);
+		// Code edits count as editing the project.
+		expect(Date.parse(Project.parse(await (await call("GET", p)).json()).updatedAt)).toBeGreaterThan(Date.parse(site.updatedAt));
+
+		await error(await call("GET", `${p}/files/content?path=../../secret`), 400, "invalid");
+		await error(await call("GET", `${p}/files/content?path=C:/Windows/win.ini`), 400, "invalid");
+		await error(await call("PUT", `${p}/files/content`, { path: "/etc/x", content: "", baseUpdatedAt: null }), 400, "invalid");
+		await error(await call("GET", `${p}/files/content`), 400, "invalid");
+		await error(await call("GET", `${p}/files/content?path=missing.ts`), 404, "not_found");
+		await error(await call("DELETE", `${p}/files/content`), 405, "invalid");
+		await error(await call("GET", `${p}/files/other`), 404, "not_found");
+
+		expect(DevServer.parse(await (await call("GET", `${p}/dev`)).json()).state).toBe("stopped");
+		const started = DevServer.parse(await (await call("POST", `${p}/dev/start`)).json());
+		expect(started.state).toBe("running");
+		expect(await (await fetch(started.url ?? "")).text()).toBe("site");
+		expect(DevServer.parse(await (await call("GET", `${p}/dev`)).json()).url).toBe(started.url);
+		expect(Project.parse(await (await call("GET", p)).json()).openedAt).not.toBeNull();
+		await error(await call("GET", `${p}/dev/start`), 405, "invalid");
+		expect(DevServer.parse(await (await call("POST", `${p}/dev/stop`)).json()).state).toBe("stopped");
+
+		// Deleting a website stops its dev server first.
+		await call("POST", `${p}/dev/start`);
+		expect(await (await call("DELETE", p)).json()).toEqual({ ok: true });
+		expect(code.dev.status(path.join(root, "My workspace", "launch")).state).toBe("stopped");
+
+		// Canvas projects have no code routes.
+		await call("POST", base, { name: "Poster", type: "canvas" });
+		for (const route of ["files", "files/content?path=a.ts", "pages", "dev"])
+			await error(await call("GET", `${base}/poster/${route}`), 400, "invalid");
+		await error(await call("POST", `${base}/poster/dev/start`), 400, "invalid");
+		await error(await call("GET", `${base}/missing/pages`), 404, "not_found");
+		expect(logged).toEqual([]);
 	});
 });

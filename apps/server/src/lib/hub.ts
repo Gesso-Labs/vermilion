@@ -4,6 +4,9 @@
  *
  * The server always runs, even when no agent is available yet (first run): the session is then null and the
  * studio's setup flow picks an agent, or adds an API key, over the same connection.
+ *
+ * Each tab announces the project it has open (`set_project`). The agent's tools work on the project of the active
+ * tab: the one that sent the latest prompt (before any prompt, the first tab that announced a project).
  */
 import {
 	type AgentProvider,
@@ -14,6 +17,7 @@ import {
 	type SessionOptions,
 	withStudioContext,
 } from "@design-studio/agent-core";
+import type { OpenProject } from "@design-studio/design-tools/server";
 import {
 	type AgentInfo,
 	type ClientMessage,
@@ -25,6 +29,9 @@ import {
 import type { UserConfig, UserConfigStore } from "./user-config.ts";
 
 export const NO_AGENT = "Choose an agent first (Agent settings).";
+
+/** A project a studio tab has open, as announced with `set_project`. */
+export type ProjectRef = NonNullable<Extract<ClientMessage, { type: "set_project" }>["project"]>;
 
 export interface HubOptions<Client> {
 	/** Every agent the server can run, in order of preference for the automatic choice. */
@@ -40,6 +47,12 @@ export interface HubOptions<Client> {
 	setActiveClient(client: Client): void;
 	/** Settles a design tool call with the studio's answer. */
 	settleToolCall(id: string, result: ToolOutput | undefined, error: string | undefined): void;
+	/** The project's manifest and folder (workspace store); rejects when it doesn't exist. */
+	resolveProject(ref: ProjectRef): Promise<OpenProject>;
+	/** A tab opened this project. */
+	projectOpened?(open: OpenProject): void;
+	/** An agent run ended. */
+	runEnded?(): void;
 	log(line: string): void;
 }
 
@@ -60,6 +73,10 @@ export interface Hub<Client> {
 	state(withTranscript?: boolean): StateMessage;
 	/** Handles one message from a studio tab; rejects with an error to send back to that tab. */
 	handleMessage(msg: ClientMessage, from: Client): Promise<void>;
+	/** Forgets a closed tab and its project. */
+	clientClosed(client: Client): void;
+	/** The project open in the active tab, resolved to its folder; null when that tab has none. */
+	activeProject(): Promise<OpenProject | null>;
 	dispose(): Promise<void>;
 }
 
@@ -76,6 +93,10 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 	let current: Running | null = null;
 	/** Agent switches, key changes and re-checks run one at a time, in order. */
 	let queue: Promise<unknown> = Promise.resolve();
+	/** The project each tab has open, most recently announced last. */
+	const projects = new Map<Client, ProjectRef | null>();
+	/** The tab whose project the agent's tools work on. */
+	let active: Client | null = null;
 
 	function exclusive(task: () => Promise<void>): Promise<void> {
 		const run = queue.then(task);
@@ -159,6 +180,7 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 			// A replaced session's late events (its abort, say) must not reach the studio.
 			if (current !== running) return;
 			broadcast(event.type === "state_changed" ? state(false) : event);
+			if (event.type === "run_end") options.runEnded?.();
 		});
 		return running;
 	}
@@ -287,10 +309,20 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 			case "prompt": {
 				const session = requireSession();
 				options.setActiveClient(from);
+				active = from;
+				const project = projects.get(from);
+				const context = [project ? `Open project: a ${project.type} project.` : "", msg.context ?? ""].filter(Boolean).join("\n");
 				// Not awaited: a run lasts as long as the agent works; its progress arrives as events.
 				session
-					.prompt({ text: withStudioContext(msg.text, msg.context), images: msg.images })
+					.prompt({ text: withStudioContext(msg.text, context || undefined), images: msg.images })
 					.catch((err: unknown) => broadcast({ type: "error", message: errorText(err) }));
+				return;
+			}
+			case "set_project": {
+				projects.delete(from);
+				projects.set(from, msg.project);
+				active ??= from;
+				if (msg.project) options.projectOpened?.(await options.resolveProject(msg.project));
 				return;
 			}
 			case "abort":
@@ -332,5 +364,15 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		if (running) await stopSession(running);
 	}
 
-	return { start, running: () => current, state, handleMessage, dispose };
+	function clientClosed(client: Client): void {
+		projects.delete(client);
+		if (active === client) active = [...projects.keys()].at(-1) ?? null;
+	}
+
+	async function activeProject(): Promise<OpenProject | null> {
+		const ref = active === null ? undefined : projects.get(active);
+		return ref ? options.resolveProject(ref) : null;
+	}
+
+	return { start, running: () => current, state, handleMessage, clientClosed, activeProject, dispose };
 }

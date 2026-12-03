@@ -1,27 +1,32 @@
 /**
- * The `/api` HTTP routes (see `@design-studio/workspace` for the contract): workspaces and projects on disk, plus the
- * agent status for pages that don't run the editor.
+ * The `/api` HTTP routes (see `@design-studio/workspace` for the contract): workspaces and projects on disk, the code
+ * of website projects and their dev servers, plus the agent status for pages that don't run the editor.
  *
  * Only the studio may call them: a request whose Origin isn't an allowed studio origin, or that has no Origin at all,
  * gets 403 before anything runs. Allowed origins are echoed back with `Vary: Origin`; preflights are answered here.
  */
+import { CodeProjectError, type CodeProjects } from "@design-studio/code-projects";
 import { describeIssues, type StateMessage } from "@design-studio/protocol";
 import {
 	type ApiError,
 	CreateProject,
 	CreateWorkspace,
 	MAX_DOCUMENT_BYTES,
+	MAX_TEXT_FILE_BYTES,
 	MAX_THUMBNAIL_BYTES,
 	RenameWorkspace,
 	SaveDocument,
 	type ServerStatus,
 	UpdateProject,
+	WriteFile,
 } from "@design-studio/workspace";
 import { WorkspaceError, type WorkspaceStore } from "@design-studio/workspace/server";
 import { z } from "zod";
 
 export interface ApiOptions {
 	store: WorkspaceStore;
+	/** Website projects: files, pages and dev servers. */
+	code: CodeProjects;
 	/** The agent's current state, for `GET /api/status`. */
 	status(): ServerStatus;
 	isAllowedOrigin(origin: string | null): boolean;
@@ -42,6 +47,8 @@ export function statusFromState(state: StateMessage, workspacesRoot: string): Se
 
 /** Bodies without a document: names only. */
 const MAX_SMALL_JSON_BYTES = 64 * 1024;
+/** A file write: the text (≤ MAX_TEXT_FILE_BYTES as UTF-8) may grow up to 6× when JSON-escaped. */
+const MAX_WRITE_FILE_BYTES = 6 * MAX_TEXT_FILE_BYTES + MAX_SMALL_JSON_BYTES;
 
 const STATUS: Record<ApiError["code"], number> = {
 	invalid: 400,
@@ -108,11 +115,18 @@ function segments(pathname: string): string[] {
 }
 
 export function createApiHandler(options: ApiOptions): (req: Request) => Promise<Response> {
-	const { store } = options;
+	const { store, code } = options;
 	const log = options.log ?? console.error;
 
+	/** The folder of a website project; other project types have no code routes. */
+	async function websiteFolder(ws: string, p: string): Promise<string> {
+		const { dir, project } = await store.projectFolder(ws, p);
+		if (project.type !== "website") throw new HttpError("invalid", `"${project.name}" isn't a website project.`);
+		return dir;
+	}
+
 	/** Runs the route for `req` and returns its JSON payload, or a ready Response (binary bodies, status codes). */
-	async function route(req: Request, parts: string[]): Promise<unknown> {
+	async function route(req: Request, url: URL, parts: string[]): Promise<unknown> {
 		const method = req.method;
 		const allow = (...methods: string[]) => {
 			if (!methods.includes(method)) {
@@ -121,6 +135,8 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 		};
 		const created = (body: unknown) => Response.json(body, { status: 201 });
 		const [area, ws, sub, p, action, ...rest] = parts;
+		// Only the code routes go deeper than /projects/:p/:action (files/content, dev/start, dev/stop).
+		const [detail, ...beyond] = rest;
 
 		if (area === "status" && parts.length === 1) {
 			allow("GET");
@@ -130,7 +146,7 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 			allow("GET");
 			return { recent: await store.recent() };
 		}
-		if (area !== "workspaces" || rest.length) return undefined;
+		if (area !== "workspaces" || beyond.length || (detail !== undefined && action !== "files" && action !== "dev")) return undefined;
 		if (ws === undefined) {
 			allow("GET", "POST");
 			if (method === "GET") return { workspaces: await store.listWorkspaces() };
@@ -155,6 +171,11 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 				allow("GET", "PATCH", "DELETE");
 				if (method === "GET") return store.getProject(ws, p);
 				if (method === "PATCH") return store.renameProject(ws, p, await readJson(req, UpdateProject, MAX_SMALL_JSON_BYTES));
+				{
+					// A running dev server holds the folder open (Windows can't move it) and would outlive its project.
+					const { dir, project } = await store.projectFolder(ws, p);
+					if (project.type === "website") await code.dev.stop(dir);
+				}
 				await store.deleteProject(ws, p);
 				return { ok: true };
 			case "duplicate":
@@ -171,6 +192,43 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 					return new Response(png, { headers: { "Content-Type": "image/png" } });
 				}
 				return store.writeThumbnail(ws, p, await readBody(req, MAX_THUMBNAIL_BYTES));
+			case "files": {
+				if (detail === undefined) {
+					allow("GET");
+					return code.listFiles(await websiteFolder(ws, p));
+				}
+				if (detail !== "content") return undefined;
+				allow("GET", "PUT");
+				if (method === "GET") {
+					const file = url.searchParams.get("path");
+					if (!file) throw new HttpError("invalid", "Name the file with ?path=.");
+					return code.readFile(await websiteFolder(ws, p), file);
+				}
+				const dir = await websiteFolder(ws, p);
+				const written = await code.writeFile(dir, await readJson(req, WriteFile, MAX_WRITE_FILE_BYTES));
+				await store.touchProject(ws, p, "edited");
+				return written;
+			}
+			case "pages":
+				allow("GET");
+				return code.listPages(await websiteFolder(ws, p));
+			case "dev":
+				if (detail === undefined) {
+					allow("GET");
+					return code.dev.status(await websiteFolder(ws, p));
+				}
+				if (detail === "start") {
+					allow("POST");
+					const dir = await websiteFolder(ws, p);
+					// The editor starts the dev server when it opens the project: that counts as opening it (Recent).
+					await store.touchProject(ws, p, "opened");
+					return code.dev.start(dir);
+				}
+				if (detail === "stop") {
+					allow("POST");
+					return code.dev.stop(await websiteFolder(ws, p));
+				}
+				return undefined;
 			default:
 				return undefined;
 		}
@@ -196,13 +254,14 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 		}
 		const url = new URL(req.url);
 		try {
-			const result = await route(req, segments(url.pathname).slice(1));
+			const result = await route(req, url, segments(url.pathname).slice(1));
 			if (result === undefined) return fail("not_found", `No route for ${req.method} ${url.pathname}.`);
 			const response = result instanceof Response ? result : Response.json(result);
 			for (const [k, v] of headers) response.headers.set(k, v);
 			return response;
 		} catch (err) {
 			if (err instanceof HttpError) return fail(err.code, err.message, err.status, err.headers);
+			if (err instanceof CodeProjectError) return fail(err.code, err.message);
 			if (err instanceof WorkspaceError) return fail(err.code, err.message);
 			if (err instanceof z.ZodError) return fail("invalid", describeIssues(err));
 			log(`${req.method} ${url.pathname} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);

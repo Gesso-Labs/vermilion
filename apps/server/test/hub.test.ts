@@ -8,8 +8,10 @@ import type {
 	ProviderStatus,
 	SessionOptions,
 } from "@design-studio/agent-core";
-import { type ClientMessage, type ServerMessage, StateMessage } from "@design-studio/protocol";
-import { createHub, NO_AGENT } from "../src/lib/hub.ts";
+import type { OpenProject } from "@design-studio/design-tools/server";
+import { type ClientMessage, PROTOCOL_VERSION, type ServerMessage, StateMessage } from "@design-studio/protocol";
+import type { Project } from "@design-studio/workspace";
+import { createHub, NO_AGENT, type ProjectRef } from "../src/lib/hub.ts";
 import type { UserConfig, UserConfigStore } from "../src/lib/user-config.ts";
 
 class FakeSession implements AgentSession {
@@ -145,6 +147,8 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 	const sent: ServerMessage[] = [];
 	const logs: string[] = [];
 	const active: string[] = [];
+	const opened: OpenProject[] = [];
+	let runsEnded = 0;
 	const hub = createHub<string>({
 		providers,
 		store,
@@ -153,6 +157,12 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 		broadcast: (msg) => sent.push(msg),
 		setActiveClient: (client) => active.push(client),
 		settleToolCall: () => {},
+		resolveProject: async (ref) => {
+			if (ref.projectId === "gone") throw new Error("Project not found.");
+			return { project: projectManifest(ref), dir: `/ws/${ref.workspaceId}/${ref.projectId}` };
+		},
+		projectOpened: (open) => opened.push(open),
+		runEnded: () => runsEnded++,
 		log: (line) => logs.push(line),
 	});
 	await hub.start();
@@ -163,7 +173,21 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 		if (!last) throw new Error("No state was broadcast");
 		return last;
 	};
-	return { hub, store, sent, logs, active, states, lastState };
+	return { hub, store, sent, logs, active, opened, runsEnded: () => runsEnded, states, lastState };
+}
+
+function projectManifest(ref: ProjectRef): Project {
+	return {
+		id: ref.projectId,
+		workspaceId: ref.workspaceId,
+		name: ref.projectId,
+		type: ref.type,
+		size: null,
+		createdAt: "2026-01-01T00:00:00.000Z",
+		updatedAt: "2026-01-01T00:00:00.000Z",
+		openedAt: null,
+		thumbnailVersion: 0,
+	};
 }
 
 describe("startup", () => {
@@ -204,7 +228,7 @@ describe("startup", () => {
 		const state = StateMessage.parse(hub.state());
 		expect(state).toEqual({
 			type: "state",
-			protocol: 2,
+			protocol: PROTOCOL_VERSION,
 			agent: null,
 			agents: [
 				{ id: "a", name: "Agent a", description: "The a agent.", available: false, detail: "Install a" },
@@ -446,5 +470,67 @@ describe("without an agent", () => {
 		await hub.handleMessage({ type: "prompt", text: "Hi", images: [], context: "Artboard 1" }, "tab-2");
 		expect(active).toEqual(["tab-2"]);
 		expect(a.sessions[0]?.prompts[0]).toContain("<studio_context>\nArtboard 1\n</studio_context>");
+	});
+});
+
+describe("set_project", () => {
+	const site: ProjectRef = { workspaceId: "ws", projectId: "site", type: "website" };
+	const poster: ProjectRef = { workspaceId: "ws", projectId: "poster", type: "canvas" };
+	const setProject = (project: ProjectRef | null): ClientMessage => ({ type: "set_project", project });
+	const prompt: ClientMessage = { type: "prompt", text: "Hi", images: [] };
+
+	test("the tools work on the project of the tab that sent the latest prompt", async () => {
+		const a = fakeProvider("a", () => available());
+		const { hub, opened } = await setup([a]);
+		expect(await hub.activeProject()).toBeNull();
+		await hub.handleMessage(setProject(site), "tab-1");
+		await hub.handleMessage(setProject(poster), "tab-2");
+		expect(opened.map((o) => o.dir)).toEqual(["/ws/ws/site", "/ws/ws/poster"]);
+		// Before any prompt: the first tab that announced a project.
+		expect((await hub.activeProject())?.project.id).toBe("site");
+		await hub.handleMessage(prompt, "tab-2");
+		expect(await hub.activeProject()).toEqual({ project: projectManifest(poster), dir: "/ws/ws/poster" });
+		expect(a.sessions[0]?.prompts[0]).toContain("<studio_context>\nOpen project: a canvas project.\n</studio_context>");
+		// The active tab opens another project.
+		await hub.handleMessage(setProject(site), "tab-2");
+		expect((await hub.activeProject())?.dir).toBe("/ws/ws/site");
+		await hub.handleMessage(setProject(null), "tab-2");
+		expect(await hub.activeProject()).toBeNull();
+	});
+
+	test("adds the project type before the studio's own context", async () => {
+		const a = fakeProvider("a", () => available());
+		const { hub } = await setup([a]);
+		await hub.handleMessage(setProject(site), "tab");
+		await hub.handleMessage({ ...prompt, context: "Route: /pricing" }, "tab");
+		expect(a.sessions[0]?.prompts[0]).toContain("<studio_context>\nOpen project: a website project.\nRoute: /pricing\n</studio_context>");
+	});
+
+	test("when the active tab closes, the tab that announced a project last takes over", async () => {
+		const { hub } = await setup([fakeProvider("a", () => available())]);
+		await hub.handleMessage(setProject(site), "tab-1");
+		await hub.handleMessage(setProject(poster), "tab-2");
+		await hub.handleMessage(setProject(site), "tab-3");
+		await hub.handleMessage(prompt, "tab-1");
+		hub.clientClosed("tab-1");
+		expect((await hub.activeProject())?.project.id).toBe("site");
+		hub.clientClosed("tab-3");
+		expect((await hub.activeProject())?.project.id).toBe("poster");
+		hub.clientClosed("tab-2");
+		expect(await hub.activeProject()).toBeNull();
+	});
+
+	test("a project that can't be found is reported to the tab", async () => {
+		const { hub, opened } = await setup([fakeProvider("a", () => available())]);
+		await expect(hub.handleMessage(setProject({ ...site, projectId: "gone" }), "tab")).rejects.toThrow("Project not found.");
+		expect(opened).toEqual([]);
+	});
+
+	test("reports the end of every agent run", async () => {
+		const a = fakeProvider("a", () => available());
+		const { runsEnded } = await setup([a]);
+		a.sessions[0]?.emit({ type: "run_start" });
+		a.sessions[0]?.emit({ type: "run_end", cost: 0, tokens: 10 });
+		expect(runsEnded()).toBe(1);
 	});
 });

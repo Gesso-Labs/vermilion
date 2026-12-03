@@ -256,4 +256,56 @@ describe("workspace store", () => {
 		expect(await store.readThumbnail(ws.id, p.id)).toEqual(PNG);
 		expect((await store.getProject(ws.id, p.id)).updatedAt).toBe(p.updatedAt);
 	});
+
+	test("website projects: scaffolded into their folder, duplicated without dependencies, touched by code edits", async () => {
+		const ws = await defaultWorkspace();
+		const scaffolded: { template: string; name: string }[] = [];
+		const sites = createWorkspaceStore({
+			root,
+			now: tick,
+			scaffold: async (dir, template, name) => {
+				// The folder is empty when the template goes in.
+				expect(await readdir(dir)).toEqual([]);
+				scaffolded.push({ template, name });
+				await mkdir(path.join(dir, "app"));
+				await writeFile(path.join(dir, "app", "page.tsx"), `// ${name}`);
+			},
+		});
+		const site = await sites.createProject(ws.id, { name: "Launch Site", type: "website", template: "landing" });
+		expect(Project.parse(site)).toMatchObject({ id: "launch-site", type: "website", size: null, thumbnailVersion: 0, openedAt: null });
+		expect(scaffolded).toEqual([{ template: "landing", name: "Launch Site" }]);
+		const { dir, project } = await sites.projectFolder(ws.id, site.id);
+		expect(dir).toBe(path.join(ws.path, "launch-site"));
+		expect(project).toEqual(site);
+		expect(await readFile(path.join(dir, "app", "page.tsx"), "utf8")).toBe("// Launch Site");
+		expect((await rejection(sites.readDocument(ws.id, site.id))).code).toBe("not_found");
+		expect(
+			(await rejection(sites.saveDocument(ws.id, site.id, { document: createProjectFile("<div></div>"), baseUpdatedAt: null }))).code,
+		).toBe("invalid");
+
+		// A store without a scaffold can't make websites, and a failed scaffold leaves nothing behind.
+		expect((await rejection(store.createProject(ws.id, { name: "No", type: "website", template: "blank" }))).code).toBe("internal");
+		const failing = createWorkspaceStore({ root, scaffold: async () => Promise.reject(new WorkspaceError("invalid", "nope")) });
+		expect((await rejection(failing.createProject(ws.id, { name: "Broken", type: "website", template: "blank" }))).code).toBe("invalid");
+		expect((await readdir(ws.path)).filter((n) => !n.startsWith(".")).sort()).toEqual(["launch-site"]);
+
+		const opened = await sites.touchProject(ws.id, site.id, "opened");
+		expect(opened.updatedAt).toBe(site.updatedAt);
+		expect(opened.openedAt).not.toBeNull();
+		const edited = await sites.touchProject(ws.id, site.id);
+		expect(Date.parse(edited.updatedAt)).toBeGreaterThan(Date.parse(site.updatedAt));
+		expect(edited.openedAt).toBe(edited.updatedAt);
+
+		for (const leftover of ["node_modules/next/index.js", ".next/cache/x", ".vermilion/dev.json"]) {
+			await mkdir(path.dirname(path.join(dir, leftover)), { recursive: true });
+			await writeFile(path.join(dir, leftover), "x");
+		}
+		await sites.writeThumbnail(ws.id, site.id, PNG);
+		const copy = await sites.duplicateProject(ws.id, site.id);
+		expect(copy).toMatchObject({ id: "launch-site-copy", name: "Launch Site copy", type: "website", thumbnailVersion: 1 });
+		const copied = (await sites.projectFolder(ws.id, copy.id)).dir;
+		expect((await readdir(copied)).sort()).toEqual(["app", "project.json", "thumbnail.png"]);
+		expect(await readFile(path.join(copied, "app", "page.tsx"), "utf8")).toBe("// Launch Site");
+		expect((await sites.getProject(ws.id, copy.id)).name).toBe("Launch Site copy");
+	});
 });

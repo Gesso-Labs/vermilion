@@ -167,7 +167,10 @@ export const ProjectPath = z
 	.string()
 	.min(1)
 	.max(400)
-	.refine((p) => !p.startsWith("/") && !/^[a-zA-Z]:/.test(p) && !p.split(/[\\/]/).includes(".."), "Must be a relative path inside the project");
+	.refine(
+		(p) => !p.startsWith("/") && !/^[a-zA-Z]:/.test(p) && !p.split(/[\\/]/).includes(".."),
+		"Must be a relative path inside the project",
+	);
 export type ProjectPath = z.infer<typeof ProjectPath>;
 
 export const FileEntry = z.object({
