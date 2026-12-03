@@ -1,4 +1,5 @@
-/** Agent server settings from CLI flags and environment variables. */
+/** Server settings from CLI flags and environment variables. */
+import { homedir } from "node:os";
 import path from "node:path";
 
 const argv = Bun.argv.slice(2);
@@ -34,4 +35,6 @@ export const config = {
 	imageGen: !argv.includes("--no-image-gen"),
 	/** The session's working directory: an empty sandbox, so no project context leaks into the prompt. */
 	workDir: path.join(import.meta.dir, "..", ".workspace"),
+	/** Where workspaces and the workspace registry live: VERMILION_HOME, else ~/Vermilion. */
+	workspacesRoot: process.env.VERMILION_HOME?.trim() || path.join(homedir(), "Vermilion"),
 };

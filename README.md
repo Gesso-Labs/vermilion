@@ -118,31 +118,31 @@ bun run dev
 
 Open http://localhost:3000 (Next.js picks the next free port if 3000 is taken). `bun run dev` starts both processes:
 
-| Process | Address                | What it is         |
-| ------- | ---------------------- | ------------------ |
-| web     | http://localhost:3000  | The Next.js studio |
-| agent   | ws://localhost:4317/ws | The agent server   |
+| Process | Address                              | What it is                                    |
+| ------- | ------------------------------------ | --------------------------------------------- |
+| web     | http://localhost:3000                | The Next.js studio                            |
+| server  | http://localhost:4317 (agent: `/ws`) | The local server: your projects and the agent |
 
 Other scripts (from the repository root):
 
 | Script                            | What it does                                                      |
 | --------------------------------- | ----------------------------------------------------------------- |
 | `bun run build`                   | Production build of the studio                                    |
-| `bun run start`                   | Run the production build and the agent server                     |
+| `bun run start`                   | Run the production build and the local server                     |
 | `bun run typecheck`               | Type-check every workspace                                        |
 | `bun run lint` / `bun run format` | Biome lint + format check / fix                                   |
 | `bun test`                        | Unit tests                                                        |
 | `bun run test:e2e`                | Browser tests (Playwright, starts the studio)                     |
 | `bun run screenshots`             | Regenerate the showcase images (see [scripts](scripts/README.md)) |
 
-The agent server accepts `--agent <omp|claude>` (or `STUDIO_AGENT`), `--model <pattern>`, `--thinking <level>` and `--no-image-gen` (run it alone with `bun --filter @design-studio/agent-server dev`). Environment variables are listed in [`.env.example`](.env.example).
+The local server keeps your workspaces in `~/Vermilion` (`VERMILION_HOME` overrides it; each workspace is a folder, each project a subfolder). It accepts `--agent <omp|claude>` (or `STUDIO_AGENT`), `--model <pattern>`, `--thinking <level>` and `--no-image-gen` (run it alone with `bun --filter @design-studio/server dev`). Environment variables are listed in [`.env.example`](.env.example).
 
 ## Project structure
 
 ```
 apps/
 ├─ web/                    Next.js studio app (React shell, global styles)
-├─ agent-server/           Agent server: WebSocket bridge between the studio and the agent adapter
+├─ server/                 Local server: projects on disk (HTTP API) and the agent bridge (WebSocket)
 └─ docs/                   (planned) Documentation site
 packages/
 ├─ editor-engine/          Editor engine (strict TypeScript)
@@ -150,8 +150,9 @@ packages/
 │  ├─ editor/              Canvas interactions, panels, code editor, commands and shortcuts
 │  ├─ io/                  Images, project files, exports
 │  └─ agent/               Agent chat panel and the design tools it runs in the browser
-├─ protocol/               Versioned, validated studio ↔ agent-server messages
+├─ protocol/               Versioned, validated studio ↔ server messages
 ├─ document/               Project file format (*.studio.json), versioning and migrations
+├─ workspace/              Workspaces and projects on disk: HTTP API contract and the server's folder store
 ├─ design-tools/           Design tools + system prompt shared by every agent
 ├─ agent-core/             Agent adapter interface
 ├─ agent-omp/              omp adapter
@@ -176,7 +177,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit togethe
 
 ## How the agent works
 
-1. The studio connects to the agent server over a WebSocket.
+1. The studio connects to the local server over a WebSocket.
 2. The server runs an omp session restricted to the design tools (`design_read`, `design_render`, `design_write`, `design_update`, `design_lint`, …) plus `web_search`, `todo` and `generate_image`.
 3. When the agent calls a design tool, the call is sent to the browser tab, runs against the live document (so it gets undo, autosave and the code panel), and the result, including rendered images, goes back to the agent.
 

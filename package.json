@@ -14,9 +14,9 @@
 		"tests/*"
 	],
 	"scripts": {
-		"dev": "bun run --filter '@design-studio/web' --filter '@design-studio/agent-server' dev",
+		"dev": "bun run --filter '@design-studio/web' --filter '@design-studio/server' dev",
 		"build": "bun run --filter '@design-studio/web' build",
-		"start": "bun run --filter '@design-studio/web' --filter '@design-studio/agent-server' start",
+		"start": "bun run --filter '@design-studio/web' --filter '@design-studio/server' start",
 		"typecheck": "bun run --filter '*' typecheck",
 		"test": "bun test",
 		"test:e2e": "bun run --cwd tests/e2e test",

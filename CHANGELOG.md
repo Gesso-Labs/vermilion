@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- Monorepo layout: `apps/web`, `apps/agent-server`, `packages/editor-engine`, `packages/protocol`, `packages/document`.
+- Monorepo layout: `apps/web`, `apps/server`, `packages/editor-engine`, `packages/protocol`, `packages/document`.
 - `packages/protocol`: versioned, validated message schemas between the studio and the agent server. The studio refuses to talk to an agent server with a different protocol version.
 - `packages/document`: versioned project file format (v2: pages of artboards) with automatic migration of v1 files.
 - Unit tests, Biome linting and formatting, and GitHub Actions CI.

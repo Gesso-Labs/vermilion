@@ -12,8 +12,8 @@
         "typescript": "^5.9.0",
       },
     },
-    "apps/agent-server": {
-      "name": "@design-studio/agent-server",
+    "apps/server": {
+      "name": "@design-studio/server",
       "version": "0.1.0",
       "dependencies": {
         "@design-studio/agent-claude": "workspace:*",
@@ -232,8 +232,6 @@
 
     "@design-studio/agent-omp": ["@design-studio/agent-omp@workspace:packages/agent-omp"],
 
-    "@design-studio/agent-server": ["@design-studio/agent-server@workspace:apps/agent-server"],
-
     "@design-studio/config": ["@design-studio/config@workspace:packages/config"],
 
     "@design-studio/design-tools": ["@design-studio/design-tools@workspace:packages/design-tools"],
@@ -245,6 +243,8 @@
     "@design-studio/editor-engine": ["@design-studio/editor-engine@workspace:packages/editor-engine"],
 
     "@design-studio/protocol": ["@design-studio/protocol@workspace:packages/protocol"],
+
+    "@design-studio/server": ["@design-studio/server@workspace:apps/server"],
 
     "@design-studio/web": ["@design-studio/web@workspace:apps/web"],
 
