@@ -1,5 +1,5 @@
 /* Design Studio: the agent panel. A chat UI connected over WebSocket to the agent server
-   (apps/agent-server), which runs the chosen agent's session; the agent's design_* tool calls come back here
+   (apps/server), which runs the chosen agent's session; the agent's design_* tool calls come back here
    and run against the live document. Every message is validated with @design-studio/protocol. The
    connection and agent state live in agentStore (StudioApi.agent); this module renders them and the chat. */
 import { type ClientMessage, ImageData, PROTOCOL_VERSION, ServerMessage, type TranscriptItem } from "@design-studio/protocol";

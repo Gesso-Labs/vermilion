@@ -12,10 +12,23 @@ import "./editor/code-panel";
 import "./io/files";
 import "./agent/agent-tools";
 import "./agent/agent-panel";
+
+import type { StartOptions } from "./api";
 import { startApp } from "./editor/commands";
 import { studio } from "./studio-api";
 
-export type { AgentConnection, AgentSnapshot, ArtboardSpec, BrandKit, Store, StudioApi } from "./api";
+export type {
+	AgentConnection,
+	AgentSnapshot,
+	ArtboardSpec,
+	BrandKit,
+	ProjectBackend,
+	ProjectSnapshot,
+	SaveState,
+	StartOptions,
+	Store,
+	StudioApi,
+} from "./api";
 export { studio };
 
 declare global {
@@ -31,12 +44,13 @@ declare global {
 
 /**
  * Boots the editor against the DOM rendered by <Studio />. Resolves once the saved settings (brand kit
- * included) are loaded and the editor UI is built; rejects if startup fails.
+ * included) and the document (from `options.project`, or the browser autosave without one) are loaded
+ * and the editor UI is built; rejects if startup fails (e.g. the project couldn't be loaded).
  * The engine attaches window/document listeners and builds menus once per page. When dev hot reload
  * re-evaluates these modules, a second start would duplicate all of that, so it reloads the page instead
  * (the returned promise then never settles).
  */
-export function startStudio(): Promise<void> {
+export function startStudio(options: StartOptions = {}): Promise<void> {
 	if (window.__designStudioStarted) {
 		window.location.reload();
 		return new Promise(() => {});
@@ -47,7 +61,7 @@ export function startStudio(): Promise<void> {
 		window.S = S;
 		window.studio = studio;
 	}
-	return startApp().catch((err: unknown) => {
+	return startApp(options.project).catch((err: unknown) => {
 		console.error("Vermilion failed to start", err);
 		throw err;
 	});

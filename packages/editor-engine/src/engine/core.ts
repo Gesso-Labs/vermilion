@@ -1,4 +1,4 @@
-/* Design Studio: core namespace, utilities, colors, events, selection, history, persistence, commands.
+/* Design Studio: core namespace, utilities, colors, events, selection, history, commands.
 
    Every editor module imports `S` and attaches its part of the API to it. Each module also declares
    the members it adds by augmenting the `Studio` interface below:
@@ -70,11 +70,6 @@ export interface FontDef {
 	google?: string;
 }
 
-export interface SavedState {
-	artboard: string;
-	settings?: Partial<Settings>;
-}
-
 export type Debounced<A extends unknown[]> = ((...args: A) => void) & { cancel(): void };
 
 /** A child accepted by `S.h`: nodes, text, nested arrays; null/undefined/false are skipped. */
@@ -104,7 +99,6 @@ export interface Studio {
 	clipboard: string;
 	/** Ids of collapsed groups in the layers panel. */
 	collapsed: Set<string>;
-	saveState: "saved" | "failed";
 	history: History;
 	commands: Map<string, CommandDef>;
 
@@ -157,12 +151,15 @@ export interface Studio {
 	undo(): void;
 	redo(): void;
 	loadDocument(html: string): void;
+	/** Replaces the whole document as one undo step (keeps the history). */
+	replaceDocument(html: string): void;
 
-	// ---------- Persistence ----------
+	// ---------- Persistence (attached by project/session.ts for the open project or the browser autosave) ----------
+	/** Saves pending changes now (best effort, e.g. before the page unloads). */
 	saveNow(): Promise<void>;
-	scheduleSave: Debounced<[]>;
+	/** Called after the document or the settings changed; saves them once edits settle. */
+	scheduleSave(): void;
 	saveSettings(): void;
-	loadSaved(): Promise<SavedState | null>;
 
 	// ---------- Commands ----------
 	command(id: string, def: CommandDef): void;
@@ -207,7 +204,6 @@ export const S = {
 	editingText: null,
 	clipboard: "",
 	collapsed: new Set<string>(),
-	saveState: "saved",
 } as Partial<Studio> as Studio;
 
 S.SVG_NS = "http://www.w3.org/2000/svg";
@@ -608,90 +604,15 @@ S.loadDocument = (html) => {
 	S.zoomToFit?.();
 };
 
-// ---------- Persistence ----------
-// The document is autosaved to IndexedDB: localStorage caps out around 5 MB, which a single embedded
-// photo can exceed. Older versions saved to localStorage; that copy is read once and then removed.
-const DB_NAME = "design-studio";
-const DB_STORE = "kv";
-const DOC_KEY = "document";
-const LEGACY_KEY = "design-studio-v1";
-
-const DB_OPEN_TIMEOUT_MS = 4000;
-
-let dbPromise: Promise<IDBDatabase> | null = null;
-/**
- * Opens the autosave database. Another tab deleting or upgrading it can leave an open request waiting
- * indefinitely, so opening times out (startup then falls back to the template) and is retried next time.
- */
-function openDb(): Promise<IDBDatabase> {
-	if (!dbPromise) {
-		const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>();
-		const fail = (err: unknown) => {
-			dbPromise = null;
-			reject(err);
-		};
-		const timer = setTimeout(
-			() => fail(new Error("The browser's storage is busy (another studio tab may be using it).")),
-			DB_OPEN_TIMEOUT_MS,
-		);
-		const req = indexedDB.open(DB_NAME, 1);
-		req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
-		req.onsuccess = () => {
-			clearTimeout(timer);
-			const db = req.result;
-			// Let other tabs upgrade or delete the database instead of blocking them; reopen on next use.
-			db.onversionchange = () => {
-				db.close();
-				dbPromise = null;
-			};
-			resolve(db);
-		};
-		req.onerror = () => {
-			clearTimeout(timer);
-			fail(req.error);
-		};
-		dbPromise = promise;
-	}
-	return dbPromise;
-}
-
-async function withStore<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-	const tx = (await openDb()).transaction(DB_STORE, mode);
-	const req = op(tx.objectStore(DB_STORE));
-	const { promise, resolve, reject } = Promise.withResolvers<T>();
-	tx.oncomplete = () => resolve(req.result);
-	tx.onerror = tx.onabort = () => reject(tx.error);
-	return promise;
-}
-
-S.saveNow = async () => {
-	try {
-		const state: SavedState = { artboard: S.history.current ?? S.snapshot(), settings: S.settings };
-		await withStore("readwrite", (store) => store.put(state, DOC_KEY));
-		localStorage.removeItem(LEGACY_KEY);
-		S.saveState = "saved";
-	} catch (err) {
-		S.saveState = "failed";
-		console.warn("Autosave failed", err);
-	}
-	S.invalidate("status");
-};
-S.scheduleSave = S.debounce(() => void S.saveNow(), 400);
-S.saveSettings = () => S.scheduleSave();
-
-const isSavedState = (v: unknown): v is SavedState => !!v && typeof v === "object" && "artboard" in v && typeof v.artboard === "string";
-
-S.loadSaved = async () => {
-	try {
-		const saved: unknown = await withStore("readonly", (store) => store.get(DOC_KEY));
-		if (isSavedState(saved)) return saved;
-		const legacy = localStorage.getItem(LEGACY_KEY);
-		const parsed: unknown = legacy ? JSON.parse(legacy) : null;
-		return isSavedState(parsed) ? parsed : null;
-	} catch (err) {
-		console.warn("Couldn't read the saved design", err);
-		return null;
-	}
+S.replaceDocument = (html) => {
+	S.finishTextEdit();
+	S.applyArtboardHTML(html);
+	S.selection = [];
+	S.collapsed.clear();
+	S.commit(); // one undo step back to the previous design
+	S.emit("selection");
+	S.emit("document");
+	requestAnimationFrame(() => S.zoomToFit());
 };
 
 // ---------- Commands ----------

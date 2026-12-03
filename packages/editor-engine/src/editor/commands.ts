@@ -1,6 +1,10 @@
 /* Design Studio: commands, menus, context menu, toolbar, keyboard shortcuts, clipboard and startup. */
+import { primaryArtboard } from "@design-studio/document";
+import type { ProjectBackend } from "../api";
 import { brandStore, parseBrandKit } from "../brand";
 import { type HChild, type Layer, S, type Settings } from "../engine/core";
+import { loadStartupState } from "../io/browser-storage";
+import { startBrowserSession, startProjectSession } from "../project/session";
 import { openAgentSettings, openOnboarding } from "../shell-events";
 
 declare module "../engine/core" {
@@ -726,25 +730,34 @@ function openShortcuts() {
 }
 
 // ---------- Startup ----------
-// Called once by src/lib/studio/index.js after React has rendered the studio shell.
-export async function startApp() {
+// Called once by startStudio (src/index.ts) after React has rendered the studio shell. With a project,
+// the document comes from (and is saved to) the project; otherwise from the browser autosave.
+export async function startApp(project?: ProjectBackend) {
 	S.artboard = S.$("#artboard");
 	document.head.append(S.h("style", {}, S.ARTBOARD_BASE_CSS));
 	S.loadFonts();
 
-	const saved = await S.loadSaved();
-	if (saved?.settings) Object.assign(S.settings, saved.settings);
+	const [saved, loaded] = await Promise.all([loadStartupState(), project?.load()]);
+	if (saved.settings) Object.assign(S.settings, saved.settings);
 	const brand = S.settings.brand == null ? null : parseBrandKit(S.settings.brand);
 	if (brand && !brand.ok) console.warn(`Ignored the saved brand kit: ${brand.error}`);
 	S.settings.brand = brand?.ok ? brand.kit : null;
 	brandStore.replace(S.settings.brand);
-	try {
-		S.applyArtboardHTML(saved?.artboard || TEMPLATE_NIKE());
-	} catch (err) {
-		console.warn("Saved design couldn't be loaded; starting from the template.", err);
-		S.applyArtboardHTML(TEMPLATE_NIKE());
+	if (project && loaded) {
+		// No template fallback here: autosaving it would overwrite the project.
+		S.applyArtboardHTML(primaryArtboard(loaded).html);
+		S.resetHistory();
+		startProjectSession(project, loaded);
+	} else {
+		try {
+			S.applyArtboardHTML(saved.artboard || TEMPLATE_NIKE());
+		} catch (err) {
+			console.warn("Saved design couldn't be loaded; starting from the template.", err);
+			S.applyArtboardHTML(TEMPLATE_NIKE());
+		}
+		S.resetHistory();
+		startBrowserSession();
 	}
-	S.resetHistory();
 
 	S.initCanvas();
 	S.initLayersPanel();

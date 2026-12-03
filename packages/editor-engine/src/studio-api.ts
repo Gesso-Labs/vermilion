@@ -1,10 +1,12 @@
-/* The engine's public API for the React shell (see api.ts): stores, agent actions, brand kit, new artboard. */
+/* The engine's public API for the React shell (see api.ts): project, legacy autosave, stores, agent actions, brand kit, new artboard. */
 import { ClientMessage, describeIssues } from "@design-studio/protocol";
 import { z } from "zod";
 import { agentStore } from "./agent/agent-store";
 import type { ArtboardSpec, StudioApi } from "./api";
 import { brandStore, parseBrandKit } from "./brand";
 import { S } from "./engine/core";
+import { clearAutosave, readAutosave } from "./io/browser-storage";
+import { flushProject, projectState, renameProject } from "./project/session";
 import { openAgentSettings, openOnboarding } from "./shell-events";
 
 /** Largest artboard side accepted by `document.newArtboard`. */
@@ -41,18 +43,17 @@ function newArtboard(input: ArtboardSpec) {
 	ab.style.height = S.px(height);
 	if (background) ab.style.background = background;
 	if (!ab.style.background) ab.style.backgroundColor = "#ffffff";
-
-	S.finishTextEdit();
-	S.applyArtboardHTML(ab.outerHTML);
-	S.selection = [];
-	S.collapsed.clear();
-	S.commit(); // one undo step back to the previous design
-	S.emit("selection");
-	S.emit("document");
-	requestAnimationFrame(() => S.zoomToFit());
+	S.replaceDocument(ab.outerHTML);
 }
 
 export const studio: StudioApi = {
+	project: {
+		getSnapshot: projectState.getSnapshot,
+		subscribe: projectState.subscribe,
+		rename: renameProject,
+		flush: flushProject,
+	},
+	legacy: { readAutosave, clearAutosave },
 	agent: {
 		getSnapshot: agentStore.getSnapshot,
 		subscribe: agentStore.subscribe,
