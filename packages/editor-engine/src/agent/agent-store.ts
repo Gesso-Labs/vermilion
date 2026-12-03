@@ -96,8 +96,8 @@ export const agentStore = createAgentStore();
 const StateHeader = z.object({ type: z.literal("state"), protocol: z.unknown().optional() });
 
 /**
- * Detects a server speaking another protocol version before full validation (a v1 `state` message
- * doesn't match the v2 schema at all). Returns the server's version (0 when it has none), or null
+ * Detects a server speaking another protocol version before full validation (an older `state` message
+ * needn't match this version's schema at all). Returns the server's version (0 when it has none), or null
  * when it isn't a mismatch.
  */
 export function protocolMismatch(raw: unknown): number | null {
