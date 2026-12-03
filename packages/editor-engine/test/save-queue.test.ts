@@ -262,3 +262,58 @@ describe("createThumbnailer", () => {
 		expect(saved).toHaveLength(1);
 	});
 });
+
+describe("autosaver with thumbnails (project mode wiring)", () => {
+	test("thumbnails only show saved content, never edits a failed save left behind", async () => {
+		const clock = fakeClock();
+		const backend = fakeBackend();
+		let live = "v0";
+		let savedDoc: string | null = "v0";
+		const rendered: string[] = [];
+		const thumbs = createThumbnailer({
+			delay: 3000,
+			schedule: clock.schedule,
+			key: () => (live === savedDoc ? savedDoc : null),
+			render: async () => {
+				rendered.push(live);
+				return new Blob([live]);
+			},
+			save: async () => {},
+			onError: () => {},
+		});
+		const saver = createAutosaver({
+			read: () => live,
+			save: backend.save,
+			delay: 800,
+			schedule: clock.schedule,
+			onChange: () => {},
+			onSaved(doc) {
+				savedDoc = doc;
+				thumbs.changed();
+			},
+		});
+		const edit = (next: string) => {
+			live = next;
+			saver.changed();
+		};
+
+		edit("v1");
+		await clock.advance(800);
+		backend.calls[0]?.reject(new Error("conflict"));
+		await clock.advance(10_000);
+		expect(rendered).toEqual([]);
+
+		edit("v2");
+		await clock.advance(800);
+		backend.calls[1]?.resolve();
+		// Edited again before the thumbnail rendered: v3 isn't saved yet, so nothing renders.
+		edit("v3");
+		await clock.advance(3000);
+		expect(rendered).toEqual([]);
+		expect(backend.calls.map((c) => c.doc)).toEqual(["v1", "v2", "v3"]);
+		backend.calls[2]?.resolve();
+		await settle();
+		await clock.advance(3000);
+		expect(rendered).toEqual(["v3"]);
+	});
+});

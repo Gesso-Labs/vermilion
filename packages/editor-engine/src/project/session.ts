@@ -61,23 +61,30 @@ function settingsSaver() {
 
 /**
  * Project mode: called once the loaded artboard is applied and the history reset. Saves the project
- * through `backend` after edits settle (keeping its other pages) and keeps its thumbnail current.
+ * through `backend` after edits settle (keeping its other pages) and keeps its thumbnail current. The
+ * thumbnail only ever shows saved content: it is scheduled after successful saves and skipped while the
+ * design differs from the last saved one (e.g. after a failed save).
  */
 export function startProjectSession(backend: ProjectBackend, loaded: ProjectFile) {
 	const artboardId = primaryArtboard(loaded).id;
 	const current = () => withArtboardHtml(loaded, artboardId, currentHtml(), new Date());
+	let savedHtml = S.history.current;
+	const thumbnails = createThumbnailer({
+		delay: THUMBNAIL_DELAY_MS,
+		key: () => (savedHtml !== null && currentHtml() === savedHtml ? savedHtml : null),
+		render: () => S.renderThumbnail(THUMBNAIL_MAX_SIDE),
+		save: (png) => backend.saveThumbnail(png),
+		onError: (err) => console.warn("Couldn't save the project thumbnail", err),
+	});
 	const saver = createAutosaver({
 		read: current,
 		save: (doc) => backend.save(doc),
 		delay: PROJECT_SAVE_DELAY_MS,
 		onChange: (saveState, error) => update({ saveState, error }),
-	});
-	const thumbnails = createThumbnailer({
-		delay: THUMBNAIL_DELAY_MS,
-		key: currentHtml,
-		render: () => S.renderThumbnail(THUMBNAIL_MAX_SIDE),
-		save: (png) => backend.saveThumbnail(png),
-		onError: (err) => console.warn("Couldn't save the project thumbnail", err),
+		onSaved(doc) {
+			savedHtml = doc.pages.flatMap((p) => p.artboards).find((a) => a.id === artboardId)?.html ?? null;
+			thumbnails.changed();
+		},
 	});
 	const settings = settingsSaver();
 	let lastHtml = S.history.current;
@@ -86,7 +93,6 @@ export function startProjectSession(backend: ProjectBackend, loaded: ProjectFile
 		if (S.history.current === lastHtml) return;
 		lastHtml = S.history.current;
 		saver.changed();
-		thumbnails.changed();
 	};
 	S.saveSettings = settings.schedule;
 	S.saveNow = async () => {

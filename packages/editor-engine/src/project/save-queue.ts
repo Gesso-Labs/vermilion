@@ -20,6 +20,8 @@ export interface AutosaverOptions<T> {
 	schedule?: Schedule;
 	/** Called whenever the state or the error changes. */
 	onChange(state: SaveState, error: string | null): void;
+	/** Called after each successful save with the document that was saved. */
+	onSaved?(document: T): void;
 }
 
 export interface Autosaver {
@@ -64,10 +66,15 @@ export function createAutosaver<T>(options: AutosaverOptions<T>): Autosaver {
 		queued = false;
 		set("saving", error);
 		// Async so a throwing `read` becomes a failed save like a rejected `save`.
-		const save = (async () => options.save(options.read()))();
+		const save = (async () => {
+			const doc = options.read();
+			await options.save(doc);
+			return doc;
+		})();
 		const attempt = save.then(
-			() => {
+			(doc) => {
 				inFlight = null;
+				options.onSaved?.(doc);
 				if (!dirty) {
 					set("saved", null);
 					return;
@@ -120,8 +127,11 @@ export interface ThumbnailerOptions {
 	/** Quiet time after the last change before rendering. */
 	delay: number;
 	schedule?: Schedule;
-	/** Identifies the current design (its HTML); no thumbnail is rendered twice for the same key. */
-	key(): string;
+	/**
+	 * Identifies the design to render (its HTML); no thumbnail is rendered twice for the same key.
+	 * Null when there is nothing to render now (e.g. the design differs from what was saved).
+	 */
+	key(): string | null;
 	/** Renders the thumbnail, or resolves null when it can't right now (it is retried after `delay`). */
 	render(): Promise<Blob | null>;
 	save(png: Blob): Promise<void>;
@@ -155,7 +165,7 @@ export function createThumbnailer(options: ThumbnailerOptions): Thumbnailer {
 			return;
 		}
 		const key = options.key();
-		if (key === lastKey) return;
+		if (key === null || key === lastKey) return;
 		running = true;
 		try {
 			const png = await options.render();
