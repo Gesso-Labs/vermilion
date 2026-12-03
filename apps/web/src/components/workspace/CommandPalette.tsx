@@ -20,10 +20,24 @@ export interface PaletteAction {
 	run(): void;
 }
 
+/** A group of items the editor adds above projects (e.g. the website's pages and files). */
+export interface PaletteGroup {
+	/** Unique; prefixes the option ids. */
+	id: string;
+	label: string;
+	items: (PaletteAction & { detail?: string })[];
+	/** How many items show before the user types (0: only search results). */
+	idleLimit: number;
+}
+
 interface CommandPaletteProps {
 	/** Workspace whose projects to search; null: the current one. */
 	workspaceId: string | null;
 	actions: PaletteAction[];
+	/** Searched before projects and actions. */
+	groups?: PaletteGroup[];
+	/** What the search field finds, e.g. "pages, files, projects and actions". */
+	searchLabel?: string;
 	onSwitchWorkspace(id: string): Promise<void>;
 	onClose(): void;
 }
@@ -72,7 +86,14 @@ type Data = { state: "loading" } | { state: "error"; message: string } | { state
  * Ctrl+K: find a project of the workspace and open it, or run an action. Keyboard first (arrows, Enter, Esc);
  * a combobox over a listbox. Render inside <AnimatePresence>.
  */
-export function CommandPalette({ workspaceId, actions, onSwitchWorkspace, onClose }: CommandPaletteProps) {
+export function CommandPalette({
+	workspaceId,
+	actions,
+	groups: extraGroups,
+	searchLabel = "projects and actions",
+	onSwitchWorkspace,
+	onClose,
+}: CommandPaletteProps) {
 	const ref = useRef<HTMLDivElement>(null);
 	const present = useIsPresent();
 	useModal(ref, present);
@@ -121,6 +142,23 @@ export function CommandPalette({ workspaceId, actions, onSwitchWorkspace, onClos
 			return [{ label: "Workspaces", options }];
 		}
 		const result: Group[] = [];
+		for (const group of extraGroups ?? []) {
+			const items = query.trim()
+				? search(group.items, query, (i) => `${i.label} ${i.keywords ?? ""}`).slice(0, 8)
+				: group.items.slice(0, group.idleLimit);
+			const options = items.map(
+				(i): Option => ({
+					id: `${group.id}-${i.id}`,
+					label: i.label,
+					detail: i.detail,
+					run: () => {
+						onClose();
+						i.run();
+					},
+				}),
+			);
+			if (options.length > 0) result.push({ label: group.label, options });
+		}
 		if (data.state === "ready") {
 			const projects = query.trim()
 				? search(data.projects, query, (p) => p.name)
@@ -160,7 +198,7 @@ export function CommandPalette({ workspaceId, actions, onSwitchWorkspace, onClos
 		);
 		if (actionOptions.length > 0) result.push({ label: "Actions", options: actionOptions });
 		return result;
-	}, [mode, data, query, actions, workspaceId, onSwitchWorkspace, onClose]);
+	}, [mode, data, query, actions, extraGroups, workspaceId, onSwitchWorkspace, onClose]);
 
 	const options = groups.flatMap((g) => g.options);
 	const activeIndex = Math.min(active, Math.max(options.length - 1, 0));
@@ -244,8 +282,8 @@ export function CommandPalette({ workspaceId, actions, onSwitchWorkspace, onClos
 						aria-controls={listId}
 						aria-autocomplete="list"
 						aria-activedescendant={activeOption ? optionId(activeOption) : undefined}
-						aria-label={mode === "workspaces" ? "Search workspaces" : "Search projects and actions"}
-						placeholder={mode === "workspaces" ? "Search workspaces…" : "Search projects and actions…"}
+						aria-label={mode === "workspaces" ? "Search workspaces" : `Search ${searchLabel}`}
+						placeholder={mode === "workspaces" ? "Search workspaces…" : `Search ${searchLabel}…`}
 						autoComplete="off"
 						spellCheck={false}
 						// biome-ignore lint/a11y/noAutofocus: the palette exists to be typed into.

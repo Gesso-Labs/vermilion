@@ -67,3 +67,10 @@ export const MoreIcon = (p: IconProps) => (
 		<circle cx="19" cy="12" r="1" />
 	</Icon>
 );
+
+export const RefreshIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5" />
+		<path d="M20 3.5v5h-5" />
+	</Icon>
+);

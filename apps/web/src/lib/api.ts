@@ -5,6 +5,10 @@
 import {
 	ApiError,
 	type CreateProject,
+	DevServer,
+	FileContent,
+	FileList,
+	PageList,
 	Project,
 	ProjectFile,
 	ProjectList,
@@ -13,6 +17,7 @@ import {
 	ServerStatus,
 	Workspace,
 	WorkspaceList,
+	type WriteFile,
 } from "@design-studio/workspace";
 import { z } from "zod";
 
@@ -53,6 +58,16 @@ export function serverUrl(): string {
 	}
 	resolvedUrl = (url ?? DEFAULT_SERVER_URL).replace(/\/+$/, "");
 	return resolvedUrl;
+}
+
+/**
+ * The agent WebSocket on the same local server, when a `?serverUrl=` override is active (otherwise undefined,
+ * and the engine uses NEXT_PUBLIC_AGENT_URL). Keeps the agent and the workspace API on one server.
+ */
+export function agentUrlForServerOverride(): string | undefined {
+	const url = serverUrl();
+	if (url === DEFAULT_SERVER_URL.replace(/\/+$/, "")) return undefined;
+	return `${url.replace(/^http:/, "ws:")}/ws`;
 }
 
 export type ApiErrorCode = ApiError["code"] | "offline";
@@ -156,6 +171,21 @@ export const projectHref = (project: Pick<Project, "workspaceId" | "id">) => `/p
 /** When the project was last opened or edited, whichever is later (ms since the epoch). */
 export const lastActive = (project: Project) =>
 	Math.max(Date.parse(project.updatedAt), project.openedAt ? Date.parse(project.openedAt) : 0);
+
+// ---------- Code projects (websites) ----------
+/** The project's files (without node_modules, .next, .git), as POSIX paths relative to the project folder. */
+export const listFiles = (ws: string, p: string) => request("GET", `${projectPath(ws, p)}/files`, FileList).then((r) => r.files);
+export const readFile = (ws: string, p: string, path: string) =>
+	request("GET", `${projectPath(ws, p)}/files/content?path=${encodeURIComponent(path)}`, FileContent);
+/** Writes a text file; a stale `baseUpdatedAt` fails with code "conflict". */
+export const writeFile = (ws: string, p: string, body: WriteFile) =>
+	request("PUT", `${projectPath(ws, p)}/files/content`, FileContent, { json: body });
+/** The site's routes (from app/**\/page.tsx). */
+export const listPages = (ws: string, p: string) => request("GET", `${projectPath(ws, p)}/pages`, PageList).then((r) => r.pages);
+export const getDevServer = (ws: string, p: string) => request("GET", `${projectPath(ws, p)}/dev`, DevServer);
+/** Installs dependencies if needed and starts the project's dev server; resolves once it runs or failed (can take minutes). */
+export const startDevServer = (ws: string, p: string) => request("POST", `${projectPath(ws, p)}/dev/start`, DevServer);
+export const stopDevServer = (ws: string, p: string) => request("POST", `${projectPath(ws, p)}/dev/stop`, DevServer);
 
 // ---------- Recent & status ----------
 export const listRecent = () => request("GET", "/recent", RecentList).then((r) => r.recent);

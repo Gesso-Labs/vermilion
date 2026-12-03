@@ -1,0 +1,451 @@
+/* Website editor: top bar, pages and files, device-framed preview, code dock, dev server log. Tokens from docs/DESIGN_SYSTEM.md. */
+
+.site-editor {
+	display: grid;
+	height: 100vh;
+	grid-template-columns: clamp(200px, 15vw, 240px) minmax(0, 1fr);
+	grid-template-rows: 46px minmax(0, 1fr);
+	grid-template-areas:
+		"top top"
+		"side main";
+	background: var(--bg);
+}
+/* The engine toggles .agent-open on the agent panel's parent. */
+.site-editor.agent-open {
+	grid-template-columns: clamp(200px, 15vw, 240px) minmax(0, 1fr) clamp(300px, 24vw, 380px);
+	grid-template-areas:
+		"top top top"
+		"side main agent";
+}
+.site-editor.agent-open > #agentPanel {
+	display: flex;
+	animation: fade-in var(--dur-2) var(--ease-out);
+}
+
+/* ---------- Top bar ---------- */
+.site-toolbar {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	margin: 0 auto;
+}
+.site-toolbar .ws-segmented {
+	height: 28px;
+}
+.site-toolbar .ws-segment {
+	padding: 0 10px;
+}
+.site-select-wrap {
+	position: relative;
+	display: inline-flex;
+	min-width: 0;
+}
+.site-select-wrap::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	right: 8px;
+	width: 12px;
+	height: 12px;
+	margin-top: -6px;
+	background: var(--muted);
+	mask:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	pointer-events: none;
+}
+.site-select {
+	appearance: none;
+	height: 28px;
+	min-width: 96px;
+	max-width: 220px;
+	padding: 0 28px 0 10px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-md);
+	background: var(--panel-2);
+	color: var(--text);
+	color-scheme: dark;
+	font: 500 12px / 16px var(--font-ui);
+	text-overflow: ellipsis;
+	cursor: pointer;
+	transition: border-color var(--dur-1) var(--ease-out);
+}
+.site-select:hover {
+	border-color: var(--gray-8);
+}
+.site-select:focus-visible {
+	box-shadow: var(--focus);
+}
+.ui .btn.site-code-toggle.active {
+	background: var(--active);
+	border-color: var(--gray-8);
+}
+
+/* Dev server status: dot + state, opens the log. */
+.site-pill {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 var(--space-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--muted);
+	font: 500 11px / 16px var(--font-ui);
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color var(--dur-1) var(--ease-out),
+		color var(--dur-1) var(--ease-out);
+}
+.site-pill:hover,
+.site-pill[aria-expanded="true"] {
+	background: var(--hover);
+	color: var(--text);
+}
+.site-pill:focus-visible {
+	box-shadow: var(--focus);
+}
+.site-pill-dot {
+	width: 8px;
+	height: 8px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--gray-9);
+}
+.site-pill[data-state="running"] .site-pill-dot {
+	background: var(--ok);
+}
+.site-pill[data-state="checking"] .site-pill-dot,
+.site-pill[data-state="starting"] .site-pill-dot {
+	background: var(--warn);
+	animation: vm-pulse 1.2s var(--ease-out) infinite alternate;
+}
+.site-pill[data-state="failed"] {
+	color: var(--danger);
+}
+.site-pill[data-state="failed"] .site-pill-dot {
+	background: var(--danger);
+}
+.site-pill-action {
+	padding-left: 6px;
+	border-left: 1px solid var(--border);
+	color: var(--text);
+}
+
+/* ---------- Pages and files ---------- */
+.site-side {
+	grid-area: side;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: auto;
+	padding-bottom: var(--space-4);
+	border-right: 1px solid var(--border);
+	background: var(--panel);
+}
+.site-panel {
+	display: flex;
+	flex-direction: column;
+	padding: 0 6px;
+}
+.site-files {
+	margin-top: var(--space-2);
+	border-top: 1px solid var(--border);
+}
+.site-panel-title {
+	display: flex;
+	align-items: center;
+	height: 38px;
+	margin: 0;
+	padding: 0 var(--space-2);
+	color: var(--text);
+	font: 600 11.5px / 16px var(--font-ui);
+	letter-spacing: 0.01em;
+}
+.site-panel-note {
+	margin: 0;
+	padding: var(--space-1) var(--space-2);
+	color: var(--faint);
+	font: 400 12px / 16px var(--font-ui);
+}
+.site-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.site-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	width: 100%;
+	height: 28px;
+	padding: 0 var(--space-2);
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--muted);
+	font: 400 12px / 16px var(--font-ui);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color var(--dur-1) var(--ease-out),
+		color var(--dur-1) var(--ease-out);
+}
+.site-row:hover:not(:disabled) {
+	background: var(--hover);
+	color: var(--text);
+}
+.site-row:focus-visible {
+	box-shadow: var(--focus);
+}
+.site-row[aria-current] {
+	background: var(--active);
+	color: var(--text);
+}
+.site-row:disabled {
+	color: var(--placeholder);
+	cursor: default;
+}
+.site-row-label {
+	min-width: 0;
+	white-space: nowrap;
+}
+/* Files line up with folder names (chevron 12 + gap 4). */
+.site-row.is-file .site-row-label {
+	margin-left: 16px;
+}
+.site-row-chevron {
+	flex: none;
+	color: var(--faint);
+	transition: transform var(--dur-1) var(--ease-out);
+}
+.site-row[aria-expanded="false"] .site-row-chevron {
+	transform: rotate(-90deg);
+}
+.site-side-error {
+	margin: var(--space-2) var(--space-3) 0;
+	color: var(--danger);
+	font: 400 12px / 16px var(--font-ui);
+}
+.site-side-error .vm-link-btn {
+	margin-left: var(--space-1);
+	font-size: 12px;
+	line-height: 16px;
+}
+
+/* ---------- Preview ---------- */
+.site-main {
+	grid-area: main;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	background: var(--bg);
+}
+.site-stage {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+/* Keep the padding and gap in sync with PreviewStage (GAP, LABEL). */
+.site-stage-frames {
+	display: flex;
+	flex: 1;
+	align-items: flex-start;
+	justify-content: center;
+	gap: var(--space-6);
+	min-width: 0;
+	padding: var(--space-6);
+	overflow: hidden;
+}
+.site-frame {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+}
+.site-frame-label {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--space-2);
+	height: 16px;
+	color: var(--muted);
+	font: 500 11px / 16px var(--font-ui);
+	white-space: nowrap;
+}
+.site-frame-size {
+	color: var(--faint);
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+}
+/* The hairline device frame; the page itself paints on the browser's default (light) canvas, like a real tab. */
+.site-screen {
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--radius-md);
+	outline: 1px solid var(--border-strong);
+	color-scheme: light;
+	background: Canvas;
+}
+.site-iframe {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: block;
+	border: 0;
+	transform-origin: 0 0;
+}
+
+.site-stage-message {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+	width: min(520px, calc(100% - 48px));
+	margin: auto;
+}
+.site-stage-title {
+	margin: 0;
+	color: var(--text);
+	font: 600 16px / 24px var(--font-ui);
+}
+.site-stage-body {
+	margin: 0;
+	color: var(--muted);
+	font: 400 13px / 20px var(--font-ui);
+	overflow-wrap: anywhere;
+}
+.site-stage-actions {
+	display: flex;
+	gap: var(--space-2);
+	margin-top: var(--space-2);
+}
+.site-stage-link {
+	margin-top: var(--space-1);
+	font-size: 12px;
+	line-height: 16px;
+}
+.site-log-tail {
+	width: 100%;
+	max-height: 120px;
+	margin: var(--space-2) 0 0;
+	padding: var(--space-3);
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--panel);
+	color: var(--faint);
+	font: 400 11px / 16px var(--font-mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* ---------- Dev server log ---------- */
+.site-log {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	height: min(320px, 60%);
+	border-top: 1px solid var(--border);
+	background: var(--panel);
+	animation: fade-in var(--dur-2) var(--ease-out);
+}
+.site-log-head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-2);
+	height: 38px;
+	padding: 0 6px 0 var(--space-3);
+	border-bottom: 1px solid var(--border);
+}
+.site-log-title {
+	margin: 0;
+	color: var(--text);
+	font: 600 11.5px / 16px var(--font-ui);
+}
+.site-log-url {
+	color: var(--faint);
+	font: 400 11px / 16px var(--font-mono);
+}
+.site-log-spacer {
+	flex: 1;
+}
+.site-log-text {
+	flex: 1;
+	margin: 0;
+	padding: var(--space-2) var(--space-3);
+	overflow: auto;
+	background: var(--code-bg);
+	color: var(--muted);
+	font: 400 11.5px / 18px var(--font-mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* ---------- Code dock ---------- */
+.site-code {
+	position: relative;
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	min-height: 0;
+	border-top: 1px solid var(--border);
+	background: var(--panel);
+}
+.site-code[hidden] {
+	display: none;
+}
+.site-code-path {
+	color: var(--muted);
+	font: 400 11.5px / 16px var(--font-mono);
+	white-space: nowrap;
+}
+.site-code-conflict {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-2);
+	padding: 6px var(--space-2) 6px var(--space-3);
+	border-bottom: 1px solid var(--border);
+	border-left: 2px solid var(--danger);
+	background: var(--elevated);
+	color: var(--text);
+	font: 400 12px / 16px var(--font-ui);
+}
+.site-code-conflict-text {
+	flex: 1;
+	min-width: 0;
+}
+.site-code-empty {
+	position: absolute;
+	inset: 0;
+	z-index: 3;
+	display: grid;
+	place-items: center;
+	margin: 0;
+	padding: var(--space-4);
+	background: var(--code-bg);
+	color: var(--faint);
+	font: 400 12px / 16px var(--font-ui);
+	text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.site-pill[data-state] .site-pill-dot {
+		animation: none;
+	}
+}

@@ -14,7 +14,8 @@ interface Props {
 	studio: StudioApi;
 	snapshot: AgentSnapshot;
 	onClose(): void;
-	onRunSetup(): void;
+	/** "Run setup again" (canvas editor); omitted where onboarding doesn't apply (website projects). */
+	onRunSetup?(): void;
 }
 
 /** Agent settings: choose the agent (keys, install help), model and effort. Render inside <AnimatePresence>. */
@@ -123,9 +124,13 @@ export function AgentSettingsDialog({ studio, snapshot, onClose, onRunSetup }: P
 					)}
 				</div>
 				<footer className="vm-dialog-foot">
-					<button type="button" className="vm-link-btn" onClick={onRunSetup}>
-						Run setup again
-					</button>
+					{onRunSetup ? (
+						<button type="button" className="vm-link-btn" onClick={onRunSetup}>
+							Run setup again
+						</button>
+					) : (
+						<span />
+					)}
 					<button type="button" className="vm-btn is-primary" onClick={onClose}>
 						Done
 					</button>

@@ -17,6 +17,7 @@ export interface TestProject {
 	id: string;
 	workspaceId: string;
 	name: string;
+	type: "canvas" | "website" | "app";
 	size: { width: number; height: number } | null;
 	updatedAt: string;
 	thumbnailVersion: number;
@@ -84,6 +85,22 @@ export class WorkspaceApi {
 				data: { name: `${this.prefix} ${name}`, type: "canvas", ...options },
 			}),
 		);
+	}
+
+	/** Creates a website project named `<prefix> <name>` from a template (Next.js; its dev server starts when opened). */
+	async createWebsite(name: string, template: "landing" | "blank"): Promise<TestProject> {
+		const ws = await this.currentWorkspace();
+		return this.json<TestProject>(
+			await this.request.post(`${this.serverUrl}/api/workspaces/${ws.id}/projects`, {
+				data: { name: `${this.prefix} ${name}`, type: "website", template },
+			}),
+		);
+	}
+
+	/** A file of a website project, as on disk. */
+	async readFile(project: TestProject, path: string): Promise<string> {
+		const url = `${this.serverUrl}/api/workspaces/${project.workspaceId}/projects/${project.id}/files/content?path=${encodeURIComponent(path)}`;
+		return (await this.json<{ content: string }>(await this.request.get(url))).content;
 	}
 
 	async getProject(project: TestProject): Promise<TestProject> {

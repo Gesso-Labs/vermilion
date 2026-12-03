@@ -21,6 +21,41 @@ export function ProjectTitle() {
 	const backend = useProjectBackend();
 	const snapshot = useProjectSnapshot();
 	const name = snapshot?.name ?? backend?.name ?? null;
+
+	if (!backend || name === null) return <span className="brand-name">Vermilion</span>;
+
+	const saveState = snapshot?.saveState ?? "saved";
+	const conflict = saveState === "failed" && snapshot?.error === CONFLICT_MESSAGE;
+
+	return (
+		<div className="project-title">
+			<ProjectNameField name={name} disabled={!studio} onRename={(next) => (studio ? studio.project.rename(next) : Promise.resolve())} />
+			{snapshot && (
+				<span className="save-state" data-state={saveState} title={snapshot.error ?? undefined} role="status" data-testid="save-state">
+					{SAVE_LABEL[saveState]}
+				</span>
+			)}
+			{conflict && (
+				<div className="save-conflict" role="alert">
+					<span>{CONFLICT_MESSAGE}</span>
+					<button type="button" className="btn small" onClick={() => window.location.reload()}>
+						Reload
+					</button>
+				</div>
+			)}
+		</div>
+	);
+}
+
+interface ProjectNameFieldProps {
+	name: string;
+	disabled?: boolean;
+	/** Stores the new name (trimmed, ≤ 120 characters); a rejection is shown under the top bar. */
+	onRename(name: string): Promise<unknown>;
+}
+
+/** The project name in the top bar: click to rename inline (Enter saves, Esc cancels). Also sets the tab title. */
+export function ProjectNameField({ name, disabled = false, onRename }: ProjectNameFieldProps) {
 	const [editing, setEditing] = useState(false);
 	const [draft, setDraft] = useState("");
 	const [renameError, setRenameError] = useState<string | null>(null);
@@ -29,7 +64,7 @@ export function ProjectTitle() {
 	const cancelled = useRef(false);
 
 	useEffect(() => {
-		if (name) document.title = `${name} · Vermilion`;
+		document.title = `${name} · Vermilion`;
 	}, [name]);
 
 	useEffect(() => {
@@ -38,21 +73,16 @@ export function ProjectTitle() {
 		inputRef.current?.select();
 	}, [editing]);
 
-	if (!backend || name === null) return <span className="brand-name">Vermilion</span>;
-
 	const commit = () => {
 		setEditing(false);
 		const next = draft.trim();
-		if (cancelled.current || !studio || !next || next === name) return;
+		if (cancelled.current || disabled || !next || next === name) return;
 		setRenameError(null);
-		studio.project.rename(next.slice(0, 120)).catch((err: unknown) => setRenameError(err instanceof Error ? err.message : String(err)));
+		onRename(next.slice(0, 120)).catch((err: unknown) => setRenameError(err instanceof Error ? err.message : String(err)));
 	};
 
-	const saveState = snapshot?.saveState ?? "saved";
-	const conflict = saveState === "failed" && snapshot?.error === CONFLICT_MESSAGE;
-
 	return (
-		<div className="project-title">
+		<>
 			{editing ? (
 				<input
 					ref={inputRef}
@@ -78,7 +108,7 @@ export function ProjectTitle() {
 					type="button"
 					className="project-name"
 					title={renameError ?? "Rename project"}
-					disabled={!studio}
+					disabled={disabled}
 					data-testid="project-name"
 					onClick={() => {
 						cancelled.current = false;
@@ -89,19 +119,6 @@ export function ProjectTitle() {
 					<span className="vm-ellipsis">{name}</span>
 				</button>
 			)}
-			{snapshot && (
-				<span className="save-state" data-state={saveState} title={snapshot.error ?? undefined} role="status" data-testid="save-state">
-					{SAVE_LABEL[saveState]}
-				</span>
-			)}
-			{conflict && (
-				<div className="save-conflict" role="alert">
-					<span>{CONFLICT_MESSAGE}</span>
-					<button type="button" className="btn small" onClick={() => window.location.reload()}>
-						Reload
-					</button>
-				</div>
-			)}
 			{renameError && (
 				<div className="save-conflict" role="alert">
 					<span>Couldn&apos;t rename the project. {renameError}</span>
@@ -110,12 +127,15 @@ export function ProjectTitle() {
 					</button>
 				</div>
 			)}
-		</div>
+		</>
 	);
 }
 
-/** The logo, linking Home. A full page load (the editor engine starts once per page), after saving pending edits. */
-export function HomeLink() {
+/**
+ * The logo, linking Home. A full page load (the editor engine starts once per page), after saving pending edits:
+ * the canvas document by default, or whatever `leave` saves first (the website editor's open file).
+ */
+export function HomeLink({ leave }: { leave?(href: string): void }) {
 	const studio = useStudio();
 	return (
 		<a
@@ -126,7 +146,8 @@ export function HomeLink() {
 			onClick={(e) => {
 				if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
 				e.preventDefault();
-				leaveEditor(studio, "/");
+				if (leave) leave("/");
+				else leaveEditor(studio, "/");
 			}}
 		>
 			<VermilionMark className="brand-mark" size={16} tone="mono" />

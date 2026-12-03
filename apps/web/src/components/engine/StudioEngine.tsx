@@ -1,6 +1,6 @@
 "use client";
 
-import type { AgentSnapshot, BrandKit, ProjectBackend, ProjectSnapshot, StudioApi } from "@design-studio/editor-engine";
+import type { AgentSnapshot, BrandKit, ProjectBackend, ProjectSnapshot, StartOptions, StudioApi } from "@design-studio/editor-engine";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 const StudioContext = createContext<StudioApi | null>(null);
@@ -9,14 +9,15 @@ const ProjectBackendContext = createContext<ProjectBackend | null>(null);
 /**
  * Loads and starts the editor engine in the browser, then provides its API to the React layers
  * (onboarding, agent settings, status badge). `null` until the engine has started.
- * With a `project`, the engine loads and saves that project instead of the browser autosave.
+ * `options` must keep its identity: the engine starts once per page load.
  */
 export function StudioEngineProvider({
-	project,
+	options,
 	onStartError,
 	children,
 }: {
-	project?: ProjectBackend;
+	/** With `project`, the engine loads and saves that project instead of the browser autosave. */
+	options: StartOptions;
 	/** Startup failed (e.g. the project couldn't be loaded); without it the error is only logged. */
 	onStartError?(err: unknown): void;
 	children: ReactNode;
@@ -29,7 +30,7 @@ export function StudioEngineProvider({
 		// stay out of the server render and only load in the browser.
 		import("@design-studio/editor-engine")
 			.then(async (engine) => {
-				await engine.startStudio(project ? { project } : {});
+				await engine.startStudio(options);
 				if (!cancelled) setStudio(engine.studio);
 			})
 			.catch((err: unknown) => {
@@ -39,10 +40,10 @@ export function StudioEngineProvider({
 		return () => {
 			cancelled = true;
 		};
-	}, [project, onStartError]);
+	}, [options, onStartError]);
 
 	return (
-		<ProjectBackendContext.Provider value={project ?? null}>
+		<ProjectBackendContext.Provider value={options.project ?? null}>
 			<StudioContext.Provider value={studio}>{children}</StudioContext.Provider>
 		</ProjectBackendContext.Provider>
 	);
