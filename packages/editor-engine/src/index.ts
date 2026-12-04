@@ -19,9 +19,12 @@ import { startApp } from "./editor/commands";
 import { setStudioMode } from "./mode";
 import { studio } from "./studio-api";
 
+/** The live project events' shapes (StudioApi.onProjectEvent gets `ProjectEvent["event"]`). */
+export type { ProjectEvent } from "@design-studio/protocol";
 export type {
 	AgentConnection,
 	AgentSnapshot,
+	AgentToolEvent,
 	ArtboardSpec,
 	BrandKit,
 	ProjectBackend,

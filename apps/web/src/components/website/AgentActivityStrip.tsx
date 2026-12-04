@@ -1,0 +1,98 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import type { AgentActivity } from "./useAgentActivity";
+
+const EASE = [0.2, 0, 0, 1] as const;
+
+interface AgentActivityStripProps {
+	activity: AgentActivity;
+	/** False while the agent panel is open: it shows the same live step itself. */
+	show: boolean;
+	onOpenFile(path: string): void;
+}
+
+/**
+ * Above the main area while the agent runs and its panel is collapsed: its current step ("Editing app/page.tsx") and
+ * how many it took so far. A step on a file opens that file in the Code view.
+ */
+export function AgentActivityStrip({ activity, show, onOpenFile }: AgentActivityStripProps) {
+	const { stepPath } = activity;
+	const reduce = useReducedMotion();
+	const step = activity.step ?? "Thinking…";
+	return (
+		<AnimatePresence initial={false}>
+			{activity.busy && show && (
+				<motion.div
+					key="activity"
+					className="site-activity"
+					role="status"
+					aria-live="polite"
+					data-testid="agent-activity"
+					initial={{ height: 0, opacity: 0 }}
+					animate={{ height: 32, opacity: 1 }}
+					exit={{ height: 0, opacity: 0 }}
+					transition={{ duration: 0.16, ease: EASE }}
+				>
+					<span className="site-activity-dot" aria-hidden="true" />
+					<span className="site-activity-label">Agent</span>
+					<span className="site-activity-step">
+						<AnimatePresence mode="popLayout" initial={false}>
+							<motion.span
+								key={step}
+								className="site-activity-text vm-ellipsis"
+								initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+								animate={{ opacity: 1, y: 0 }}
+								exit={{ opacity: 0, y: reduce ? 0 : -6 }}
+								transition={{ duration: 0.16, ease: EASE }}
+							>
+								{stepPath ? (
+									<button
+										type="button"
+										className="site-activity-link"
+										title={`Show ${stepPath} in the code`}
+										onClick={() => onOpenFile(stepPath)}
+									>
+										{step}
+									</button>
+								) : (
+									step
+								)}
+							</motion.span>
+						</AnimatePresence>
+					</span>
+					{activity.count > 0 && <span className="site-activity-count">Step {activity.count}</span>}
+				</motion.div>
+			)}
+		</AnimatePresence>
+	);
+}
+
+/** In the preview after the agent changed files: "2 files changed · View code" (gone a few seconds after the last change). */
+export function ChangedFilesChip({ paths, onView }: { paths: readonly string[]; onView(path: string): void }) {
+	const reduce = useReducedMotion();
+	const latest = paths.at(-1);
+	return (
+		<AnimatePresence>
+			{latest && (
+				<motion.div
+					key="changes"
+					className="site-changes"
+					role="status"
+					data-testid="changed-files"
+					initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+					animate={{ opacity: 1, y: 0 }}
+					exit={{ opacity: 0 }}
+					transition={{ duration: 0.16, ease: EASE }}
+				>
+					<span className="site-changes-text" title={paths.join("\n")}>
+						{paths.length === 1 ? latest.split("/").at(-1) : `${paths.length} files`} changed
+					</span>
+					<button type="button" className="site-changes-link" onClick={() => onView(latest)}>
+						View code
+					</button>
+				</motion.div>
+			)}
+		</AnimatePresence>
+	);
+}

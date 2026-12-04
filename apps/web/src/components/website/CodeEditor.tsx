@@ -1,29 +1,33 @@
 "use client";
 
-import type { Editor } from "codemirror";
-import { type PointerEvent as ReactPointerEvent, type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { Editor, LineHandle } from "codemirror";
+import { AnimatePresence, motion } from "motion/react";
+import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { ApiRequestError, readFile, writeFile } from "@/lib/api";
-import { CloseIcon } from "../ui/icons";
 import { errorMessage } from "../workspace/WorkspaceContext";
 import { modeFor } from "./languages";
+import { changedLines } from "./live";
 
-export interface CodeDockHandle {
+export interface CodeEditorHandle {
 	/** Saves pending edits now (e.g. before leaving the page). */
 	flush(): Promise<void>;
-	/** Re-reads the open file from disk (after an agent run), unless it has edits that aren't saved yet. */
-	reloadIfClean(): Promise<void>;
+	/**
+	 * The file at `path` changed on disk (or was removed). The open file follows it when it has no local edits (cursor
+	 * and scroll kept, changed lines highlighted); with local edits the user picks a version.
+	 */
+	diskChanged(path: string): Promise<void>;
+	/** Shows `line` (1-based) of `path` once that file is open in the panel. */
+	reveal(path: string, line: number | null): void;
 }
 
-interface CodeDockProps {
-	ref: Ref<CodeDockHandle>;
+interface CodeEditorProps {
+	ref: Ref<CodeEditorHandle>;
 	workspaceId: string;
 	projectId: string;
 	/** The file to edit; null: none chosen yet. */
 	path: string | null;
-	open: boolean;
-	height: number;
-	onResize(height: number): void;
-	onClose(): void;
+	/** The Code view is showing (CodeMirror measures itself again when it is shown). */
+	active: boolean;
 }
 
 type Status =
@@ -51,7 +55,8 @@ interface OpenFile {
 }
 
 const SAVE_DELAY = 600;
-export const MIN_CODE_HEIGHT = 120;
+/** How long changed or revealed lines stay highlighted. */
+const FLASH_MS = 1600;
 
 /** Replaces the editor's text without an undo step, keeping the cursor and scroll position where possible. */
 function replaceText(cm: Editor, text: string, keepView: boolean) {
@@ -63,6 +68,16 @@ function replaceText(cm: Editor, text: string, keepView: boolean) {
 		cm.setCursor(cursor);
 		cm.scrollTo(left, top);
 	}
+}
+
+/** Highlights lines `from`..`to` (0-based) for a moment. */
+function flashLines(cm: Editor, from: number, to: number) {
+	const last = Math.min(to, from + 200, cm.lineCount() - 1);
+	const handles: LineHandle[] = [];
+	for (let line = Math.max(0, from); line <= last; line++) handles.push(cm.addLineClass(line, "background", "site-code-flash"));
+	window.setTimeout(() => {
+		for (const handle of handles) cm.removeLineClass(handle, "background", "site-code-flash");
+	}, FLASH_MS);
 }
 
 function statusText(status: Status): string {
@@ -83,11 +98,11 @@ function statusText(status: Status): string {
 }
 
 /**
- * The website editor's code panel: one project file in CodeMirror 5. Edits save to disk after a short pause
+ * The Code view's editor: one project file in CodeMirror 5. Edits save to disk after a short pause
  * (optimistic concurrency with `baseUpdatedAt`); when the file changed on disk meanwhile (the agent, another editor)
  * the user chooses which version to keep. The project's dev server hot-reloads the preview.
  */
-export function CodeDock({ ref, workspaceId, projectId, path, open, height, onResize, onClose }: CodeDockProps) {
+export function CodeEditor({ ref, workspaceId, projectId, path, active }: CodeEditorProps) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const [cm, setCm] = useState<Editor | null>(null);
 	const [status, setStatus] = useState<Status>({ kind: "idle" });
@@ -96,6 +111,20 @@ export function CodeDock({ ref, workspaceId, projectId, path, open, height, onRe
 	const saving = useRef<Promise<void> | null>(null);
 	/** Bumped per load, so a slow read of a file the user already left is dropped. */
 	const loadSeq = useRef(0);
+	/** A line to show once its file is open (from the compile error's link). */
+	const pendingReveal = useRef<{ path: string; line: number } | null>(null);
+
+	const applyReveal = useCallback(() => {
+		const target = pendingReveal.current;
+		const f = file.current;
+		if (!cm || !target || f?.path !== target.path || f.editor !== cm) return;
+		pendingReveal.current = null;
+		const line = Math.min(Math.max(0, target.line - 1), cm.lineCount() - 1);
+		cm.setCursor({ line, ch: 0 });
+		cm.scrollIntoView({ line, ch: 0 }, 80);
+		flashLines(cm, line, line);
+		cm.focus();
+	}, [cm]);
 
 	const dirty = useCallback(() => !!cm && file.current?.editor === cm && cm.getValue() !== file.current.saved, [cm]);
 
@@ -148,6 +177,7 @@ export function CodeDock({ ref, workspaceId, projectId, path, open, height, onRe
 				if (cm.getValue() !== content.content) replaceText(cm, content.content, keepView);
 				cm.setOption("readOnly", false);
 				if (!keepView) setStatus({ kind: "clean" });
+				applyReveal();
 			} catch (err) {
 				if (seq !== loadSeq.current) return;
 				file.current = null;
@@ -162,20 +192,63 @@ export function CodeDock({ ref, workspaceId, projectId, path, open, height, onRe
 				setStatus({ kind: "unavailable", message });
 			}
 		},
-		[cm, workspaceId, projectId],
+		[cm, workspaceId, projectId, applyReveal],
+	);
+
+	const diskChanged = useCallback(
+		async (path: string) => {
+			if (saving.current) await saving.current;
+			const f = file.current;
+			if (!cm || !f || f.path !== path || f.editor !== cm || f.blocked) return;
+			const seq = loadSeq.current;
+			let disk: { content: string; updatedAt: string } | null;
+			try {
+				disk = await readFile(workspaceId, projectId, path);
+			} catch (err) {
+				if (!(err instanceof ApiRequestError && err.code === "not_found")) return; // the next change tries again
+				disk = null;
+			}
+			if (saving.current) await saving.current;
+			if (file.current !== f || seq !== loadSeq.current || f.blocked) return;
+			const mine = cm.getValue();
+			if (disk && (disk.updatedAt === f.base || disk.content === mine)) {
+				// This tab's own save, or the same text: nothing to show.
+				f.base = disk.updatedAt;
+				f.saved = disk.content;
+				return;
+			}
+			if (mine !== f.saved) {
+				// Local edits that aren't on disk: don't overwrite them, ask.
+				window.clearTimeout(timer.current);
+				f.blocked = true;
+				setStatus({ kind: "conflict" });
+				return;
+			}
+			if (!disk) {
+				await load(path, false);
+				return;
+			}
+			const range = changedLines(mine, disk.content);
+			f.base = disk.updatedAt;
+			f.saved = disk.content;
+			replaceText(cm, disk.content, true);
+			if (range) flashLines(cm, range.from, range.to);
+			setStatus({ kind: "clean" });
+		},
+		[cm, workspaceId, projectId, load],
 	);
 
 	useImperativeHandle(
 		ref,
 		() => ({
 			flush: () => save(),
-			async reloadIfClean() {
-				const f = file.current;
-				if (!f || f.blocked || saving.current || dirty()) return;
-				await load(f.path, true);
+			diskChanged,
+			reveal(path, line) {
+				pendingReveal.current = { path, line: line ?? 1 };
+				applyReveal();
 			},
 		}),
-		[save, load, dirty],
+		[save, diskChanged, applyReveal],
 	);
 
 	// CodeMirror touches `window` when its module loads, so this server-rendered component can't import it
@@ -252,11 +325,10 @@ export function CodeDock({ ref, workspaceId, projectId, path, open, height, onRe
 		void save().then(() => load(path, false));
 	}, [cm, path, save, load]);
 
-	// A hidden CodeMirror measures nothing: refresh it when shown or resized.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `height` is the trigger, not an input.
+	// Shown again: let CodeMirror measure itself (the window may have been resized meanwhile).
 	useEffect(() => {
-		if (open && cm) cm.refresh();
-	}, [open, cm, height]);
+		if (active && cm) cm.refresh();
+	}, [active, cm]);
 
 	// Edits not on disk yet when the tab closes: save them and ask the browser to wait.
 	useEffect(() => {
@@ -288,50 +360,53 @@ export function CodeDock({ ref, workspaceId, projectId, path, open, height, onRe
 		await save(true);
 	};
 
-	const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
-		const handle = e.currentTarget;
-		handle.setPointerCapture(e.pointerId);
-		const y0 = e.clientY;
-		const h0 = height;
-		const move = (ev: PointerEvent) => onResize(Math.max(MIN_CODE_HEIGHT, Math.min(window.innerHeight - 220, h0 + y0 - ev.clientY)));
-		const up = () => {
-			handle.removeEventListener("pointermove", move);
-			handle.removeEventListener("pointerup", up);
-		};
-		handle.addEventListener("pointermove", move);
-		handle.addEventListener("pointerup", up);
-	};
-
 	const failed = status.kind === "error" || status.kind === "conflict";
 	return (
-		<section className="site-code" style={{ height }} hidden={!open} aria-label="Code" data-testid="code-dock">
-			<div className="dock-resizer" onPointerDown={startResize} />
-			<header className="dock-head site-code-head">
-				<span className="dock-title">Code</span>
-				<span className="site-code-path vm-ellipsis" title={path ?? undefined}>
-					{path ?? "No file open"}
-				</span>
+		<section className="site-code" aria-label="Code editor" data-testid="code-editor">
+			<header className="site-code-head">
+				<nav className="site-crumbs" aria-label="Open file" data-testid="code-path" title={path ?? undefined}>
+					{path ? (
+						path.split("/").map((part, i, parts) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: a path's segments, in order.
+							<span key={i} className={i === parts.length - 1 ? "site-crumb is-file" : "site-crumb"}>
+								{part}
+							</span>
+						))
+					) : (
+						<span className="site-crumb">No file open</span>
+					)}
+				</nav>
 				<span className={failed ? "code-status error" : "code-status"} role="status" data-testid="code-status" data-state={status.kind}>
 					{statusText(status)}
 				</span>
-				<button type="button" className="icon-btn" title="Hide code" aria-label="Hide code" onClick={onClose}>
-					<CloseIcon size={15} />
-				</button>
 			</header>
-			{status.kind === "conflict" && (
-				<div className="site-code-conflict" role="alert">
-					<span className="site-code-conflict-text">This file changed on disk after you opened it, maybe by the agent.</span>
-					<button type="button" className="btn small" onClick={keepDisk}>
-						Use the disk version
-					</button>
-					<button type="button" className="btn small" onClick={() => void keepMine()}>
-						Keep mine
-					</button>
-				</div>
-			)}
+			<AnimatePresence initial={false}>
+				{status.kind === "conflict" && (
+					<motion.div
+						key="conflict"
+						className="site-code-conflict-wrap"
+						initial={{ opacity: 0, height: 0 }}
+						animate={{ opacity: 1, height: "auto" }}
+						exit={{ opacity: 0, height: 0 }}
+						transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+					>
+						<div className="site-code-conflict" role="alert" data-testid="code-conflict">
+							<span className="site-code-conflict-text">
+								This file changed on disk. <span className="site-code-conflict-hint">Your edits aren&apos;t saved yet.</span>
+							</span>
+							<button type="button" className="btn small" onClick={() => void keepMine()}>
+								Keep mine
+							</button>
+							<button type="button" className="btn small" onClick={keepDisk}>
+								Use the disk version
+							</button>
+						</div>
+					</motion.div>
+				)}
+			</AnimatePresence>
 			<div className="dock-body site-code-body" ref={hostRef}>
 				{(status.kind === "idle" || status.kind === "unavailable") && (
-					<p className="site-code-empty">{status.kind === "idle" ? "Choose a file in the Files panel to edit it." : status.message}</p>
+					<p className="site-code-empty">{status.kind === "idle" ? "Choose a file in the tree to edit it." : status.message}</p>
 				)}
 			</div>
 		</section>
