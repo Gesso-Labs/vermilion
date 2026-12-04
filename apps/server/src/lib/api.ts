@@ -205,7 +205,7 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 					return code.readFile(await websiteFolder(ws, p), file);
 				}
 				const dir = await websiteFolder(ws, p);
-				const written = await code.writeFile(dir, await readJson(req, WriteFile, MAX_WRITE_FILE_BYTES));
+				const written = await code.writeFile(dir, await readJson(req, WriteFile, MAX_WRITE_FILE_BYTES), "user");
 				await store.touchProject(ws, p, "edited");
 				return written;
 			}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ClientMessage, describeIssues, PROTOCOL_VERSION, ServerMessage, StateMessage } from "../src/index.ts";
+import { ClientMessage, describeIssues, PROTOCOL_VERSION, ProjectEvent, ServerMessage, StateMessage } from "../src/index.ts";
 
 describe("ClientMessage", () => {
 	test("accepts a prompt and defaults its images", () => {
@@ -108,8 +108,8 @@ describe("ServerMessage", () => {
 		transcript: [],
 	};
 
-	test("is protocol version 3", () => {
-		expect(PROTOCOL_VERSION).toBe(3);
+	test("is protocol version 4", () => {
+		expect(PROTOCOL_VERSION).toBe(4);
 	});
 
 	test("accepts a state without a running agent", () => {
@@ -144,5 +144,39 @@ describe("ServerMessage", () => {
 		expect(ServerMessage.safeParse({ ...idle, agents: [noDescription] }).success).toBe(false);
 		const otherProvider = { ...claude, apiKey: { provider: "openai", set: true, url: "https://example.com" } };
 		expect(ServerMessage.safeParse({ ...idle, agents: [otherProvider] }).success).toBe(false);
+	});
+});
+
+describe("project_event", () => {
+	const project = { workspaceId: "ws", projectId: "site" };
+	const event = (e: unknown) => ({ type: "project_event", project, event: e });
+
+	test("accepts every kind of live change", () => {
+		const events = [
+			{ kind: "files", added: ["app/about/page.tsx"], changed: ["app/page.tsx"], removed: [], by: "agent" },
+			{ kind: "pages", pages: [{ route: "/", file: "app/page.tsx" }] },
+			{ kind: "dev", state: "running", url: "http://127.0.0.1:4500", error: null },
+			{ kind: "compile", state: "error", message: "Unexpected token", file: "app/page.tsx", line: 14 },
+			{ kind: "compile", state: "compiling", message: null, file: null, line: null },
+			{ kind: "log", lines: ["✓ Compiled in 32ms"] },
+		];
+		for (const e of events) expect(ServerMessage.parse(event(e))).toEqual(ProjectEvent.parse(event(e)));
+	});
+
+	test("rejects unknown authors and states, fractional lines and more than 50 log lines", () => {
+		const bad = [
+			{ kind: "files", added: [], changed: [], removed: [], by: "robot" },
+			{ kind: "dev", state: "paused", url: null, error: null },
+			{ kind: "compile", state: "error", message: "x", file: "app/page.tsx", line: 1.5 },
+			{ kind: "log", lines: Array.from({ length: 51 }, () => "x") },
+			{ kind: "watching" },
+		];
+		for (const e of bad) expect(ServerMessage.safeParse(event(e)).success).toBe(false);
+	});
+
+	test("names the project by workspace and project id", () => {
+		const log = { kind: "log", lines: [] };
+		expect(ServerMessage.safeParse({ type: "project_event", project: { workspaceId: "ws" }, event: log }).success).toBe(false);
+		expect(ServerMessage.safeParse({ type: "project_event", event: log }).success).toBe(false);
 	});
 });
