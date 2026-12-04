@@ -1,0 +1,62 @@
+[
+  {
+    "month": "2025-12",
+    "revenue": 38600.0,
+    "orders": 119
+  },
+  {
+    "month": "2026-01",
+    "revenue": 40400.0,
+    "orders": 132
+  },
+  {
+    "month": "2026-02",
+    "revenue": 44000.0,
+    "orders": 146
+  },
+  {
+    "month": "2026-03",
+    "revenue": 47700.0,
+    "orders": 153
+  },
+  {
+    "month": "2026-04",
+    "revenue": 50500.0,
+    "orders": 156
+  },
+  {
+    "month": "2026-05",
+    "revenue": 53200.0,
+    "orders": 170
+  },
+  {
+    "month": "2026-06",
+    "revenue": 57700.0,
+    "orders": 183
+  },
+  {
+    "month": "2026-07",
+    "revenue": 59500.0,
+    "orders": 188
+  },
+  {
+    "month": "2026-08",
+    "revenue": 61000.0,
+    "orders": 197
+  },
+  {
+    "month": "2026-09",
+    "revenue": 64700.0,
+    "orders": 216
+  },
+  {
+    "month": "2026-10",
+    "revenue": 69300.0,
+    "orders": 224
+  },
+  {
+    "month": "2026-11",
+    "revenue": 72500.0,
+    "orders": 230
+  }
+]

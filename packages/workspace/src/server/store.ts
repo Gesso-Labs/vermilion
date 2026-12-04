@@ -4,7 +4,7 @@
  *   <root>/.vermilion/state.json           registry: { currentWorkspace, workspaces: [{ id, name, path }] }
  *   <workspace>/.vermilion/workspace.json  { id, name, createdAt }
  *   <workspace>/<project-id>/project.json  manifest (a Project without its id and workspaceId, which the folders give)
- *   <workspace>/<project-id>/document.json ProjectFile (canvas projects)
+ *   <workspace>/<project-id>/document.json ProjectFile (canvas projects; website and app projects hold their code)
  *   <workspace>/<project-id>/thumbnail.png
  *   <workspace>/.trash/<project-id>-<timestamp>/  deleted projects
  *
@@ -18,9 +18,11 @@ import path from "node:path";
 import { createProjectFile, type ProjectFile, ProjectFormatError, parseProjectFile, primaryArtboard } from "@design-studio/document";
 import { z } from "zod";
 import {
+	type AppTemplate,
 	type CreateProject,
 	type CreateWorkspace,
 	Id,
+	isCodeProjectType,
 	MAX_THUMBNAIL_BYTES,
 	Project,
 	type RecentList,
@@ -81,11 +83,11 @@ export interface WorkspaceStoreOptions {
 	warn?: (message: string) => void;
 	/** The clock, for tests. */
 	now?: () => Date;
-	/** Fills a new, empty website project folder from a template (`@design-studio/code-projects`). */
-	scaffold?: (dir: string, template: WebsiteTemplate, name: string) => Promise<void>;
+	/** Fills a new, empty website or web app project folder from a template (`@design-studio/code-projects`). */
+	scaffold?: (dir: string, template: WebsiteTemplate | AppTemplate, name: string) => Promise<void>;
 }
 
-/** What a duplicated website leaves behind: dependencies, build output, Vermilion's dev-server state, the manifest. */
+/** What a duplicated code project leaves behind: dependencies, build output, Vermilion's dev-server state, the manifest. */
 const NOT_DUPLICATED = new Set(["node_modules", ".next", ".vermilion", MANIFEST_FILE]);
 
 export interface WorkspaceStore {
@@ -121,7 +123,7 @@ export interface WorkspaceStore {
 	/** The project's absolute folder and manifest (code projects work on the folder directly). */
 	projectFolder(workspaceId: string, projectId: string): Promise<{ dir: string; project: Project }>;
 	/**
-	 * Records a change made in the folder (website code) or an open: "edited" advances `updatedAt` (strictly) and
+	 * Records a change made in the folder (code projects) or an open: "edited" advances `updatedAt` (strictly) and
 	 * `openedAt`, "opened" only `openedAt`.
 	 */
 	touchProject(workspaceId: string, projectId: string, change?: "edited" | "opened"): Promise<Project>;
@@ -347,12 +349,13 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions): WorkspaceS
 
 	async function createProjectNow(workspaceId: string, input: CreateProject): Promise<Project> {
 		const { workspace } = await findWorkspace(workspaceId);
-		if (input.type === "website") {
+		if (input.type === "website" || input.type === "app") {
 			const { scaffold } = options;
-			if (!scaffold) throw new WorkspaceError("internal", "This server can't create website projects.");
+			if (!scaffold) throw new WorkspaceError("internal", "This server can't create website or web app projects.");
+			const { type, template } = input;
 			return addProject(workspace, input.name, async (dir) => {
-				await scaffold(dir, input.template, input.name);
-				return { type: "website", size: null, thumbnailVersion: 0 };
+				await scaffold(dir, template, input.name);
+				return { type, size: null, thumbnailVersion: 0 };
 			});
 		}
 		return addProject(workspace, input.name, async (dir) => {
@@ -374,8 +377,8 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions): WorkspaceS
 		const suffix = " copy";
 		const name = `${project.name.slice(0, MAX_NAME - suffix.length).trimEnd()}${suffix}`;
 		return addProject(workspace, name, async (dir) => {
-			if (project.type === "website") {
-				// The site's code, without what `bun install` and the dev server recreate.
+			if (isCodeProjectType(project.type)) {
+				// The project's code, without what `bun install` and the dev server recreate.
 				await cp(source, dir, {
 					recursive: true,
 					verbatimSymlinks: true,

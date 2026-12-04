@@ -308,4 +308,33 @@ describe("workspace store", () => {
 		expect(await readFile(path.join(copied, "app", "page.tsx"), "utf8")).toBe("// Launch Site");
 		expect((await sites.getProject(ws.id, copy.id)).name).toBe("Launch Site copy");
 	});
+
+	test("app projects: scaffolded from their template like websites, duplicated as code", async () => {
+		const ws = await defaultWorkspace();
+		const scaffolded: { template: string; name: string }[] = [];
+		const apps = createWorkspaceStore({
+			root,
+			now: tick,
+			scaffold: async (dir, template, name) => {
+				scaffolded.push({ template, name });
+				await mkdir(path.join(dir, "lib", "data"), { recursive: true });
+				await writeFile(path.join(dir, "lib", "data", "deals.json"), "[]");
+			},
+		});
+		const crm = await apps.createProject(ws.id, { name: "Sales CRM", type: "app", template: "crm" });
+		expect(Project.parse(crm)).toMatchObject({ id: "sales-crm", type: "app", size: null, thumbnailVersion: 0 });
+		expect(scaffolded).toEqual([{ template: "crm", name: "Sales CRM" }]);
+		expect((await rejection(store.createProject(ws.id, { name: "No", type: "app", template: "dashboard" }))).code).toBe("internal");
+		expect(
+			(await rejection(apps.saveDocument(ws.id, crm.id, { document: createProjectFile("<div></div>"), baseUpdatedAt: null }))).code,
+		).toBe("invalid");
+
+		const { dir } = await apps.projectFolder(ws.id, crm.id);
+		await mkdir(path.join(dir, "node_modules"));
+		const copy = await apps.duplicateProject(ws.id, crm.id);
+		expect(copy).toMatchObject({ name: "Sales CRM copy", type: "app" });
+		const copied = (await apps.projectFolder(ws.id, copy.id)).dir;
+		expect((await readdir(copied)).sort()).toEqual(["lib", "project.json"]);
+		expect(await readFile(path.join(copied, "lib", "data", "deals.json"), "utf8")).toBe("[]");
+	});
 });

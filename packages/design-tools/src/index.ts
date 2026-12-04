@@ -1,6 +1,6 @@
 /**
  * The tools every agent gets, defined once with zod and converted by each agent adapter: DESIGN_TOOLS for canvas
- * projects and CODE_TOOLS (./code-tools.ts) for website projects.
+ * projects and CODE_TOOLS (./code-tools.ts) for code projects (websites and web apps).
  *
  * Most design tools run inside the studio tab (packages/editor-engine/src/agent/agent-tools.ts). The code tools and
  * a few design tools need the server instead (see ./server): no browser CORS limits, file access, image processing,

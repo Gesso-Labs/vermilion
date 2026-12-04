@@ -7,7 +7,7 @@
  *
  * Each tab announces the project it has open (`set_project`). The agent's tools work on the project of the active
  * tab: the one that sent the latest prompt (before any prompt, the first tab that announced a project). While any tab
- * has a website project open, the hub keeps one watch on it and sends its live changes (`project_event`) to exactly
+ * has a code project (website or web app) open, the hub keeps one watch on it and sends its live changes (`project_event`) to exactly
  * the tabs that have it open; a tab that opens it first gets the dev server's and the compiler's current state.
  */
 import {
@@ -29,6 +29,7 @@ import {
 	type StateMessage,
 	type ToolOutput,
 } from "@design-studio/protocol";
+import { isCodeProjectType } from "@design-studio/workspace";
 import type { UserConfig, UserConfigStore } from "./user-config.ts";
 
 export const NO_AGENT = "Choose an agent first (Agent settings).";
@@ -36,7 +37,7 @@ export const NO_AGENT = "Choose an agent first (Agent settings).";
 /** A project a studio tab has open, as announced with `set_project`. */
 export type ProjectRef = NonNullable<Extract<ClientMessage, { type: "set_project" }>["project"]>;
 
-/** Live changes of one open website project, while any tab has it open. */
+/** Live changes of one open code project (website or web app), while any tab has it open. */
 export interface ProjectWatch {
 	/** The state a tab that just opened the project needs first (dev server, compiler). */
 	current(): ProjectEvent["event"][];
@@ -63,7 +64,7 @@ export interface HubOptions<Client> {
 	resolveProject(ref: ProjectRef): Promise<OpenProject>;
 	/** A tab opened this project. */
 	projectOpened?(open: OpenProject): void;
-	/** Starts watching a website project that a first tab opened; closed when the last tab leaves it. */
+	/** Starts watching a code project (website or web app) that a first tab opened; closed when the last tab leaves it. */
 	watchProject?(open: OpenProject, emit: (event: ProjectEvent["event"]) => void): ProjectWatch;
 	/** An agent run ended. */
 	runEnded?(): void;
@@ -111,7 +112,7 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 	const projects = new Map<Client, ProjectRef | null>();
 	/** The tab whose project the agent's tools work on. */
 	let active: Client | null = null;
-	/** One watch per open website project ("workspace/project"). */
+	/** One watch per open code project ("workspace/project"). */
 	const watches = new Map<string, ProjectWatch>();
 	const projectKey = (ref: ProjectRef) => `${ref.workspaceId}/${ref.projectId}`;
 
@@ -134,9 +135,9 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		watches.delete(key);
 	}
 
-	/** Watches a website project the tab still has open, and gives the tab its current state. */
+	/** Watches a code project the tab still has open, and gives the tab its current state. */
 	function watchOpened(from: Client, ref: ProjectRef, open: OpenProject): void {
-		if (!options.watchProject || open.project.type !== "website" || projects.get(from) !== ref) return;
+		if (!options.watchProject || !isCodeProjectType(open.project.type) || projects.get(from) !== ref) return;
 		const key = projectKey(ref);
 		let watch = watches.get(key);
 		if (!watch) {

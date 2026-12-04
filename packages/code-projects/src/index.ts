@@ -1,22 +1,23 @@
 /**
- * Website projects as real code (server side): a Next.js App Router + Tailwind CSS + TypeScript project in its
- * workspace folder. Used by the server's `/api` code-project routes and by the agent's code tools.
+ * Code projects (websites and web apps) as real code, server side: a Next.js App Router + Tailwind CSS + TypeScript
+ * project in its workspace folder. Used by the server's `/api` code-project routes and by the agent's code tools.
  *
  * `dir` is always the absolute project folder from the workspace store. Paths are POSIX-style, relative to it, and
  * contained in it (see `resolveProjectPath`).
  */
-import type { DevServer, FileContent, FileList, PageList, WebsiteTemplate, WriteFile } from "@design-studio/workspace";
+import type { DevServer, FileContent, FileList, PageList, ScreenFlow, WriteFile } from "@design-studio/workspace";
 import { createDevRunner, type DevChange } from "./dev.ts";
 import { deleteProjectFile, listFiles, readTextFile, writeTextFile } from "./files.ts";
+import { listFlow } from "./flow.ts";
 import { listPages } from "./pages.ts";
-import { scaffold } from "./scaffold.ts";
+import { type CodeTemplate, scaffold } from "./scaffold.ts";
 import { type ChangeAuthor, createWriteLog, type FilesChange, type PagesChange, watchFiles } from "./watch.ts";
 
 export { type CompileStatus, createCompileTracker, parseLocation } from "./compile.ts";
 export { type DevChange, LOG_LINES, lastErrorLine, MAX_LOG_EVENT_LINES } from "./dev.ts";
 export { CodePathError, CodeProjectError, ConflictError } from "./errors.ts";
 export { MAX_LISTED_FILES } from "./files.ts";
-export { packageName, TEMPLATES_DIR } from "./scaffold.ts";
+export { CodeTemplate, packageName, TEMPLATES_DIR } from "./scaffold.ts";
 export type { ChangeAuthor, FilesChange, PagesChange } from "./watch.ts";
 
 /** A live change of an open project: its files, its routes, its dev server, its compiler, its output. */
@@ -35,7 +36,7 @@ export type WriteAuthor = Exclude<ChangeAuthor, "external">;
 
 export interface CodeProjects {
 	/** Create the project's files from a template into an existing, empty project folder. */
-	scaffold(dir: string, template: WebsiteTemplate, name: string): Promise<void>;
+	scaffold(dir: string, template: CodeTemplate, name: string): Promise<void>;
 	listFiles(dir: string): Promise<FileList>;
 	/** Text only, size-limited. */
 	readFile(dir: string, path: string): Promise<FileContent>;
@@ -43,6 +44,8 @@ export interface CodeProjects {
 	writeFile(dir: string, write: WriteFile, by?: WriteAuthor): Promise<FileContent>;
 	deleteFile(dir: string, path: string, by?: WriteAuthor): Promise<void>;
 	listPages(dir: string): Promise<PageList>;
+	/** Screens (pages) and the links between them, from the source. */
+	listFlow(dir: string): Promise<ScreenFlow>;
 	dev: {
 		status(dir: string): DevServer;
 		/** Resolves once running or failed; installs deps if node_modules is missing or package.json changed. */
@@ -102,6 +105,7 @@ export function createCodeProjects(options: CodeProjectsOptions = {}): CodeProje
 			if (by) writes.record(dir, file, by);
 		},
 		listPages,
+		listFlow,
 		watch(dir, listener, onError) {
 			const files = watchFiles(dir, {
 				writes,

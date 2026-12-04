@@ -1,0 +1,178 @@
+[
+  {
+    "id": "p-101",
+    "name": "Maya Okafor",
+    "title": "VP Operations",
+    "company": "Fernway",
+    "email": "maya.okafor@fernway.com",
+    "phone": "+1 (555) 663-8629",
+    "tag": "Technical buyer",
+    "ownerId": "u-1",
+    "lastContactedAt": "2026-11-19"
+  },
+  {
+    "id": "p-102",
+    "name": "Lucas Silva",
+    "title": "CTO",
+    "company": "Kestrel AI",
+    "email": "lucas.silva@kestrelai.com",
+    "phone": "+1 (555) 801-4111",
+    "tag": "Champion",
+    "ownerId": "u-2",
+    "lastContactedAt": "2026-11-28"
+  },
+  {
+    "id": "p-103",
+    "name": "Hana Tanaka",
+    "title": "Head of Ecommerce",
+    "company": "Lumen Retail",
+    "email": "hana.tanaka@lumenretail.com",
+    "phone": "+1 (555) 724-8794",
+    "tag": "Champion",
+    "ownerId": "u-3",
+    "lastContactedAt": "2026-11-06"
+  },
+  {
+    "id": "p-104",
+    "name": "Jonas Fischer",
+    "title": "Procurement Lead",
+    "company": "Meridian Bank",
+    "email": "jonas.fischer@meridianbank.com",
+    "phone": "+1 (555) 657-5970",
+    "tag": "Champion",
+    "ownerId": "u-1",
+    "lastContactedAt": "2026-11-05"
+  },
+  {
+    "id": "p-105",
+    "name": "Priya Nair",
+    "title": "Founder",
+    "company": "Halcyon Studio",
+    "email": "priya.nair@halcyonstudio.com",
+    "phone": "+1 (555) 751-1686",
+    "tag": "Technical buyer",
+    "ownerId": "u-2",
+    "lastContactedAt": "2026-11-17"
+  },
+  {
+    "id": "p-106",
+    "name": "Omar Haddad",
+    "title": "Director of IT",
+    "company": "Sable Logistics",
+    "email": "omar.haddad@sablelogistics.com",
+    "phone": "+1 (555) 869-3580",
+    "tag": "Decision maker",
+    "ownerId": "u-3",
+    "lastContactedAt": "2026-11-29"
+  },
+  {
+    "id": "p-107",
+    "name": "Elena Rossi",
+    "title": "COO",
+    "company": "Orchard & Co",
+    "email": "elena.rossi@orchardco.com",
+    "phone": "+1 (555) 741-2034",
+    "tag": "Decision maker",
+    "ownerId": "u-1",
+    "lastContactedAt": "2026-11-04"
+  },
+  {
+    "id": "p-108",
+    "name": "Kai Larsen",
+    "title": "Head of Platform",
+    "company": "Nimbus Games",
+    "email": "kai.larsen@nimbusgames.com",
+    "phone": "+1 (555) 394-4963",
+    "tag": "Decision maker",
+    "ownerId": "u-2",
+    "lastContactedAt": "2026-11-27"
+  },
+  {
+    "id": "p-109",
+    "name": "Sofia Reyes",
+    "title": "Practice Manager",
+    "company": "Willow Clinics",
+    "email": "sofia.reyes@willowclinics.com",
+    "phone": "+1 (555) 675-6345",
+    "tag": "Technical buyer",
+    "ownerId": "u-3",
+    "lastContactedAt": "2026-11-21"
+  },
+  {
+    "id": "p-110",
+    "name": "Arjun Mehta",
+    "title": "Data Lead",
+    "company": "Quarry Analytics",
+    "email": "arjun.mehta@quarryanalytics.com",
+    "phone": "+1 (555) 400-9505",
+    "tag": "Champion",
+    "ownerId": "u-1",
+    "lastContactedAt": "2026-11-23"
+  },
+  {
+    "id": "p-111",
+    "name": "Nina Kowalski",
+    "title": "Marketing Director",
+    "company": "Beacon Media",
+    "email": "nina.kowalski@beaconmedia.com",
+    "phone": "+1 (555) 501-9188",
+    "tag": "Decision maker",
+    "ownerId": "u-2",
+    "lastContactedAt": "2026-11-24"
+  },
+  {
+    "id": "p-112",
+    "name": "Theo Clarke",
+    "title": "CFO",
+    "company": "Atlas Mobility",
+    "email": "theo.clarke@atlasmobility.com",
+    "phone": "+1 (555) 287-8492",
+    "tag": "Influencer",
+    "ownerId": "u-3",
+    "lastContactedAt": "2026-11-16"
+  },
+  {
+    "id": "p-113",
+    "name": "Amara Mensah",
+    "title": "Supply Chain Manager",
+    "company": "Cedar Foods",
+    "email": "amara.mensah@cedarfoods.com",
+    "phone": "+1 (555) 764-2363",
+    "tag": "Influencer",
+    "ownerId": "u-1",
+    "lastContactedAt": "2026-11-13"
+  },
+  {
+    "id": "p-114",
+    "name": "Felix Bauer",
+    "title": "Engineering Manager",
+    "company": "Delta Robotics",
+    "email": "felix.bauer@deltarobotics.com",
+    "phone": "+1 (555) 976-4762",
+    "tag": "Influencer",
+    "ownerId": "u-2",
+    "lastContactedAt": "2026-11-03"
+  },
+  {
+    "id": "p-115",
+    "name": "Rosa Santos",
+    "title": "Sales Director",
+    "company": "Evergreen Homes",
+    "email": "rosa.santos@evergreenhomes.com",
+    "phone": "+1 (555) 271-2768",
+    "tag": "Technical buyer",
+    "ownerId": "u-3",
+    "lastContactedAt": "2026-11-06"
+  },
+  {
+    "id": "p-116",
+    "name": "Yuki Park",
+    "title": "Innovation Lead",
+    "company": "Tidewater Energy",
+    "email": "yuki.park@tidewaterenergy.com",
+    "phone": "+1 (555) 497-7332",
+    "tag": "Decision maker",
+    "ownerId": "u-1",
+    "lastContactedAt": "2026-11-03"
+  }
+]

@@ -1,6 +1,6 @@
 /**
- * The code tools: the agent builds website projects (Next.js App Router + Tailwind CSS) with them. They run on the
- * server (see ./server/code.ts) against the project open in the studio tab, never as shell commands.
+ * The code tools: the agent builds website and web app projects (Next.js App Router + Tailwind CSS) with them. They
+ * run on the server (see ./server/code.ts) against the project open in the studio tab, never as shell commands.
  */
 import type { AgentTool } from "@design-studio/agent-core";
 import { z } from "zod";
@@ -50,7 +50,7 @@ export const CODE_TOOLS: AgentTool[] = [
 		name: "code_list_files",
 		label: "List files",
 		description:
-			"List the website project's files as a tree with their sizes (node_modules, .next and .git are left out). Binary files (images, fonts) are marked; they can't be read.",
+			"List the project's files as a tree with their sizes (node_modules, .next and .git are left out). Binary files (images, fonts) are marked; they can't be read.",
 		input: CODE_TOOL_INPUTS.code_list_files,
 	},
 	{
@@ -83,21 +83,21 @@ export const CODE_TOOLS: AgentTool[] = [
 	{
 		name: "site_pages",
 		label: "List pages",
-		description: 'List the website\'s pages: each route ("/", "/pricing", "/blog/[slug]") with the app/**/page.tsx file that renders it.',
+		description: 'List the project\'s pages: each route ("/", "/pricing", "/blog/[slug]") with the app/**/page.tsx file that renders it.',
 		input: CODE_TOOL_INPUTS.site_pages,
 	},
 	{
 		name: "site_screenshot",
 		label: "Screenshot site",
 		description:
-			"Look at a page of the running website: starts the project's dev server if needed, loads the route in a real browser at each width and returns one image per width, plus the HTTP status and any console errors seen while loading. Use it after every significant change, at mobile (390) and desktop (1440) widths at least, and genuinely examine the images. full_page captures the whole scrollable page (scaled down to fit) instead of the first screen.",
+			"Look at a page of the running site or app: starts the project's dev server if needed, loads the route in a real browser at each width and returns one image per width, plus the HTTP status and any console errors seen while loading. Use it after every significant change, at mobile (390) and desktop (1440) widths at least, and genuinely examine the images. full_page captures the whole scrollable page (scaled down to fit) instead of the first screen.",
 		input: CODE_TOOL_INPUTS.site_screenshot,
 	},
 	{
 		name: "site_check",
 		label: "Check site",
 		description:
-			"Check the website: runs the TypeScript compiler on the project (no emit), loads each route and reports its HTTP status, and lists recent errors from the dev server's log. Run it after significant changes and before you finish; fix every error it reports.",
+			"Check the project: runs the TypeScript compiler on it (no emit), loads each route and reports its HTTP status, and lists recent errors from the dev server's log. Run it after significant changes and before you finish; fix every error it reports.",
 		input: CODE_TOOL_INPUTS.site_check,
 	},
 ];

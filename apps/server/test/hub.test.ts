@@ -566,7 +566,7 @@ describe("set_project", () => {
 
 describe("project events", () => {
 	const site: ProjectRef = { workspaceId: "ws", projectId: "site", type: "website" };
-	const other: ProjectRef = { workspaceId: "ws", projectId: "other", type: "website" };
+	const other: ProjectRef = { workspaceId: "ws", projectId: "other", type: "app" };
 	const poster: ProjectRef = { workspaceId: "ws", projectId: "poster", type: "canvas" };
 	const setProject = (project: ProjectRef | null): ClientMessage => ({ type: "set_project", project });
 	const changed: ProjectEvent["event"] = { kind: "files", added: [], changed: ["app/page.tsx"], removed: [], by: "agent" };
@@ -577,7 +577,7 @@ describe("project events", () => {
 		await hub.handleMessage(setProject(other), "tab-2");
 		await hub.handleMessage(setProject(poster), "tab-3");
 		await hub.handleMessage(setProject(site), "tab-4");
-		// One watch per website project; canvas projects have none.
+		// One watch per code project (website or web app); canvas projects have none.
 		expect(watches.map((w) => w.dir)).toEqual(["/ws/ws/site", "/ws/ws/other"]);
 		watches[0]?.emit(changed);
 

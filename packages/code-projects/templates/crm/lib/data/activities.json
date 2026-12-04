@@ -1,0 +1,386 @@
+[
+  {
+    "id": "act-1",
+    "dealId": "d-215",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-3",
+    "at": "2026-11-28T13:05:00Z"
+  },
+  {
+    "id": "act-2",
+    "dealId": "d-215",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-3",
+    "at": "2026-11-28T11:05:00Z"
+  },
+  {
+    "id": "act-3",
+    "dealId": "d-215",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-3",
+    "at": "2026-11-28T09:05:00Z"
+  },
+  {
+    "id": "act-4",
+    "dealId": "d-216",
+    "type": "email",
+    "text": "Shared case study from a similar rollout.",
+    "authorId": "u-1",
+    "at": "2026-11-16T15:50:00Z"
+  },
+  {
+    "id": "act-5",
+    "dealId": "d-208",
+    "type": "call",
+    "text": "Discovery call: budget confirmed for Q1, needs SSO.",
+    "authorId": "u-2",
+    "at": "2026-11-14T13:50:00Z"
+  },
+  {
+    "id": "act-6",
+    "dealId": "d-216",
+    "type": "email",
+    "text": "Shared case study from a similar rollout.",
+    "authorId": "u-1",
+    "at": "2026-11-13T13:50:00Z"
+  },
+  {
+    "id": "act-7",
+    "dealId": "d-208",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-2",
+    "at": "2026-11-11T11:35:00Z"
+  },
+  {
+    "id": "act-8",
+    "dealId": "d-216",
+    "type": "email",
+    "text": "Shared case study from a similar rollout.",
+    "authorId": "u-1",
+    "at": "2026-11-10T11:35:00Z"
+  },
+  {
+    "id": "act-9",
+    "dealId": "d-208",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-2",
+    "at": "2026-11-08T09:20:00Z"
+  },
+  {
+    "id": "act-10",
+    "dealId": "d-216",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-1",
+    "at": "2026-11-07T09:35:00Z"
+  },
+  {
+    "id": "act-11",
+    "dealId": "d-212",
+    "type": "stage",
+    "text": "Moved to Qualified.",
+    "authorId": "u-3",
+    "at": "2026-10-20T13:20:00Z"
+  },
+  {
+    "id": "act-12",
+    "dealId": "d-212",
+    "type": "stage",
+    "text": "Moved to Qualified.",
+    "authorId": "u-3",
+    "at": "2026-10-17T11:05:00Z"
+  },
+  {
+    "id": "act-13",
+    "dealId": "d-214",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-2",
+    "at": "2026-10-16T11:50:00Z"
+  },
+  {
+    "id": "act-14",
+    "dealId": "d-212",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-3",
+    "at": "2026-10-14T09:35:00Z"
+  },
+  {
+    "id": "act-15",
+    "dealId": "d-214",
+    "type": "email",
+    "text": "Shared case study from a similar rollout.",
+    "authorId": "u-2",
+    "at": "2026-10-13T09:05:00Z"
+  },
+  {
+    "id": "act-16",
+    "dealId": "d-209",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-3",
+    "at": "2026-10-08T13:50:00Z"
+  },
+  {
+    "id": "act-17",
+    "dealId": "d-211",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-2",
+    "at": "2026-10-08T13:05:00Z"
+  },
+  {
+    "id": "act-18",
+    "dealId": "d-211",
+    "type": "meeting",
+    "text": "Demo with the operations team; strong interest in reporting.",
+    "authorId": "u-2",
+    "at": "2026-10-05T11:20:00Z"
+  },
+  {
+    "id": "act-19",
+    "dealId": "d-209",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-3",
+    "at": "2026-10-05T11:05:00Z"
+  },
+  {
+    "id": "act-20",
+    "dealId": "d-211",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-2",
+    "at": "2026-10-02T09:35:00Z"
+  },
+  {
+    "id": "act-21",
+    "dealId": "d-209",
+    "type": "stage",
+    "text": "Moved to Negotiation.",
+    "authorId": "u-3",
+    "at": "2026-10-02T09:20:00Z"
+  },
+  {
+    "id": "act-22",
+    "dealId": "d-213",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-1",
+    "at": "2026-09-26T13:50:00Z"
+  },
+  {
+    "id": "act-23",
+    "dealId": "d-213",
+    "type": "stage",
+    "text": "Moved to Proposal.",
+    "authorId": "u-1",
+    "at": "2026-09-23T11:50:00Z"
+  },
+  {
+    "id": "act-24",
+    "dealId": "d-206",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-3",
+    "at": "2026-09-22T13:35:00Z"
+  },
+  {
+    "id": "act-25",
+    "dealId": "d-207",
+    "type": "call",
+    "text": "Discovery call: budget confirmed for Q1, needs SSO.",
+    "authorId": "u-1",
+    "at": "2026-09-21T13:35:00Z"
+  },
+  {
+    "id": "act-26",
+    "dealId": "d-213",
+    "type": "meeting",
+    "text": "Demo with the operations team; strong interest in reporting.",
+    "authorId": "u-1",
+    "at": "2026-09-20T09:05:00Z"
+  },
+  {
+    "id": "act-27",
+    "dealId": "d-206",
+    "type": "stage",
+    "text": "Moved to Lead.",
+    "authorId": "u-3",
+    "at": "2026-09-19T11:05:00Z"
+  },
+  {
+    "id": "act-28",
+    "dealId": "d-207",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-1",
+    "at": "2026-09-18T11:05:00Z"
+  },
+  {
+    "id": "act-29",
+    "dealId": "d-206",
+    "type": "call",
+    "text": "Discovery call: budget confirmed for Q1, needs SSO.",
+    "authorId": "u-3",
+    "at": "2026-09-16T09:20:00Z"
+  },
+  {
+    "id": "act-30",
+    "dealId": "d-207",
+    "type": "email",
+    "text": "Shared case study from a similar rollout.",
+    "authorId": "u-1",
+    "at": "2026-09-15T09:20:00Z"
+  },
+  {
+    "id": "act-31",
+    "dealId": "d-202",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-2",
+    "at": "2026-08-28T15:05:00Z"
+  },
+  {
+    "id": "act-32",
+    "dealId": "d-201",
+    "type": "call",
+    "text": "Discovery call: budget confirmed for Q1, needs SSO.",
+    "authorId": "u-1",
+    "at": "2026-08-26T15:20:00Z"
+  },
+  {
+    "id": "act-33",
+    "dealId": "d-202",
+    "type": "email",
+    "text": "Shared case study from a similar rollout.",
+    "authorId": "u-2",
+    "at": "2026-08-26T13:05:00Z"
+  },
+  {
+    "id": "act-34",
+    "dealId": "d-201",
+    "type": "stage",
+    "text": "Moved to Lead.",
+    "authorId": "u-1",
+    "at": "2026-08-23T13:20:00Z"
+  },
+  {
+    "id": "act-35",
+    "dealId": "d-202",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-2",
+    "at": "2026-08-23T11:05:00Z"
+  },
+  {
+    "id": "act-36",
+    "dealId": "d-201",
+    "type": "call",
+    "text": "Discovery call: budget confirmed for Q1, needs SSO.",
+    "authorId": "u-1",
+    "at": "2026-08-20T11:20:00Z"
+  },
+  {
+    "id": "act-37",
+    "dealId": "d-202",
+    "type": "email",
+    "text": "Shared case study from a similar rollout.",
+    "authorId": "u-2",
+    "at": "2026-08-20T09:50:00Z"
+  },
+  {
+    "id": "act-38",
+    "dealId": "d-205",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-2",
+    "at": "2026-08-19T11:05:00Z"
+  },
+  {
+    "id": "act-39",
+    "dealId": "d-201",
+    "type": "call",
+    "text": "Discovery call: budget confirmed for Q1, needs SSO.",
+    "authorId": "u-1",
+    "at": "2026-08-17T09:35:00Z"
+  },
+  {
+    "id": "act-40",
+    "dealId": "d-205",
+    "type": "call",
+    "text": "Discovery call: budget confirmed for Q1, needs SSO.",
+    "authorId": "u-2",
+    "at": "2026-08-16T09:50:00Z"
+  },
+  {
+    "id": "act-41",
+    "dealId": "d-203",
+    "type": "call",
+    "text": "Discovery call: budget confirmed for Q1, needs SSO.",
+    "authorId": "u-3",
+    "at": "2026-08-14T11:50:00Z"
+  },
+  {
+    "id": "act-42",
+    "dealId": "d-204",
+    "type": "stage",
+    "text": "Moved to Negotiation.",
+    "authorId": "u-1",
+    "at": "2026-08-12T13:05:00Z"
+  },
+  {
+    "id": "act-43",
+    "dealId": "d-203",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-3",
+    "at": "2026-08-11T09:35:00Z"
+  },
+  {
+    "id": "act-44",
+    "dealId": "d-210",
+    "type": "call",
+    "text": "Follow-up on security questionnaire.",
+    "authorId": "u-1",
+    "at": "2026-08-09T13:05:00Z"
+  },
+  {
+    "id": "act-45",
+    "dealId": "d-204",
+    "type": "meeting",
+    "text": "Demo with the operations team; strong interest in reporting.",
+    "authorId": "u-1",
+    "at": "2026-08-09T11:20:00Z"
+  },
+  {
+    "id": "act-46",
+    "dealId": "d-210",
+    "type": "email",
+    "text": "Sent the proposal and pricing breakdown.",
+    "authorId": "u-1",
+    "at": "2026-08-06T11:05:00Z"
+  },
+  {
+    "id": "act-47",
+    "dealId": "d-204",
+    "type": "email",
+    "text": "Shared case study from a similar rollout.",
+    "authorId": "u-1",
+    "at": "2026-08-06T09:50:00Z"
+  },
+  {
+    "id": "act-48",
+    "dealId": "d-210",
+    "type": "stage",
+    "text": "Moved to Won.",
+    "authorId": "u-1",
+    "at": "2026-08-03T09:35:00Z"
+  }
+]

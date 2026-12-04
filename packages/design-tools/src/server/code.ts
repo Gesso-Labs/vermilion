@@ -1,7 +1,8 @@
 /**
- * Runs the code tools (../code-tools.ts) on a website project's folder through `@design-studio/code-projects`, which
- * keeps every path inside the project, and renders pages with `@design-studio/renderer`. The only process started
- * here is the project's own TypeScript compiler (site_check), with a fixed command line and a timeout.
+ * Runs the code tools (../code-tools.ts) on a code project's folder (website or web app) through
+ * `@design-studio/code-projects`, which keeps every path inside the project, and renders pages with
+ * `@design-studio/renderer`. The only process started here is the project's own TypeScript compiler (site_check), with
+ * a fixed command line and a timeout.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +29,7 @@ export interface CodeToolContext {
 	signal: AbortSignal | undefined;
 }
 
-export const NO_WEBSITE = "Open a website project to use code tools.";
+export const NO_WEBSITE = "Open a website or web app project to use code tools.";
 const TSC_TIMEOUT_MS = 60_000;
 const ROUTE_TIMEOUT_MS = 60_000;
 const MAX_IMAGE_SIDE = 1600;
@@ -294,7 +295,7 @@ export const CODE_HANDLERS: Record<CodeToolName, Run> = {
 
 	site_pages: handler("site_pages", I.site_pages, async (_args, { code, open }) => {
 		const { pages } = await code.listPages(open.dir);
-		if (!pages.length) return { text: "The website has no pages yet: add app/page.tsx." };
+		if (!pages.length) return { text: "The project has no pages yet: add app/page.tsx." };
 		const width = Math.max(...pages.map((p) => p.route.length));
 		return { text: pages.map((p) => `${p.route.padEnd(width)}  ${p.file}`).join("\n") };
 	}),
