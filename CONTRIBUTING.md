@@ -36,17 +36,18 @@ Requirements:
 
 ```bash
 bun install
-bun run dev        # studio on http://localhost:3000, agent server on ws://localhost:4317
+bun run dev        # studio on http://localhost:3000, local server on http://localhost:4317 (agent: /ws)
 ```
 
 ## Repository layout
 
 ```
 apps/web               Next.js studio app
-apps/agent-server      Agent server bridging the studio to the selected agent adapter
+apps/server            Local server: projects on disk (HTTP API) and the bridge to the selected agent adapter
 packages/editor-engine Browser editor engine (canvas, panels, file I/O, in-browser agent tools)
-packages/protocol      Versioned studio ↔ agent-server message schemas
+packages/protocol      Versioned studio ↔ server message schemas
 packages/document      Project file format, versioning and migrations
+packages/workspace     Workspaces and projects on disk: HTTP API contract and the server's folder store
 packages/design-tools  Design tools + system prompt shared by every agent
 packages/agent-core    Agent adapter interface
 packages/agent-omp     omp adapter

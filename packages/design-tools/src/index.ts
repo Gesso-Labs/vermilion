@@ -1,13 +1,15 @@
 /**
- * The design tools every agent gets, defined once with zod and converted by each agent adapter.
+ * The tools every agent gets, defined once with zod and converted by each agent adapter: DESIGN_TOOLS for canvas
+ * projects and CODE_TOOLS (./code-tools.ts) for website projects.
  *
- * Most tools run inside the studio tab (packages/editor-engine/src/agent/agent-tools.ts). Tools listed
- * in `SERVER_TOOLS` (see ./server) need the server first: no browser CORS limits, file access, image
- * processing.
+ * Most design tools run inside the studio tab (packages/editor-engine/src/agent/agent-tools.ts). The code tools and
+ * a few design tools need the server instead (see ./server): no browser CORS limits, file access, image processing,
+ * rendering.
  */
 import type { AgentTool } from "@design-studio/agent-core";
 import { z } from "zod";
 
+export { CODE_TOOLS } from "./code-tools.ts";
 export { DESIGN_SYSTEM_PROMPT } from "./prompt.ts";
 
 const ARRANGE_ACTIONS = [

@@ -1,14 +1,16 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { codePanelText, EXAMPLES_DIR, expect, layerCount, test } from "./fixtures.ts";
+import { codePanelText, EXAMPLES_DIR, exampleArtboard, expect, layerCount, test } from "./fixtures.ts";
 
-test("loads the starter template", async ({ studio }) => {
-	await expect(studio.locator("#artboard")).toHaveAttribute("data-name", "Nike React Gato");
-	await expect(studio.locator('#artboard [data-type="text"][data-name="Title"]')).toHaveText(/NIKE REACT/);
+test("opens a canvas project from disk", async ({ studio, project }) => {
+	await expect(studio.locator("#artboard")).toHaveAttribute("data-name", "Nike React Gato — Feed 4:5");
+	await expect(studio.locator('#artboard [data-type="text"][data-name="Headline"]')).toHaveText(/NIKE/);
 	await expect(studio.locator('#artboard [data-type="vector"][data-name="Swoosh"]')).toBeVisible();
 	await expect(studio.locator("#layerTree .layer-row")).toHaveCount(await layerCount(studio));
 	expect(await studio.evaluate(() => "S" in window)).toBe(true);
 	await expect(studio.locator("#menubar .menu-btn", { hasText: "File" })).toBeVisible();
+	await expect(studio.getByTestId("project-name")).toHaveText(project.name);
+	await expect(studio.getByTestId("save-state")).toHaveText("Saved");
 });
 
 test("font size edits in the properties panel update the layer and the code panel", async ({ studio }) => {
@@ -54,10 +56,7 @@ test("has example designs to open", () => {
 
 for (const file of examples) {
 	test(`opens ${file} via File › Open project`, async ({ studio }) => {
-		// The showcase files are version 1 projects: one artboard HTML string.
-		const project: unknown = JSON.parse(readFileSync(path.join(EXAMPLES_DIR, file), "utf8"));
-		const html = typeof project === "object" && project !== null && "artboard" in project ? project.artboard : null;
-		if (typeof html !== "string") throw new Error(`${file} has no artboard HTML`);
+		const html = exampleArtboard(file);
 		const layers = html.split('data-type="').length - 1;
 		const name = /data-name="([^"]*)"/.exec(html)?.[1];
 

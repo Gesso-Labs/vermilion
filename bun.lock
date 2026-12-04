@@ -12,15 +12,19 @@
         "typescript": "^5.9.0",
       },
     },
-    "apps/agent-server": {
-      "name": "@design-studio/agent-server",
+    "apps/server": {
+      "name": "@design-studio/server",
       "version": "0.1.0",
       "dependencies": {
         "@design-studio/agent-claude": "workspace:*",
         "@design-studio/agent-core": "workspace:*",
         "@design-studio/agent-omp": "workspace:*",
+        "@design-studio/code-projects": "workspace:*",
         "@design-studio/design-tools": "workspace:*",
+        "@design-studio/document": "workspace:*",
         "@design-studio/protocol": "workspace:*",
+        "@design-studio/renderer": "workspace:*",
+        "@design-studio/workspace": "workspace:*",
         "zod": "^4.1.0",
       },
       "devDependencies": {
@@ -33,15 +37,19 @@
       "name": "@design-studio/web",
       "version": "0.1.0",
       "dependencies": {
+        "@design-studio/document": "workspace:*",
         "@design-studio/editor-engine": "workspace:*",
+        "@design-studio/workspace": "workspace:*",
         "codemirror": "^5.65.20",
         "motion": "^14.14.0",
         "next": "^16.4.6",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
+        "zod": "^4.1.0",
       },
       "devDependencies": {
         "@design-studio/config": "workspace:*",
+        "@types/codemirror": "^5.60.15",
         "@types/node": "^24.0.0",
         "@types/react": "^19.2.0",
         "@types/react-dom": "^19.2.0",
@@ -93,6 +101,19 @@
         "typescript": "^5.9.0",
       },
     },
+    "packages/code-projects": {
+      "name": "@design-studio/code-projects",
+      "version": "0.1.0",
+      "dependencies": {
+        "@design-studio/workspace": "workspace:*",
+        "zod": "^4.1.0",
+      },
+      "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@types/bun": "latest",
+        "typescript": "^5.9.0",
+      },
+    },
     "packages/config": {
       "name": "@design-studio/config",
       "version": "0.1.0",
@@ -102,7 +123,10 @@
       "version": "0.1.0",
       "dependencies": {
         "@design-studio/agent-core": "workspace:*",
+        "@design-studio/code-projects": "workspace:*",
         "@design-studio/protocol": "workspace:*",
+        "@design-studio/renderer": "workspace:*",
+        "@design-studio/workspace": "workspace:*",
         "sharp": "^0.35.5",
         "zod": "^4.1.0",
       },
@@ -144,6 +168,31 @@
       "name": "@design-studio/protocol",
       "version": "0.1.0",
       "dependencies": {
+        "zod": "^4.1.0",
+      },
+      "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@types/bun": "latest",
+        "typescript": "^5.9.0",
+      },
+    },
+    "packages/renderer": {
+      "name": "@design-studio/renderer",
+      "version": "0.1.0",
+      "dependencies": {
+        "playwright-core": "^1.65.1",
+      },
+      "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@types/bun": "latest",
+        "typescript": "^5.9.0",
+      },
+    },
+    "packages/workspace": {
+      "name": "@design-studio/workspace",
+      "version": "0.1.0",
+      "dependencies": {
+        "@design-studio/document": "workspace:*",
         "zod": "^4.1.0",
       },
       "devDependencies": {
@@ -214,7 +263,7 @@
 
     "@design-studio/agent-omp": ["@design-studio/agent-omp@workspace:packages/agent-omp"],
 
-    "@design-studio/agent-server": ["@design-studio/agent-server@workspace:apps/agent-server"],
+    "@design-studio/code-projects": ["@design-studio/code-projects@workspace:packages/code-projects"],
 
     "@design-studio/config": ["@design-studio/config@workspace:packages/config"],
 
@@ -228,7 +277,13 @@
 
     "@design-studio/protocol": ["@design-studio/protocol@workspace:packages/protocol"],
 
+    "@design-studio/renderer": ["@design-studio/renderer@workspace:packages/renderer"],
+
+    "@design-studio/server": ["@design-studio/server@workspace:apps/server"],
+
     "@design-studio/web": ["@design-studio/web@workspace:apps/web"],
+
+    "@design-studio/workspace": ["@design-studio/workspace@workspace:packages/workspace"],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 

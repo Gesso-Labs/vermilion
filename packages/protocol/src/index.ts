@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export const ImageData = z.object({
 	/** Base64 without the `data:` prefix. */
@@ -46,6 +46,20 @@ export const ClientMessage = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("set_api_key"), provider: z.literal("anthropic"), key: z.string().trim().min(1).max(512).nullable() }),
 	/** Re-check which agents are installed and logged in. */
 	z.object({ type: z.literal("refresh_agents") }),
+	/**
+	 * The project the studio tab has open (null: none). Code tools (code_*, site_*) work on this project;
+	 * design tools (design_*) need a canvas project. Sent on connect and whenever the tab opens another project.
+	 */
+	z.object({
+		type: z.literal("set_project"),
+		project: z
+			.object({
+				workspaceId: z.string().min(1).max(80),
+				projectId: z.string().min(1).max(80),
+				type: z.enum(["canvas", "website", "app"]),
+			})
+			.nullable(),
+	}),
 	/** The studio's answer to a `tool_call`. */
 	z.object({
 		type: z.literal("tool_result"),

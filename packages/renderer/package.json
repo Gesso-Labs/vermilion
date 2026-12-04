@@ -1,0 +1,21 @@
+{
+	"name": "@design-studio/renderer",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Headless rendering with one shared Playwright Chromium: screenshots of web pages (website previews, thumbnails).",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"playwright-core": "^1.65.1"
+	},
+	"devDependencies": {
+		"@design-studio/config": "workspace:*",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0"
+	}
+}

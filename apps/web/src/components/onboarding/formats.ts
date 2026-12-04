@@ -2,6 +2,16 @@
 
 export type FormatKind = "social" | "story" | "banner" | "slide" | "poster" | "web" | "app";
 
+/** How the New design dialog and Home group the formats. */
+export type FormatGroup = "social" | "marketing" | "print" | "web";
+
+export const FORMAT_GROUPS: readonly { id: FormatGroup; name: string }[] = [
+	{ id: "social", name: "Social" },
+	{ id: "marketing", name: "Marketing" },
+	{ id: "print", name: "Presentations & print" },
+	{ id: "web", name: "Web & app" },
+];
+
 export interface Format {
 	id: string;
 	name: string;
@@ -10,6 +20,7 @@ export interface Format {
 	/** Shown under the size on the card (e.g. "297 × 420 mm"). */
 	note?: string;
 	kind: FormatKind;
+	group: FormatGroup;
 	/** "an Instagram post", used in prompts. */
 	noun: string;
 	/** What the first design should be, used to prefill the prompt. */
@@ -30,6 +41,7 @@ export const FORMATS: readonly Format[] = [
 		width: 1080,
 		height: 1350,
 		kind: "social",
+		group: "social",
 		noun: "an Instagram post",
 		idea: "announce a new product with a bold headline, a striking hero visual and a short call to action",
 		suggestions: [
@@ -48,6 +60,7 @@ export const FORMATS: readonly Format[] = [
 		width: 1080,
 		height: 1920,
 		kind: "story",
+		group: "social",
 		noun: "an Instagram story",
 		idea: "tease a limited offer with a full-bleed visual, a countdown feel and a swipe-up call to action",
 		suggestions: [
@@ -65,6 +78,7 @@ export const FORMATS: readonly Format[] = [
 		width: 1080,
 		height: 1080,
 		kind: "social",
+		group: "social",
 		noun: "a square social post",
 		idea: "share a fresh arrival with a centered product, a punchy title and the price",
 		suggestions: [
@@ -77,11 +91,30 @@ export const FORMATS: readonly Format[] = [
 		cta: "Get yours",
 	},
 	{
+		id: "youtube-thumbnail",
+		name: "YouTube thumbnail",
+		width: 1280,
+		height: 720,
+		kind: "banner",
+		group: "social",
+		noun: "a YouTube thumbnail",
+		idea: "make a video thumbnail with a big three-word title, an expressive portrait and one strong accent colour",
+		suggestions: [
+			"Tutorial thumbnail with a portrait and a three-word title",
+			"Review thumbnail with the product, a score and a bold label",
+			"Vlog thumbnail with a location and a big date",
+		],
+		headline: "I tried it all",
+		body: "30 days, one camera, zero excuses.",
+		cta: "New video",
+	},
+	{
 		id: "ad-banner",
 		name: "Ad banner",
 		width: 1200,
 		height: 628,
 		kind: "banner",
+		group: "marketing",
 		noun: "an ad banner",
 		idea: "promote a seasonal sale with a clear offer on the left, a product visual on the right and a strong button",
 		suggestions: [
@@ -94,11 +127,48 @@ export const FORMATS: readonly Format[] = [
 		cta: "Claim offer",
 	},
 	{
+		id: "linkedin-banner",
+		name: "LinkedIn banner",
+		width: 1584,
+		height: 396,
+		kind: "banner",
+		group: "marketing",
+		noun: "a LinkedIn banner",
+		idea: "create a profile banner with a short positioning line on the right and a calm abstract pattern",
+		suggestions: [
+			"Company banner with the tagline and a subtle pattern",
+			"Personal banner with your role and three skills",
+			"Hiring banner with the open roles and a link",
+		],
+		headline: "Building calm software",
+		body: "Product design · Systems · Research",
+		cta: "studio.example",
+	},
+	{
+		id: "email-header",
+		name: "Email header",
+		width: 1200,
+		height: 480,
+		kind: "banner",
+		group: "marketing",
+		noun: "an email newsletter header",
+		idea: "design a newsletter header with the logo, the issue title, the date and a soft product visual",
+		suggestions: [
+			"Monthly newsletter header with the issue number",
+			"Launch email header with the product and a headline",
+			"Holiday sale header with the offer and dates",
+		],
+		headline: "The May edition",
+		body: "What we shipped, what we learned.",
+		cta: "Read more",
+	},
+	{
 		id: "slide",
 		name: "Presentation slide",
 		width: 1920,
 		height: 1080,
 		kind: "slide",
+		group: "print",
 		noun: "a presentation title slide",
 		idea: "open a quarterly review with a confident title, a subtitle and one standout metric",
 		suggestions: [
@@ -118,6 +188,7 @@ export const FORMATS: readonly Format[] = [
 		height: 1754,
 		note: "297 × 420 mm",
 		kind: "poster",
+		group: "print",
 		noun: "an A3 event poster",
 		idea: "advertise a live music night with an expressive headline, the line-up, the date and the venue",
 		suggestions: [
@@ -130,11 +201,31 @@ export const FORMATS: readonly Format[] = [
 		cta: "lighthouse.live",
 	},
 	{
+		id: "business-card",
+		name: "Business card",
+		width: 1050,
+		height: 600,
+		note: "3.5 × 2 in",
+		kind: "banner",
+		group: "print",
+		noun: "a business card",
+		idea: "lay out a business card front with the logo, a name, a role and contact details on a calm background",
+		suggestions: [
+			"Minimal card with the logo, name, role and email",
+			"Two-tone card with the logo on one half",
+			"Studio card with a bold monogram",
+		],
+		headline: "Alex Morgan",
+		body: "Creative director · alex@studio.example",
+		cta: "studio.example",
+	},
+	{
 		id: "web-hero",
 		name: "Website hero",
 		width: 1440,
 		height: 900,
 		kind: "web",
+		group: "web",
 		noun: "a website hero section",
 		idea: "introduce the product with a navigation bar, a big headline, a subheading, two buttons and a product visual",
 		suggestions: [
@@ -152,6 +243,7 @@ export const FORMATS: readonly Format[] = [
 		width: 390,
 		height: 844,
 		kind: "app",
+		group: "web",
 		noun: "a mobile app screen",
 		idea: "design a home screen with a greeting, a highlight card, a list of recent items and a tab bar",
 		suggestions: [
@@ -173,6 +265,7 @@ export const CUSTOM_FORMAT: Omit<Format, "width" | "height"> = {
 	id: CUSTOM_FORMAT_ID,
 	name: "Custom",
 	kind: "social",
+	group: "social",
 	noun: "a design",
 	idea: "make something striking with a clear focal point, a headline and a call to action",
 	suggestions: [

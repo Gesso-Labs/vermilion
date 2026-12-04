@@ -2,6 +2,7 @@
    (select, marquee, move with snapping, resize, rotate, draw, text editing, image drop). */
 import { type Layer, S } from "../engine/core";
 import type { Bounds, Geom, Point, ScaleStart } from "../engine/model";
+import { saveStatusText } from "../project/session";
 
 type Rect = { x: number; y: number; w: number; h: number };
 /** Snapping candidates from `S.snapTargets`. */
@@ -328,7 +329,7 @@ function renderStatus() {
 	let info = "No selection";
 	if (sel.length === 1) info = `${S.nameOf(sel[0])} (${S.TYPE_LABELS[S.typeOf(sel[0])] || "Layer"})`;
 	else if (sel.length > 1) info = `${sel.length} layers selected`;
-	const save = S.saveState === "failed" ? "Autosave failed (storage full?): use File › Save project" : "All changes saved";
+	const save = saveStatusText();
 	S.$("#statusbar").textContent = `X ${Math.round(p.x)}   Y ${Math.round(p.y)}   ·   ${info}   ·   ${save}`;
 	S.$("#zoomLabel").textContent = `${Math.round(S.view.zoom * 100)}%`;
 }

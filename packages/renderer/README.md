@@ -1,18 +1,19 @@
 # packages/renderer: headless rendering
 
-**Status:** Planned, see [docs/ROADMAP.md](../../docs/ROADMAP.md). This folder has no code yet and is not a workspace package until it gets a `package.json`.
+`@design-studio/renderer` renders web pages on the server with one shared headless Chromium (Playwright). The local server uses it for the agent's `site_screenshot` tool and for website project thumbnails.
 
-## Purpose
+```ts
+import { createRenderer } from "@design-studio/renderer";
 
-Render designs without an open studio tab: project thumbnails, gallery and README images, visual regression checks in CI, server-side exports and batch rendering for ads (batch fill, auto-resize).
+const renderer = createRenderer();
+const { png, status, consoleErrors } = await renderer.screenshot("http://localhost:4500/", { width: 1440, fullPage: false });
+await renderer.close();
+```
 
-## Intended design
+- The browser starts on the first screenshot and is shared by every later one; each screenshot gets its own browser context.
+- `screenshot` waits for the page's `load` event and then (up to 10 s) for the network to go idle, and reports the main document's HTTP status and the console errors and uncaught exceptions seen while loading.
+- It uses the Chromium that Playwright installs. If it's missing, screenshots fail with a message asking to run `bunx playwright install chromium`.
 
-- `render(project, { page?, artboard?, format: "png" | "jpg" | "pdf", scale })` returning bytes, taking a parsed `@design-studio/document` project.
-- A headless Chromium (Playwright) loads the artboard HTML with the same base CSS and embedded Google Fonts the studio uses, so output matches the studio's own export pixel for pixel.
-- A CLI: `bunx @design-studio/renderer examples/designs/*.studio.json --out out/`.
-- Used by `scripts/screenshots.ts` (which today drives a running studio), `packages/exporters` and future visual tests in `tests/e2e`.
+## Planned
 
-## Contributing
-
-Start by extracting the artboard base CSS and font embedding the studio uses (`packages/editor-engine/src/io/files.ts`) into something both the studio and a headless page can share, then render one example to PNG. Open an issue first. See [CONTRIBUTING.md](../../CONTRIBUTING.md).
+Render designs without an open studio tab: canvas thumbnails, gallery and README images, visual regression checks in CI, server-side exports and batch rendering for ads (batch fill, auto-resize), with the same base CSS and embedded Google Fonts the studio uses (`packages/editor-engine/src/io/files.ts`), so output matches the studio's own export pixel for pixel. See [docs/ROADMAP.md](../../docs/ROADMAP.md) and [CONTRIBUTING.md](../../CONTRIBUTING.md).
