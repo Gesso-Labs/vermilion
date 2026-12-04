@@ -109,8 +109,26 @@ const CreateWebsiteProject = z.object({
 	template: WebsiteTemplate,
 });
 
-export const CreateProject = z.discriminatedUnion("type", [CreateCanvasProject, CreateWebsiteProject]);
+/**
+ * Web app templates (same stack as websites, plus client-side state and local data):
+ * - "dashboard": an analytics/admin app with a sidebar layout, overview, list and detail screens.
+ * - "crm": a small CRM with contacts, deals pipeline (board), deal detail and settings.
+ * Both keep data in local JSON seed files + browser storage, so they run with no backend.
+ */
+export const AppTemplate = z.enum(["dashboard", "crm"]);
+export type AppTemplate = z.infer<typeof AppTemplate>;
+
+const CreateAppProject = z.object({
+	name: Name,
+	type: z.literal("app"),
+	template: AppTemplate,
+});
+
+export const CreateProject = z.discriminatedUnion("type", [CreateCanvasProject, CreateWebsiteProject, CreateAppProject]);
 export type CreateProject = z.infer<typeof CreateProject>;
+
+/** Website and app projects are both code projects (files, pages, dev server, code tools, live events). */
+export const isCodeProjectType = (type: ProjectType): type is "website" | "app" => type === "website" || type === "app";
 
 export const UpdateProject = z.object({ name: Name });
 export type UpdateProject = z.infer<typeof UpdateProject>;
@@ -208,3 +226,24 @@ export const DevServer = z.object({
 export type DevServer = z.infer<typeof DevServer>;
 
 export const MAX_TEXT_FILE_BYTES = 1024 * 1024;
+// ---------- Screen flows (code projects) ----------
+//
+//   GET /api/workspaces/:ws/projects/:p/flow → ScreenFlow
+//
+// Every page (route) is a screen; links between screens come from the source: <Link href="/x">, <a href="/x">,
+// router.push("/x") and redirect("/x") with static string targets. Dynamic routes keep their brackets.
+
+export const ScreenLink = z.object({
+	from: z.string().startsWith("/"),
+	to: z.string().startsWith("/"),
+	/** The link's visible label when static text, e.g. "View deal". */
+	label: z.string().nullable(),
+	/** Where the link is, e.g. "components/sidebar.tsx:24". */
+	at: z.string(),
+});
+export const ScreenFlow = z.object({
+	screens: z.array(z.object({ route: z.string().startsWith("/"), file: ProjectPath, title: z.string().nullable() })),
+	links: z.array(ScreenLink),
+});
+export type ScreenFlow = z.infer<typeof ScreenFlow>;
+
