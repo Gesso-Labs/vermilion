@@ -2,16 +2,37 @@
    (apps/server), which runs the chosen agent's session; the agent's design_* tool calls come back here
    and run against the live document (in agent-only mode they are refused: the project has no canvas).
    Every message is validated with @design-studio/protocol (see agent-socket.ts). The connection and
-   agent state live in agentStore (StudioApi.agent); this module renders them and the chat. */
+   agent state live in agentStore (StudioApi.agent); this module renders them and the chat.
+
+   Layout: the chat is a list of turns. A turn is the user's message, then the agent's work: consecutive tool
+   calls and thinking collapse into one activity group (a live one-line summary, a disclosure with compact rows,
+   a thumbnail strip for screenshots), and assistant text sits between groups. The header (agent, model and
+   effort) is React (apps/web AgentPanel.tsx); this module owns the log and the composer. */
 import { type ClientMessage, ImageData, PROTOCOL_VERSION, type ServerMessage, type TranscriptItem } from "@design-studio/protocol";
 import type { AgentSnapshot, StartOptions } from "../api";
 import { brandContext, brandStore } from "../brand";
 import { S } from "../engine/core";
+import { liveEvents } from "../live-events";
 import { answerToolCall, studioMode } from "../mode";
 import { openAgentSettings } from "../shell-events";
+import {
+	activitySummary,
+	baseName,
+	changedFiles,
+	designEdits,
+	formatCost,
+	formatDuration,
+	formatElapsed,
+	lastLine,
+	type StepInfo,
+	type StepStatus,
+	stepArg,
+	stepVerb,
+	thinkingLabel,
+} from "./activity";
 import { type AgentSocket, createAgentSocket, type OpenSocket, type ProjectRef } from "./agent-socket";
 import { agentStore, agentUrlOverride } from "./agent-store";
-import { isRecord, optString, type ToolImage } from "./agent-tools";
+import type { ToolImage } from "./agent-tools";
 
 /** What the panel takes from StartOptions. */
 export type AgentPanelOptions = Pick<StartOptions, "projectRef" | "promptContext" | "agentUrl">;
@@ -31,8 +52,6 @@ declare module "../engine/core" {
 	}
 }
 
-type ToolStatus = NonNullable<TranscriptItem["status"]>;
-
 /** Sends a validated-by-type message to the agent server; false while disconnected. */
 const post = (msg: ClientMessage) => socket?.send(msg) ?? false;
 
@@ -43,39 +62,90 @@ interface Attachment extends ToolImage {
 	url: string;
 }
 
-/** The block currently receiving streamed text. */
-interface StreamBlock {
-	kind: "text" | "thinking";
-	node: HTMLElement;
+/** An image shown as a thumbnail (attachments, screenshots) that opens in the lightbox. */
+interface Shot {
+	src: string;
+	caption: string;
+}
+
+/** One tool call: a compact row in its activity group. */
+interface Step extends StepInfo {
+	/** When it started; null when restored from a transcript (no timing). */
+	startedAt: number | null;
+	endedAt: number | null;
+	row: HTMLDivElement;
+	verb: HTMLSpanElement;
+	time: HTMLSpanElement;
+	detail: HTMLDivElement;
+	group: Group;
+}
+
+/** One thinking block: a "Thought for 12 s" row in its activity group. */
+interface Thought {
+	text: string;
+	startedAt: number | null;
+	endedAt: number | null;
+	live: boolean;
+	row: HTMLDivElement;
+	label: HTMLSpanElement;
+	head: HTMLButtonElement;
+	body: HTMLDivElement;
+	raf: number;
+}
+
+/** Consecutive tool calls and thinking of one turn, until the agent writes text. */
+interface Group {
+	el: HTMLDivElement;
+	head: HTMLButtonElement;
+	summary: HTMLSpanElement;
+	time: HTMLSpanElement;
+	body: HTMLDivElement;
+	shotsEl: HTMLDivElement;
+	steps: Step[];
+	thoughts: Thought[];
+	shots: Shot[];
+	open: boolean;
+	anim: Animation | null;
+}
+
+/** Assistant text receiving streamed deltas. */
+interface TextBlock {
 	body: HTMLDivElement;
 	text: string;
 	raf: number;
 }
 
-interface ToolCard {
-	card: HTMLDivElement;
-	detail: HTMLDivElement;
-	intent: HTMLSpanElement;
-	images: HTMLDivElement;
-	name: string | undefined;
+/** The block currently receiving streamed deltas. */
+type Stream = { kind: "text"; block: TextBlock } | { kind: "thinking"; thought: Thought };
+
+/** The run in progress (from run_start), for its footer. */
+interface Run {
+	startedAt: number;
+	/** The design before the run (canvas), for Revert. */
+	snapshot: string | null;
+	steps: Step[];
 }
 
 interface PanelElements {
+	panel: HTMLElement;
 	log: HTMLElement;
+	feed: HTMLDivElement;
+	jump: HTMLButtonElement;
 	input: HTMLTextAreaElement;
 	send: HTMLButtonElement;
+	steer: HTMLElement;
 	attach: HTMLButtonElement;
-	title: HTMLElement;
-	config: HTMLElement;
-	model: HTMLSelectElement;
-	thinking: HTMLSelectElement;
+	newChat: HTMLButtonElement;
 	conn: HTMLElement;
 	context: HTMLElement;
 	attachments: HTMLElement;
 	offline: HTMLElement;
 	offlineText: HTMLElement;
 	visionWarning: HTMLElement;
-	working: HTMLDivElement;
+	live: HTMLDivElement;
+	liveLabel: HTMLSpanElement;
+	liveArg: HTMLSpanElement;
+	liveTime: HTMLSpanElement;
 	empty: HTMLDivElement;
 	noAgent: HTMLDivElement;
 }
@@ -86,32 +156,6 @@ let agentUrl = DEFAULT_AGENT_URL;
 let everConnected = false;
 /** Why the panel can't chat right now (shown while not online). */
 let offlineMessage = "Connecting to the agent server…";
-const TOOL_LABELS: Record<string, string> = {
-	design_read: "Reading the design",
-	design_render: "Looking at the design",
-	design_write: "Building the design",
-	design_insert: "Adding layers",
-	design_replace: "Reworking a layer",
-	design_update: "Editing layers",
-	design_delete: "Deleting layers",
-	design_arrange: "Arranging layers",
-	design_artboard: "Changing the artboard",
-	design_add_image: "Placing an image",
-	design_lint: "Checking quality",
-	design_undo: "Undoing",
-	web_search: "Searching the web",
-	todo: "Planning",
-	generate_image: "Generating an image",
-	find_product_images: "Finding product photos",
-	code_list_files: "Listing files",
-	code_read_file: "Reading code",
-	code_write_file: "Writing a file",
-	code_edit_file: "Editing code",
-	code_delete_file: "Deleting a file",
-	site_pages: "Listing pages",
-	site_screenshot: "Looking at the site",
-	site_check: "Checking the site",
-};
 const DESIGN_SUGGESTIONS = [
 	"Design an Instagram post (1080×1080) launching the Nike React Gato: bold, sporty, premium.",
 	"Critique this design, then apply your top 3 improvements.",
@@ -124,26 +168,56 @@ const WEBSITE_SUGGESTIONS = [
 	"Check the site at mobile width and fix anything that looks cramped or broken.",
 	"Give the site a warmer, more premium look without changing the copy.",
 ];
+/** Glyphs the shared icon set doesn't have (Lucide arrow-up; a filled stop square). */
+const GLYPHS = {
+	send: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+	stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/>',
+};
+const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+/** The textarea grows up to about eight lines. */
+const INPUT_MAX_HEIGHT = 176;
 
 let socket: AgentSocket | null = null;
 /** Agent-only mode: the shell's extra prompt context (StartOptions.promptContext). */
 let promptContext: (() => string) | undefined;
 /** The element whose `agent-open` class shows the panel (#agentPanel's parent). */
 let host: HTMLElement;
+let agentOnly = false;
 let busy = false;
 /** A prompt from `S.promptAgent` waits in the composer until an agent is ready. */
 let autoSend = false;
 /** The snapshot the panel last rendered. */
 let shown: AgentSnapshot | null = null;
-let last: StreamBlock | null = null;
-let runSnapshot: string | null = null;
 let includeSelection = true;
 let attachments: Attachment[] = [];
-const toolCards = new Map<string | undefined, ToolCard>();
+/** The turn receiving the agent's output (the last one). */
+let turn: HTMLDivElement | null = null;
+/** The activity group receiving tool calls and thinking; null after text (the next call starts a new group). */
+let group: Group | null = null;
+let stream: Stream | null = null;
+let run: Run | null = null;
+const steps = new Map<string | undefined, Step>();
+/** Since when the agent has been quiet (no step running, nothing streaming), for the live line's counter. */
+let quietSince = 0;
+let ticker = 0;
+/** Keep the log scrolled to the bottom as content arrives (false once the user scrolls up). */
+let stick = true;
+/** Until when following pauses: the user expanded or collapsed something, which shouldn't move it from under them. */
+let holdFollowUntil = 0;
 // Assigned by initAgentPanel before anything else in this module runs.
 let el: PanelElements;
 
 const errorMessage = (err: unknown) => (err instanceof Error && err.message) || String(err);
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function glyph(name: keyof typeof GLYPHS, size: number) {
+	return S.h("span", {
+		class: "icon",
+		html:
+			`<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" ` +
+			`stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[name]}</svg>`,
+	});
+}
 
 // ---------- Markdown (small, safe subset) ----------
 function inline(s: string) {
@@ -208,33 +282,105 @@ function markdown(src: string) {
 	return out.join("").replace(/\u0000(\d+)\u0000/g, (_, i: string) => codeBlocks[Number(i)]);
 }
 
-// ---------- Transcript rendering ----------
-const nearBottom = () => el.log.scrollHeight - el.log.scrollTop - el.log.clientHeight < 80;
-const scrollDown = (force = false) => {
-	if (force || nearBottom()) requestAnimationFrame(() => (el.log.scrollTop = el.log.scrollHeight));
-};
+// ---------- Scrolling ----------
+const distanceFromBottom = () => el.log.scrollHeight - el.log.scrollTop - el.log.clientHeight;
 
-function append<T extends Node>(node: T) {
-	const stick = nearBottom();
-	el.log.insertBefore(node, el.working);
-	if (stick) scrollDown(true);
-	el.empty.hidden = true;
-	return node;
+/** Keeps the newest content in view unless the user scrolled up; then offers "Jump to latest". */
+function follow() {
+	if (stick && performance.now() >= holdFollowUntil) el.log.scrollTop = el.log.scrollHeight;
+	el.jump.hidden = stick || distanceFromBottom() < 8;
 }
 
+function jumpToLatest() {
+	stick = true;
+	follow();
+}
+
+// ---------- Lightbox ----------
+function openLightbox(shots: Shot[], start: number, opener: HTMLElement) {
+	let index = start;
+	const img = S.h("img", { class: "agent-lightbox-img", alt: "" });
+	const caption = S.h("div", { class: "agent-lightbox-caption" });
+	const show = () => {
+		const shot = shots[index];
+		img.src = shot.src;
+		img.alt = shot.caption || "Image";
+		caption.textContent = [shot.caption, shots.length > 1 ? `${index + 1} of ${shots.length}` : ""].filter(Boolean).join(" · ");
+	};
+	const close = () => {
+		overlay.remove();
+		opener.focus();
+	};
+	const overlay = S.h(
+		"div",
+		{
+			class: "agent-lightbox",
+			role: "dialog",
+			"aria-modal": "true",
+			"aria-label": "Image preview",
+			tabindex: "-1",
+			onclick: close,
+			onkeydown: (e: KeyboardEvent) => {
+				if (e.key === "Escape") close();
+				else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+					index = (index + (e.key === "ArrowRight" ? 1 : shots.length - 1)) % shots.length;
+					show();
+				} else return;
+				e.preventDefault();
+				e.stopPropagation();
+			},
+		},
+		S.h("button", { type: "button", class: "agent-lightbox-close", title: "Close (Esc)", "aria-label": "Close" }, S.icon("close", 16)),
+		img,
+		caption,
+	);
+	show();
+	document.body.append(overlay);
+	overlay.focus();
+}
+
+function thumbnail(shots: Shot[], index: number, className: string) {
+	const shot = shots[index];
+	return S.h(
+		"button",
+		{
+			type: "button",
+			class: className,
+			title: shot.caption ? `${shot.caption} (click to enlarge)` : "Click to enlarge",
+			onclick: (e: MouseEvent) => {
+				if (e.currentTarget instanceof HTMLElement) openLightbox(shots, index, e.currentTarget);
+			},
+		},
+		S.h("img", { src: shot.src, alt: shot.caption || "Image", loading: "lazy" }),
+	);
+}
+
+// ---------- Transcript rendering ----------
 const imageSrc = (img: ToolImage) => `data:${img.mimeType};base64,${img.data}`;
 
+function startTurn() {
+	endStream();
+	group = null;
+	turn = S.h("div", { class: "turn" });
+	el.feed.append(turn);
+	el.empty.hidden = true;
+	return turn;
+}
+
+/** The turn receiving output; output before any user message (e.g. a notice) gets a turn of its own. */
+const currentTurn = () => turn ?? startTurn();
+
 function addUser(text: string | undefined, images: (ToolImage & { url?: string })[] = []) {
-	last = null;
-	append(
+	const shots = images.map((i) => ({ src: i.url || imageSrc(i), caption: "Attached image" }));
+	startTurn().append(
 		S.h(
 			"div",
 			{ class: "msg user" },
-			images.length
+			shots.length
 				? S.h(
 						"div",
 						{ class: "msg-images" },
-						images.map((i) => S.h("img", { src: i.url || imageSrc(i), alt: "Attached image" })),
+						shots.map((_, i) => thumbnail(shots, i, "msg-thumb")),
 					)
 				: null,
 			text ? S.h("div", { class: "msg-text" }, text) : null,
@@ -242,46 +388,183 @@ function addUser(text: string | undefined, images: (ToolImage & { url?: string }
 	);
 }
 
-function addStream(kind: StreamBlock["kind"], delta: string) {
-	if (!last || last.kind !== kind) {
-		const body = S.h("div", { class: "msg-text" });
-		const node =
-			kind === "thinking"
-				? S.h("details", { class: "msg thinking" }, S.h("summary", {}, "Thinking"), body)
-				: S.h("div", { class: "msg assistant" }, body);
-		append(node);
-		last = { kind, node, body, text: "", raf: 0 };
+/** The activity group receiving the agent's work, opened on demand. */
+function currentGroup(): Group {
+	if (group) return group;
+	const summary = S.h("span", { class: "activity-summary" });
+	const time = S.h("span", { class: "activity-time" });
+	const head = S.h(
+		"button",
+		{ type: "button", class: "activity-head", "aria-expanded": "false" },
+		S.h("span", { class: "activity-chevron" }, S.icon("chevronRight", 12)),
+		summary,
+		time,
+	);
+	const body = S.h("div", { class: "activity-body" });
+	const shotsEl = S.h("div", { class: "activity-shots" });
+	const g: Group = {
+		el: S.h("div", { class: "activity" }, head, body, shotsEl),
+		head,
+		summary,
+		time,
+		body,
+		shotsEl,
+		steps: [],
+		thoughts: [],
+		shots: [],
+		open: false,
+		anim: null,
+	};
+	head.addEventListener("click", () => setGroupOpen(g, !g.open));
+	currentTurn().append(g.el);
+	group = g;
+	return g;
+}
+
+/** Expands or collapses a group's rows, animating the height (a fade under reduced motion). */
+function setGroupOpen(g: Group, open: boolean) {
+	g.open = open;
+	g.head.setAttribute("aria-expanded", String(open));
+	// A group of thinking only has nothing else to show: open its thoughts with it.
+	if (open && !g.steps.length) for (const t of g.thoughts) setThoughtOpen(t, true);
+	const from = g.body.getBoundingClientRect().height;
+	g.anim?.cancel();
+	g.anim = null;
+	g.el.classList.toggle("open", open);
+	if (reducedMotion()) {
+		if (open) g.body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: EASE });
+		return;
 	}
-	const block = last;
-	block.text += delta;
-	if (!block.raf) {
-		block.raf = requestAnimationFrame(() => {
-			block.raf = 0;
-			const stick = nearBottom();
-			if (block.kind === "thinking") block.body.textContent = block.text;
-			else block.body.innerHTML = markdown(block.text);
-			if (stick) scrollDown(true);
+	const to = g.body.getBoundingClientRect().height;
+	g.el.classList.add("open"); // rows stay visible while the group shrinks
+	const anim = g.body.animate(
+		[
+			{ height: `${from}px`, overflow: "hidden" },
+			{ height: `${to}px`, overflow: "hidden" },
+		],
+		{ duration: 160, easing: EASE },
+	);
+	g.anim = anim;
+	anim.onfinish = () => {
+		if (g.anim !== anim) return;
+		g.anim = null;
+		g.el.classList.toggle("open", g.open);
+	};
+}
+
+/** Header text, total time and visibility of a group (after any change to its steps or thoughts). */
+function updateGroup(g: Group) {
+	const live = g.thoughts.some((t) => t.live);
+	// Thinking alone, still streaming: the live line says it all.
+	g.head.hidden = !g.steps.length && live;
+	if (g.steps.length) g.summary.textContent = activitySummary(g.steps);
+	else {
+		const known = g.thoughts.every((t) => t.startedAt !== null && t.endedAt !== null);
+		const ms = g.thoughts.reduce((sum, t) => sum + ((t.endedAt ?? 0) - (t.startedAt ?? 0)), 0);
+		const text = g.thoughts.map((t) => t.text).join("\n");
+		g.summary.textContent = thinkingLabel(false, known ? ms : undefined, text);
+	}
+	// The group's wall time, once settled and worth reading (instant groups show none).
+	const running = g.steps.some((s) => s.status === "running");
+	const starts = g.steps.map((s) => s.startedAt).filter((t) => t !== null);
+	const ends = g.steps.map((s) => s.endedAt).filter((t) => t !== null);
+	const wall = !running && starts.length && ends.length === g.steps.length ? Math.max(...ends) - Math.min(...starts) : 0;
+	g.time.textContent = wall >= 1000 ? formatDuration(wall) : "";
+}
+
+function setThoughtOpen(t: Thought, open: boolean) {
+	t.head.setAttribute("aria-expanded", String(open));
+	t.body.hidden = !open;
+	if (open) t.body.textContent = t.text;
+}
+
+function renderThought(t: Thought) {
+	const ms = t.startedAt !== null && t.endedAt !== null ? t.endedAt - t.startedAt : undefined;
+	t.label.textContent = thinkingLabel(t.live, ms, t.text);
+	if (!t.body.hidden) t.body.textContent = t.text;
+}
+
+function addThinking(delta: string, timed = true) {
+	if (stream?.kind !== "thinking") {
+		endStream();
+		const g = currentGroup();
+		const label = S.h("span", { class: "thought-label" });
+		const head = S.h(
+			"button",
+			{ type: "button", class: "thought-head", "aria-expanded": "false" },
+			S.h("span", { class: "step-chevron" }, S.icon("chevronRight", 11)),
+			label,
+		);
+		const body = S.h("div", { class: "thought-text", hidden: true });
+		const row = S.h("div", { class: "step thought" }, head, body);
+		const thought: Thought = { text: "", startedAt: timed ? Date.now() : null, endedAt: null, live: timed, row, label, head, body, raf: 0 };
+		head.addEventListener("click", () => setThoughtOpen(thought, body.hidden));
+		g.body.append(row);
+		g.thoughts.push(thought);
+		stream = { kind: "thinking", thought };
+		renderThought(thought);
+		updateGroup(g);
+	}
+	const { thought } = stream;
+	thought.text += delta;
+	if (!thought.raf) {
+		thought.raf = requestAnimationFrame(() => {
+			thought.raf = 0;
+			renderThought(thought);
+			renderLive();
 		});
 	}
 }
 
-function summarizeArgs(name: string | undefined, args: unknown): string {
-	const a: Record<string, unknown> = isRecord(args) ? args : {};
-	if (name === "design_update" && Array.isArray(a.changes))
-		return a.changes.map((c: unknown) => (isRecord(c) ? c.id : undefined)).join(", ");
-	if (name === "design_delete" || name === "design_arrange") {
-		const ids: unknown[] = Array.isArray(a.ids) ? a.ids : [];
-		return [a.action, ...ids].filter(Boolean).join(" ");
+function addText(delta: string) {
+	if (stream?.kind !== "text") {
+		endStream();
+		group = null; // text ends the activity group
+		const body = S.h("div", { class: "msg-text" });
+		currentTurn().append(S.h("div", { class: "msg assistant" }, body));
+		stream = { kind: "text", block: { body, text: "", raf: 0 } };
+		renderLive();
 	}
-	if (name === "design_render") return [a.layer_id && `zoom ${String(a.layer_id)}`, a.annotate && "annotated"].filter(Boolean).join(", ");
-	if (name === "web_search") return optString(a.query) || "";
-	if (name === "generate_image") return optString(a.subject) || "";
-	if (name === "design_add_image") return optString(a.name) || "";
-	if (name === "code_read_file" || name === "code_write_file" || name === "code_edit_file" || name === "code_delete_file") {
-		return optString(a.path) || "";
+	const { block } = stream;
+	block.text += delta;
+	if (!block.raf) {
+		block.raf = requestAnimationFrame(() => {
+			block.raf = 0;
+			block.body.innerHTML = markdown(block.text);
+		});
 	}
-	if (name === "site_screenshot") return optString(a.route) || "/";
-	return "";
+}
+
+/** The streaming block ended (another kind of output started, or the message or run ended). */
+function endStream() {
+	if (!stream) return;
+	if (stream.kind === "thinking") {
+		const { thought } = stream;
+		cancelAnimationFrame(thought.raf);
+		thought.raf = 0;
+		if (thought.live) thought.endedAt = Date.now();
+		thought.live = false;
+		renderThought(thought);
+		stream = null;
+		const owner = group;
+		// Thinking without visible text (some models only report that they thought) leaves no row behind.
+		if (owner && !thought.text.trim()) {
+			thought.row.remove();
+			owner.thoughts = owner.thoughts.filter((t) => t !== thought);
+			if (!owner.thoughts.length && !owner.steps.length) {
+				owner.el.remove();
+				group = null;
+			}
+		} else if (owner) updateGroup(owner);
+	} else {
+		const { block } = stream;
+		cancelAnimationFrame(block.raf);
+		block.raf = 0;
+		block.body.innerHTML = markdown(block.text);
+		stream = null;
+	}
+	quietSince = Date.now();
+	renderLive();
 }
 
 interface ToolInit {
@@ -289,143 +572,227 @@ interface ToolInit {
 	name?: string;
 	args?: unknown;
 	intent?: string;
-	status?: ToolStatus;
+	status?: StepStatus;
 	text?: string;
 	images?: ToolImage[];
 }
 
-function addTool({ id, name, args, intent, status = "running", text, images }: ToolInit) {
-	last = null;
-	const detail = S.h("div", { class: "tool-detail", hidden: true });
-	const intentEl = S.h("span", { class: "tool-intent" }, intent || summarizeArgs(name, args));
-	const imagesEl = S.h("div", { class: "tool-images" });
-	const card = S.h(
+function addTool({ id, name, args, intent, status = "running", text, images }: ToolInit, timed = true) {
+	endStream();
+	const g = currentGroup();
+	const argText = stepArg(name, args);
+	const verb = S.h("span", { class: "step-verb" });
+	const time = S.h("span", { class: "step-time" });
+	const detail = S.h(
 		"div",
-		{ class: `tool-card ${status}` },
-		S.h(
-			"button",
-			{ class: "tool-head", onclick: () => (detail.hidden = !detail.hidden) },
-			S.h("span", { class: "tool-status" }),
-			S.h("span", { class: "tool-label" }, (name && TOOL_LABELS[name]) || name),
-			intentEl,
-		),
-		detail,
-		imagesEl,
+		{ class: "step-detail", hidden: true },
+		S.h("div", { class: "step-sub" }, "Input"),
+		S.h("pre", {}, JSON.stringify(args ?? {}, null, 2)),
 	);
-	detail.append(S.h("div", { class: "tool-sub" }, "Input"), S.h("pre", {}, JSON.stringify(args ?? {}, null, 2)));
-	toolCards.set(id, { card, detail, intent: intentEl, images: imagesEl, name });
-	append(card);
+	const head = S.h(
+		"button",
+		{ type: "button", class: "step-head", "aria-expanded": "false", title: intent || null },
+		S.h("span", { class: "step-mark", "aria-hidden": "true" }),
+		verb,
+		argText
+			? S.h("span", { class: "step-arg" }, argText)
+			: intent
+				? S.h("span", { class: "step-arg is-intent" }, intent)
+				: S.h("span", { class: "step-arg" }),
+		time,
+	);
+	head.addEventListener("click", () => {
+		detail.hidden = !detail.hidden;
+		head.setAttribute("aria-expanded", String(!detail.hidden));
+	});
+	const row = S.h("div", { class: "step running" }, head, detail);
+	const step: Step = {
+		name,
+		args,
+		status: "running",
+		startedAt: timed ? Date.now() : null,
+		endedAt: null,
+		row,
+		verb,
+		time,
+		detail,
+		group: g,
+	};
+	verb.textContent = stepVerb(step);
+	g.body.append(row);
+	g.steps.push(step);
+	run?.steps.push(step);
+	steps.set(id, step);
+	updateGroup(g);
 	if (status !== "running") finishTool({ id, isError: status === "error", text, images });
+	else renderLive();
 }
 
 function finishTool({ id, isError, text, images }: { id?: string; isError: boolean; text?: string; images?: ToolImage[] }) {
-	const entry = toolCards.get(id);
-	if (!entry) return;
-	entry.card.classList.remove("running");
-	entry.card.classList.add(isError ? "error" : "done");
-	if (text) entry.detail.append(S.h("div", { class: "tool-sub" }, isError ? "Error" : "Result"), S.h("pre", {}, text));
-	if (isError && text) entry.intent.textContent = text.split("\n")[0].slice(0, 140);
-	for (const img of images || []) {
-		const src = imageSrc(img);
-		entry.images.append(
-			S.h("img", {
-				src,
-				alt: "Tool image",
-				title: "Open full size",
-				onclick: () => window.open()?.document.write(`<img src="${src}" style="max-width:100%">`),
-			}),
-		);
+	const step = steps.get(id);
+	if (step?.status !== "running") return;
+	step.status = isError ? "error" : "done";
+	if (step.startedAt !== null) {
+		step.endedAt = Date.now();
+		step.time.textContent = formatDuration(step.endedAt - step.startedAt);
 	}
-	scrollDown();
+	step.row.classList.remove("running");
+	step.row.classList.add(step.status);
+	step.verb.textContent = stepVerb(step);
+	if (text) step.detail.append(S.h("div", { class: "step-sub" }, isError ? "Error" : "Result"), S.h("pre", {}, text));
+	if (isError) {
+		const message = text?.trim().split("\n")[0].slice(0, 240) || "Failed";
+		step.row.insertBefore(S.h("div", { class: "step-error" }, message), step.detail);
+	}
+	const g = step.group;
+	// Collapsed groups show failures still standing: a later attempt at the same call settles earlier ones.
+	const arg = stepArg(step.name, step.args);
+	for (const other of g.steps) {
+		if (other !== step && other.status === "error" && other.name === step.name && stepArg(other.name, other.args) === arg) {
+			other.row.classList.add("settled");
+		}
+	}
+	if (images?.length) {
+		const caption = [stepVerb(step), arg].filter(Boolean).join(" ");
+		for (const img of images) {
+			g.shots.push({ src: imageSrc(img), caption });
+			g.shotsEl.append(thumbnail(g.shots, g.shots.length - 1, "shot"));
+		}
+	}
+	updateGroup(g);
+	quietSince = Date.now();
+	renderLive();
 }
 
-function addNotice(text: string, kind = "notice") {
-	last = null;
-	append(S.h("div", { class: `msg ${kind}` }, text));
+/** What the agent is doing right now, for the live line (null when nothing is live). */
+function liveState(): { kind: "tool" | "thinking" | "quiet"; label: string; arg: string; since: number | null } | null {
+	if (!busy || stream?.kind === "text") return null;
+	if (stream?.kind === "thinking") {
+		const { thought } = stream;
+		return { kind: "thinking", label: "Thinking…", arg: lastLine(thought.text), since: thought.startedAt };
+	}
+	const running = group?.steps.findLast((s) => s.status === "running");
+	if (running) return { kind: "tool", label: stepVerb(running), arg: stepArg(running.name, running.args), since: running.startedAt };
+	return { kind: "quiet", label: "Working…", arg: "", since: quietSince };
+}
+
+/** Places and fills the live line: in the active group, or at the end of the turn while nothing else shows. */
+function renderLive() {
+	const state = liveState();
+	const live = el.live;
+	if (!state) {
+		if (live.isConnected) live.remove();
+		return;
+	}
+	const parent = group?.el ?? currentTurn();
+	if (live.parentElement !== parent || live !== parent.lastElementChild) parent.append(live);
+	if (live.dataset.kind !== state.kind) live.dataset.kind = state.kind;
+	if (el.liveLabel.textContent !== state.label) el.liveLabel.textContent = state.label;
+	if (el.liveArg.textContent !== state.arg) el.liveArg.textContent = state.arg;
+	const time = state.since === null ? "" : formatElapsed(Date.now() - state.since);
+	if (el.liveTime.textContent !== time) el.liveTime.textContent = time;
+}
+
+function addNotice(text: string, kind: "notice" | "error" = "notice") {
+	endStream();
+	group = null;
+	currentTurn().append(S.h("div", { class: `msg ${kind}`, role: kind === "error" ? "alert" : null }, text));
+	renderLive();
 }
 
 /** A problem with the user's input: a toast on the canvas, a chat notice in agent-only mode (no toast host there). */
 function reportError(message: string) {
-	if (studioMode() === "agent-only") addNotice(message, "error");
+	if (agentOnly) addNotice(message, "error");
 	else S.toast(message, "error");
 }
 
-function addRunFooter(cost: number | undefined, snapshot: string | null) {
-	const changed = snapshot != null && snapshot !== S.history.current;
-	if (!changed && !cost) return;
+/** Duration, cost, what changed and Revert, in one quiet line under the run's output. */
+function addRunFooter(finished: Run, cost: number | undefined) {
+	const parts: HTMLElement[] = [S.h("span", {}, formatDuration(Date.now() - finished.startedAt))];
+	if (cost) parts.push(S.h("span", {}, formatCost(cost)));
+	if (agentOnly) {
+		const files = changedFiles(finished.steps);
+		if (files.length) {
+			const names = files.slice(0, 3).map(baseName).join(", ");
+			parts.push(
+				S.h(
+					"span",
+					{ class: "run-files", title: files.join("\n") },
+					"Changed ",
+					S.h("code", {}, names),
+					files.length > 3 ? ` +${files.length - 3}` : "",
+				),
+			);
+		}
+	} else {
+		const edits = designEdits(finished.steps);
+		if (edits) parts.push(S.h("span", {}, `${edits} ${edits === 1 ? "edit" : "edits"}`));
+	}
 	const footer = S.h("div", { class: "run-footer" });
-	if (cost) footer.append(S.h("span", {}, `$${cost.toFixed(cost < 0.1 ? 3 : 2)}`));
-	if (changed) {
+	parts.forEach((part, i) => {
+		if (i) footer.append(S.h("span", { class: "run-sep", "aria-hidden": "true" }, "·"));
+		footer.append(part);
+	});
+	const { snapshot } = finished;
+	if (snapshot != null && snapshot !== S.history.current) {
 		footer.append(
 			S.h(
 				"button",
 				{
-					class: "link-btn",
+					type: "button",
+					class: "run-revert",
 					title: "Restore the design as it was before this request (undoable)",
 					onclick: (e: MouseEvent) => {
 						S.applyArtboardHTML(snapshot);
 						S.setSelection([]);
 						S.commit();
-						if (e.target instanceof Element) e.target.replaceWith(S.h("span", {}, "Reverted"));
+						if (e.currentTarget instanceof Element) e.currentTarget.replaceWith(S.h("span", { class: "run-revert-done" }, "Reverted"));
 						S.toast("Reverted the agent's changes. Ctrl+Z brings them back.");
 					},
 				},
-				"Revert these changes",
+				"Revert",
 			),
 		);
 	}
-	append(footer);
+	currentTurn().append(footer);
 }
 
+/** Drops the chat and every reference into it (new chat, transcript redraw). */
+function clearChat() {
+	endStream();
+	for (const n of [...el.feed.children]) if (n !== el.empty && n !== el.noAgent) n.remove();
+	steps.clear();
+	turn = null;
+	group = null;
+	run = null;
+}
+
+/** Rebuilds the chat from the server's transcript (connect, new chat, another tab), grouped like live output. */
 function renderTranscript(items: TranscriptItem[] | undefined) {
-	for (const n of [...el.log.children]) if (n !== el.working && n !== el.empty && n !== el.noAgent) n.remove();
-	toolCards.clear();
-	last = null;
+	clearChat();
 	for (const item of items || []) {
 		if (item.kind === "user") addUser(item.text, item.images);
-		else if (item.kind === "text") addStream("text", item.text ?? "");
-		else if (item.kind === "thinking") addStream("thinking", item.text ?? "");
-		else if (item.kind === "tool") addTool(item);
+		else if (item.kind === "text") addText(item.text ?? "");
+		else if (item.kind === "thinking") addThinking(item.text ?? "", false);
+		else if (item.kind === "tool") addTool(item, false);
 		else if (item.kind === "error") addNotice(item.text ?? "", "error");
 	}
-	last = null;
+	endStream();
 	el.empty.hidden = !!items?.length || !el.noAgent.hidden;
-	scrollDown(true);
+	jumpToLatest();
 }
 
-// ---------- Header & composer ----------
-function renderConfig({ models, model, thinking, thinkingLevels }: AgentSnapshot) {
-	const groups = new Map<string, AgentSnapshot["models"]>();
-	for (const m of models) {
-		let group = groups.get(m.provider);
-		if (!group) {
-			group = [];
-			groups.set(m.provider, group);
-		}
-		group.push(m);
-	}
-	el.model.replaceChildren(
-		...[...groups].map(([provider, group]) =>
-			S.h(
-				"optgroup",
-				{ label: provider },
-				group.map((m) => S.h("option", { value: `${m.provider}/${m.id}` }, `${m.name}${m.vision ? "" : " (can't see images)"}`)),
-			),
-		),
-	);
-	if (model) el.model.value = `${model.provider}/${model.id}`;
-	el.thinking.replaceChildren(...thinkingLevels.map((l) => S.h("option", { value: l }, `Thinking: ${l}`)));
-	el.thinking.value = thinking || "auto";
-	el.thinking.hidden = !thinkingLevels.length;
-	const current = model && models.find((m) => m.provider === model.provider && m.id === model.id);
-	el.visionWarning.hidden = !current || current.vision;
-}
-
+// ---------- Composer ----------
 function setBusy(value: boolean) {
-	busy = value;
-	el.working.hidden = !busy;
-	updateSendButton();
-	if (busy) scrollDown();
+	if (busy !== value) {
+		busy = value;
+		el.panel.toggleAttribute("data-busy", busy);
+		window.clearInterval(ticker);
+		ticker = busy ? window.setInterval(renderLive, 1000) : 0;
+		if (busy) quietSince = Date.now();
+	}
+	updateComposer();
+	renderLive();
 }
 
 /** An agent is connected and can take prompts. */
@@ -434,49 +801,78 @@ function ready() {
 	return snap.connection === "online" && snap.agent !== null && snap.pending !== "agent";
 }
 
-function updateSendButton() {
+/** Why the composer is disabled, or what to type; shown as its placeholder. */
+function placeholder(snap: AgentSnapshot) {
+	if (snap.connection === "connecting") return "Connecting to the agent server…";
+	if (snap.connection === "offline") return "The agent server isn't running";
+	if (snap.connection === "incompatible") return "Update the agent server to continue";
+	if (snap.pending === "agent") return "Starting the agent…";
+	if (!snap.agent) return "Choose an agent to start";
+	if (busy) return "Add to the request while the agent works…";
+	return agentOnly ? "Describe a page or a change…" : "Describe a design or a change…";
+}
+
+function updateComposer() {
 	const hasText = !!el.input.value.trim() || attachments.length > 0;
-	el.send.textContent = busy ? (hasText ? "Steer" : "Stop") : "Send";
-	el.send.classList.toggle("danger", busy && !hasText);
-	el.send.disabled = !ready() || (!busy && !hasText);
-	el.send.title = busy ? (hasText ? "Send this now to redirect the agent while it works" : "Stop the agent") : "Send (Enter)";
+	const canChat = ready();
+	const mode = busy ? (hasText ? "steer" : "stop") : "send";
+	if (el.send.dataset.mode !== mode) {
+		el.send.dataset.mode = mode;
+		el.send.replaceChildren(glyph(mode === "stop" ? "stop" : "send", mode === "stop" ? 14 : 15));
+		const label = { send: "Send (Enter)", steer: "Send to the running agent (Enter)", stop: "Stop the agent" }[mode];
+		el.send.title = label;
+		el.send.setAttribute("aria-label", label);
+	}
+	el.send.disabled = !canChat || (!busy && !hasText);
+	el.steer.hidden = !(canChat && busy && hasText);
+	el.input.disabled = !canChat;
+	el.attach.disabled = !canChat;
+	el.newChat.disabled = !canChat;
+	const text = placeholder(agentStore.getSnapshot());
+	if (el.input.placeholder !== text) el.input.placeholder = text;
 }
 
 function renderContext() {
 	const sel = S.getSelection();
 	el.context.replaceChildren();
 	if (!sel.length) return;
-	const label = sel.length === 1 ? `Selection: ${S.nameOf(sel[0])}` : `Selection: ${sel.length} layers`;
+	const label = sel.length === 1 ? S.nameOf(sel[0]) : `${sel.length} layers`;
 	el.context.append(
 		S.h(
 			"button",
 			{
-				class: `chip${includeSelection ? " on" : ""}`,
+				type: "button",
+				class: "agent-chip",
+				"aria-pressed": String(includeSelection),
 				title: includeSelection
-					? "The agent will focus on the selected layers (click to turn off)"
+					? "The agent will focus on the selected layers (click to leave them out)"
 					: "Click to tell the agent about the selection",
 				onclick: () => {
 					includeSelection = !includeSelection;
 					renderContext();
 				},
 			},
-			S.icon(includeSelection ? "link" : "close", 12),
-			label,
+			S.h("span", { class: "agent-chip-label" }, includeSelection ? "Selection" : "Not sent"),
+			S.h("span", { class: "agent-chip-value" }, label),
 		),
 	);
 }
 
 function renderAttachments() {
+	const shots = attachments.map((a) => ({ src: a.url, caption: "Attachment" }));
 	el.attachments.replaceChildren(
-		...attachments.map((a, i) =>
+		...attachments.map((_, i) =>
 			S.h(
 				"div",
 				{ class: "attachment" },
-				S.h("img", { src: a.url, alt: "Attachment" }),
+				thumbnail(shots, i, "attachment-thumb"),
 				S.h(
 					"button",
 					{
+						type: "button",
+						class: "attachment-remove",
 						title: "Remove",
+						"aria-label": "Remove attachment",
 						onclick: () => {
 							attachments.splice(i, 1);
 							renderAttachments();
@@ -487,7 +883,7 @@ function renderAttachments() {
 			),
 		),
 	);
-	updateSendButton();
+	updateComposer();
 }
 
 async function addAttachments(files: Iterable<File>) {
@@ -506,7 +902,7 @@ async function addAttachments(files: Iterable<File>) {
 
 /** The studio context sent with each prompt (for the model only): the canvas, or the shell's context, plus the brand kit. */
 function contextText() {
-	const lines = studioMode() === "agent-only" ? [promptContext?.() ?? ""] : canvasContext();
+	const lines = agentOnly ? [promptContext?.() ?? ""] : canvasContext();
 	lines.push(brandContext(brandStore.getSnapshot()));
 	return lines.filter(Boolean).join("\n");
 }
@@ -537,12 +933,15 @@ function send() {
 	attachments = [];
 	renderAttachments();
 	autosize();
+	jumpToLatest();
 	if (!busy) setBusy(true);
+	else renderLive();
 }
 
 function autosize() {
 	el.input.style.height = "auto";
-	el.input.style.height = `${Math.min(el.input.scrollHeight, 200)}px`;
+	el.input.style.height = `${Math.min(el.input.scrollHeight, INPUT_MAX_HEIGHT)}px`;
+	el.input.style.overflowY = el.input.scrollHeight > INPUT_MAX_HEIGHT ? "auto" : "hidden";
 }
 
 // ---------- Agent state ----------
@@ -554,42 +953,28 @@ const CONNECTION_TITLES: Record<AgentSnapshot["connection"], string> = {
 };
 
 /** True when the log shows chat items (not just the built-in placeholders). */
-const hasChat = () => [...el.log.children].some((n) => n !== el.working && n !== el.empty && n !== el.noAgent);
+const hasChat = () => [...el.feed.children].some((n) => n !== el.empty && n !== el.noAgent);
 
-/** Renders the header, config, empty states and composer from the agent snapshot (on every change). */
+/** Renders the connection, empty states, vision warning and composer from the agent snapshot (on every change). */
 function renderAgent() {
 	const snap = agentStore.getSnapshot();
-	const prev = shown;
-	if (prev === snap) return;
+	if (shown === snap) return;
 	shown = snap;
 	const online = snap.connection === "online";
-	el.conn.classList.toggle("ok", online);
 	el.conn.dataset.state = snap.connection;
 	el.conn.title = online && snap.harness ? `Connected to ${snap.harness}` : CONNECTION_TITLES[snap.connection];
 	el.offline.hidden = online;
 	if (!online) el.offlineText.textContent = offlineMessage;
-	el.title.textContent = snap.agent?.name || "Agent";
 
 	const noAgent = online && !snap.agent;
 	el.noAgent.hidden = !noAgent;
 	el.empty.hidden = noAgent || hasChat();
-	el.config.style.display = online && snap.agent ? "" : "none"; // .agent-config's display:flex beats [hidden]
-	if (
-		!prev ||
-		prev.models !== snap.models ||
-		prev.model !== snap.model ||
-		prev.thinking !== snap.thinking ||
-		prev.thinkingLevels !== snap.thinkingLevels
-	) {
-		renderConfig(snap);
-	}
+	const model = snap.model && snap.models.find((m) => m.provider === snap.model?.provider && m.id === snap.model.id);
+	el.visionWarning.hidden = !online || !model || model.vision;
 
-	const canChat = ready();
-	el.input.disabled = !canChat;
-	el.attach.disabled = !canChat;
 	if (!online && busy) setBusy(false);
-	updateSendButton();
-	if (canChat && autoSend) send();
+	updateComposer();
+	if (ready() && autoSend) send();
 }
 
 // ---------- Connection ----------
@@ -603,17 +988,17 @@ function onMessage(msg: ServerMessage) {
 			void answerToolCall(msg, studioMode(), S.runAgentTool).then(post);
 			break;
 		case "run_start":
-			runSnapshot = S.history.current;
+			run = { startedAt: Date.now(), snapshot: S.history.current, steps: [] };
 			setBusy(true);
 			break;
 		case "text_delta":
-			addStream("text", msg.delta);
+			addText(msg.delta);
 			break;
 		case "thinking_delta":
-			addStream("thinking", msg.delta);
+			addThinking(msg.delta);
 			break;
 		case "assistant_end":
-			last = null;
+			endStream();
 			break;
 		case "tool_start":
 			addTool(msg);
@@ -621,11 +1006,14 @@ function onMessage(msg: ServerMessage) {
 		case "tool_end":
 			finishTool(msg);
 			break;
-		case "run_end":
+		case "run_end": {
+			endStream();
+			const finished = run;
+			run = null;
 			setBusy(false);
-			addRunFooter(msg.cost, runSnapshot);
-			runSnapshot = null;
+			if (finished) addRunFooter(finished, msg.cost);
 			break;
+		}
 		case "notice":
 			addNotice(msg.text);
 			break;
@@ -645,6 +1033,7 @@ const openWebSocket: OpenSocket = (url, handlers) => {
 };
 
 function connect(projectRef: ProjectRef | undefined) {
+	liveEvents.setProject(projectRef ?? null);
 	socket = createAgentSocket({
 		url: agentUrl,
 		open: openWebSocket,
@@ -655,6 +1044,7 @@ function connect(projectRef: ProjectRef | undefined) {
 		onMessage(msg) {
 			agentStore.dispatch(msg);
 			onMessage(msg);
+			liveEvents.handleMessage(msg);
 		},
 		onIncompatible(otherVersion) {
 			offlineMessage =
@@ -666,6 +1056,7 @@ function connect(projectRef: ProjectRef | undefined) {
 		},
 		onClose() {
 			setBusy(false);
+			liveEvents.handleDisconnect();
 			const wasOnline = agentStore.getSnapshot().connection === "online";
 			offlineMessage = everConnected
 				? "Lost the connection to the agent server. Reconnecting…"
@@ -687,78 +1078,120 @@ S.toggleAgentPanel = (open = !host.classList.contains("agent-open")) => {
 	if (open) requestAnimationFrame(() => el.input.focus());
 };
 
-S.initAgentPanel = (options = {}) => {
-	const agentOnly = studioMode() === "agent-only";
-	promptContext = options.promptContext;
-	const working = S.h("div", { class: "working", hidden: true }, S.h("span", { class: "dots" }), "Working");
-	const empty = S.h(
+function emptyState() {
+	const suggestions = agentOnly ? WEBSITE_SUGGESTIONS : DESIGN_SUGGESTIONS;
+	return S.h(
 		"div",
 		{ class: "agent-empty" },
-		S.h("div", { class: "agent-empty-title" }, S.icon("sparkles", 22), agentOnly ? "What should we build?" : "What should we design?"),
+		S.h("div", { class: "agent-empty-title" }, agentOnly ? "What should we build?" : "What should we design?"),
 		S.h(
 			"p",
-			{},
+			{ class: "agent-empty-text" },
 			agentOnly
-				? "Describe a page or a change. The agent edits the code, looks at the site at several widths and refines it."
-				: "Describe a design or a change. The agent builds it on the canvas, looks at the result and refines it. Every change can be undone.",
+				? "The agent edits the code and checks the site at several widths."
+				: "The agent builds on the canvas and checks its work. Every change can be undone.",
 		),
-		(agentOnly ? WEBSITE_SUGGESTIONS : DESIGN_SUGGESTIONS).map((s) =>
-			S.h(
-				"button",
-				{
-					class: "suggestion",
-					onclick: () => {
-						el.input.value = s;
-						autosize();
-						updateSendButton();
-						el.input.focus();
+		S.h(
+			"div",
+			{ class: "agent-suggestions" },
+			suggestions.map((s) =>
+				S.h(
+					"button",
+					{
+						type: "button",
+						class: "suggestion",
+						onclick: () => {
+							el.input.value = s;
+							autosize();
+							updateComposer();
+							el.input.focus();
+						},
 					},
-				},
-				s,
+					s,
+				),
 			),
 		),
 	);
+}
+
+S.initAgentPanel = (options = {}) => {
+	agentOnly = studioMode() === "agent-only";
+	promptContext = options.promptContext;
+	const liveLabel = S.h("span", { class: "live-label" });
+	const liveArg = S.h("span", { class: "live-arg" });
+	const liveTime = S.h("span", { class: "live-time" });
 	const noAgent = S.h(
 		"div",
-		{ class: "agent-empty agent-no-agent", hidden: true },
-		S.h("div", { class: "agent-empty-title" }, S.icon("sliders", 22), "Choose an agent to start"),
+		{ class: "agent-empty", hidden: true },
+		S.h("div", { class: "agent-empty-title" }, "Choose an agent to start"),
 		S.h(
 			"p",
-			{},
-			"Vermilion designs with the agent you pick: omp, or Claude Agent with your own Anthropic API key. You can switch any time.",
+			{ class: "agent-empty-text" },
+			"Vermilion works with the agent you pick: omp, or Claude Agent with your own Anthropic API key. You can switch any time.",
 		),
-		S.h("button", { type: "button", class: "btn primary", onclick: () => openAgentSettings.emit() }, "Choose an agent"),
+		S.h("button", { type: "button", class: "btn", onclick: () => openAgentSettings.emit() }, "Choose an agent"),
 	);
 	el = {
+		panel: S.$("#agentPanel"),
 		log: S.$("#agentLog"),
+		feed: S.h("div", { class: "agent-feed" }),
+		jump: S.$<HTMLButtonElement>("#agentJump"),
 		input: S.$<HTMLTextAreaElement>("#agentInput"),
 		send: S.$<HTMLButtonElement>("#agentSend"),
+		steer: S.$("#agentSteer"),
 		attach: S.$<HTMLButtonElement>("#agentAttach"),
-		title: S.$("#agentTitle"),
-		config: S.$("#agentConfig"),
-		model: S.$<HTMLSelectElement>("#agentModel"),
-		thinking: S.$<HTMLSelectElement>("#agentThinking"),
+		newChat: S.$<HTMLButtonElement>("#agentNew"),
 		conn: S.$("#agentConn"),
 		context: S.$("#agentContext"),
 		attachments: S.$("#agentAttachments"),
 		offline: S.$("#agentOffline"),
 		offlineText: S.$("#agentOfflineText"),
 		visionWarning: S.$("#agentVision"),
-		working,
-		empty,
+		live: S.h("div", { class: "agent-live", role: "status" }, S.h("span", { class: "step-mark" }), liveLabel, liveArg, liveTime),
+		liveLabel,
+		liveArg,
+		liveTime,
+		empty: emptyState(),
 		noAgent,
 	};
-	el.log.append(el.noAgent, el.empty, el.working);
+	el.feed.append(el.noAgent, el.empty);
+	el.log.append(el.feed);
 
-	S.$("#agentIcon").replaceChildren(S.icon("sparkles", 16));
 	S.$("#agentSettings").replaceChildren(S.icon("sliders", 15));
-	S.$("#agentNew").replaceChildren(S.icon("plus", 15));
+	el.newChat.replaceChildren(S.icon("plus", 15));
 	S.$("#agentClose").replaceChildren(S.icon("close", 15));
-	S.$("#agentAttach").replaceChildren(S.icon("image", 16));
+	el.attach.replaceChildren(S.icon("image", 15));
+	el.jump.append(S.icon("chevronDown", 12));
 	S.$("#agentClose").title = S.tip("Hide the agent", "toggle-agent");
 	host = S.$(":has(> #agentPanel)");
-	if (agentOnly) el.input.placeholder = "Describe a page or a change… (paste or drop reference images)";
-	else S.$("#agentToggle").prepend(S.icon("agent", 16));
+	if (!agentOnly) S.$("#agentToggle").prepend(S.icon("agent", 16));
+
+	el.log.addEventListener(
+		"scroll",
+		() => {
+			stick = distanceFromBottom() < 24;
+			el.jump.hidden = stick;
+		},
+		{ passive: true },
+	);
+	el.log.addEventListener(
+		"wheel",
+		(e) => {
+			if (e.deltaY < 0) stick = false;
+		},
+		{ passive: true },
+	);
+	new ResizeObserver(follow).observe(el.feed);
+	// Expanding or collapsing keeps the clicked row in place; afterwards the log follows only if still at the bottom.
+	el.feed.addEventListener("click", (e) => {
+		if (!(e.target instanceof Element && e.target.closest(".activity-head, .thought-head, .step-head"))) return;
+		holdFollowUntil = performance.now() + 300;
+		window.setTimeout(() => {
+			stick = distanceFromBottom() < 24;
+			follow();
+		}, 320);
+	});
+	el.jump.addEventListener("click", jumpToLatest);
 
 	el.send.addEventListener("click", send);
 	el.input.addEventListener("keydown", (e) => {
@@ -769,7 +1202,7 @@ S.initAgentPanel = (options = {}) => {
 	});
 	el.input.addEventListener("input", () => {
 		autosize();
-		updateSendButton();
+		updateComposer();
 	});
 	el.input.addEventListener("paste", (e) => {
 		const files = [...(e.clipboardData?.items ?? [])]
@@ -781,16 +1214,23 @@ S.initAgentPanel = (options = {}) => {
 			void addAttachments(files);
 		}
 	});
-	const composer = S.$(".agent-composer");
+	const composer = S.$("#agentComposer");
 	composer.addEventListener("dragover", (e) => {
-		if ([...(e.dataTransfer?.types ?? [])].includes("Files")) e.preventDefault();
+		if ([...(e.dataTransfer?.types ?? [])].includes("Files")) {
+			e.preventDefault();
+			composer.classList.add("drop");
+		}
+	});
+	composer.addEventListener("dragleave", (e) => {
+		if (!(e.relatedTarget instanceof Node && composer.contains(e.relatedTarget))) composer.classList.remove("drop");
 	});
 	composer.addEventListener("drop", (e) => {
 		e.preventDefault();
+		composer.classList.remove("drop");
 		void addAttachments([...(e.dataTransfer?.files ?? [])]);
 	});
 	el.attach.addEventListener("click", async () => addAttachments(await S.pickFiles("image/*", true)));
-	S.$("#agentNew").addEventListener("click", () => {
+	el.newChat.addEventListener("click", () => {
 		if (!ready()) return;
 		post({ type: "new_chat" });
 		attachments = [];
@@ -799,16 +1239,12 @@ S.initAgentPanel = (options = {}) => {
 	S.$("#agentSettings").addEventListener("click", () => openAgentSettings.emit());
 	S.$("#agentClose").addEventListener("click", () => S.toggleAgentPanel(false));
 	document.getElementById("agentToggle")?.addEventListener("click", () => S.toggleAgentPanel());
-	el.model.addEventListener("change", () => {
-		const [provider, ...rest] = el.model.value.split("/");
-		post({ type: "set_model", provider, id: rest.join("/") });
-	});
-	el.thinking.addEventListener("change", () => post({ type: "set_thinking", level: el.thinking.value }));
 
 	if (!agentOnly) {
 		S.on("selection", renderContext);
 		renderContext();
 	}
+	autosize();
 	S.toggleAgentPanel(S.settings.agentOpen);
 
 	const search = window.location.search;
