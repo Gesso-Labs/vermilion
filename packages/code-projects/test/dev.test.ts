@@ -4,6 +4,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { DevServer } from "@design-studio/workspace";
+import { createDevRunner, type DevChange, MAX_LOG_EVENT_LINES } from "../src/dev.ts";
 import { createCodeProjects } from "../src/index.ts";
 
 const FAKE_DEV = path.join(import.meta.dir, "fixtures", "fake-dev.ts");
@@ -116,5 +117,104 @@ describe("dev servers", () => {
 		await code.dev.stop(dir);
 		expect((await starting).state).toBe("stopped");
 		expect(code.dev.status(dir).state).toBe("stopped");
+	});
+});
+
+describe("dev server events", () => {
+	const runner = createDevRunner({
+		portRange: [4660, 4679],
+		installCommand: [process.execPath, FAKE_INSTALL],
+		devCommand: (port) => [process.execPath, FAKE_DEV, String(port)],
+		compileHintMs: 300,
+		settledGraceMs: 0,
+	});
+	let dir: string;
+	beforeEach(async () => {
+		dir = await mkdtemp(path.join(tmpdir(), "vermilion-dev-events-"));
+		await writeFile(path.join(dir, "package.json"), JSON.stringify({ name: "site" }));
+	});
+	afterEach(async () => {
+		await runner.stopAll();
+		await rm(dir, { recursive: true, force: true });
+	});
+
+	/** Every change heard so far; `until` waits for the first one after the last match that satisfies `check`. */
+	function listen() {
+		const heard: DevChange[] = [];
+		let from = 0;
+		let wake: (() => void) | null = null;
+		const off = runner.events(dir, (change) => {
+			heard.push(change);
+			wake?.();
+		});
+		return {
+			heard,
+			off,
+			async until(check: (change: DevChange) => boolean): Promise<DevChange> {
+				for (;;) {
+					const at = heard.findIndex((c, i) => i >= from && check(c));
+					if (at >= 0) {
+						from = at + 1;
+						return heard[at] as DevChange;
+					}
+					const { promise, resolve } = Promise.withResolvers<void>();
+					wake = resolve;
+					await promise;
+				}
+			},
+		};
+	}
+
+	const print = async (url: string, lines: string[]) => {
+		await (await fetch(`${url}/print`, { method: "POST", body: lines.join("\n") })).text();
+	};
+	const compileState = (state: string) => (c: DevChange) => c.kind === "compile" && c.state === state;
+
+	test("state changes at once, output in batches, the compiler from the output", async () => {
+		const events = listen();
+		const url = await runner.ensure(dir);
+		const states = events.heard.flatMap((c) => (c.kind === "dev" ? [c.state] : []));
+		expect(states).toEqual(["installing", "starting", "running"]);
+		const running = events.heard.find((c) => c.kind === "dev" && c.state === "running");
+		expect(running).toEqual({ kind: "dev", state: "running", url, error: null });
+		// The install's output was sent before the server's state moved on.
+		const installed = events.heard.findIndex((c) => c.kind === "log" && c.lines.includes("installed"));
+		expect(installed).toBeGreaterThanOrEqual(0);
+		expect(installed).toBeLessThan(events.heard.findIndex((c) => c.kind === "dev" && c.state === "starting"));
+
+		await print(url, ["⨯ ./app/page.tsx:3:5", "Error: Unexpected token", "> 3 |   <p>"]);
+		const error = await events.until(compileState("error"));
+		expect(error).toEqual({ kind: "compile", state: "error", message: "Unexpected token", file: "app/page.tsx", line: 3 });
+		expect(runner.compile(dir)).toEqual({ state: "error", message: "Unexpected token", file: "app/page.tsx", line: 3 });
+		// The lines that explain it came first.
+		const errorAt = events.heard.indexOf(error);
+		expect(events.heard.slice(0, errorAt).some((c) => c.kind === "log" && c.lines.includes("Error: Unexpected token"))).toBe(true);
+
+		// A source change shows the rebuild until the server reports it.
+		runner.sourceChanged(dir);
+		await events.until(compileState("compiling"));
+		await print(url, ["✓ Compiled in 12ms"]);
+		await events.until(compileState("ok"));
+
+		// When the server reports nothing, the state goes back to what it last reported.
+		await print(url, ["⨯ Error: boom"]);
+		await events.until(compileState("error"));
+		runner.sourceChanged(dir);
+		await events.until(compileState("compiling"));
+		expect(await events.until((c) => c.kind === "compile")).toMatchObject({ state: "error", message: "boom" });
+
+		// Output comes in batches of at most 50 lines, in order.
+		const lines = Array.from({ length: 120 }, (_, i) => `line ${i}`);
+		await print(url, lines);
+		await events.until((c) => c.kind === "log" && c.lines.includes("line 119"));
+		const logged = events.heard.flatMap((c) => (c.kind === "log" ? c.lines : [])).filter((l) => l.startsWith("line "));
+		expect(logged).toEqual(lines);
+		expect(Math.max(...events.heard.map((c) => (c.kind === "log" ? c.lines.length : 0)))).toBeLessThanOrEqual(MAX_LOG_EVENT_LINES);
+
+		await runner.stop(dir);
+		expect(await events.until((c) => c.kind === "dev")).toEqual({ kind: "dev", state: "stopped", url: null, error: null });
+		// Stopping forgets the compiler's error.
+		expect(await events.until((c) => c.kind === "compile")).toMatchObject({ state: "ok", message: null });
+		events.off();
 	});
 });

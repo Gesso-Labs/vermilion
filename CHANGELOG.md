@@ -26,12 +26,16 @@ All notable changes to this project are documented here. The format follows [Kee
 - Website projects: real Next.js + Tailwind CSS projects created from a Landing page or Blank template. Vermilion runs each project's dev server and shows it live in Mobile, Tablet and Desktop frames, with pages, files and a code dock that saves to disk.
 - Agent code tools for websites: read, write and edit files, list pages, screenshot routes at several widths and run checks, all kept inside the project. Website thumbnails are rendered from the running site.
 - Home asks "What do you want to make?" and starts a project with the prompt; format cards show small visual previews, with more formats (YouTube thumbnail, LinkedIn banner, email header, business card) and website templates.
+- The website editor is live: the file tree, page list, dev server and preview follow every change the agent, you or another program makes. The preview shows setup steps, an "Updating" bar and compile errors with a link to the line and "Ask the agent to fix it".
+- Website projects put the agent on the left and switch the main area between Preview and Code (Alt+1 / Alt+2); the code dock is gone.
 
 ### Changed
 
 - The editor engine is now strict TypeScript.
 - The agent server accepts the studio from any `localhost` port by default (`STUDIO_ORIGINS` pins explicit origins).
 - `apps/agent-server` is now `apps/server` (`@design-studio/server`): it serves the workspace API next to the agent WebSocket.
+- The agent panel is calmer: the agent's steps are grouped into one line with a summary, thinking is collapsed to "Thought for N s", screenshots show as thumbnails, and each run ends with one line of time, cost and changes. The model and effort live in a small popover in the panel header, and messages typed during a run steer it.
+- Parallel edits by the agent to the same file no longer fail with "changed elsewhere".
 - The showcase project files moved from `docs/designs` to `examples/designs`.
 
 ## [0.1.0] - 2026-11-25

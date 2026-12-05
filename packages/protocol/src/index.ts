@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export const ImageData = z.object({
 	/** Base64 without the `data:` prefix. */
@@ -136,6 +136,51 @@ export const StateMessage = z.object({
 });
 export type StateMessage = z.infer<typeof StateMessage>;
 
+/** Repeated here (not imported) so the protocol stays independent of @design-studio/workspace. */
+const ProjectRefShape = z.object({ workspaceId: z.string(), projectId: z.string() });
+
+/**
+ * Live updates for an open website project. The server watches the project folder (ignoring node_modules,
+ * .next, .git and .vermilion), batches changes for ~150 ms and pushes them to every tab with that project open.
+ */
+export const ProjectEvent = z.object({
+	type: z.literal("project_event"),
+	project: ProjectRefShape,
+	event: z.discriminatedUnion("kind", [
+		/** Files were created, changed or removed (POSIX paths relative to the project). `by: "agent"` when an agent code tool did it. */
+		z.object({
+			kind: z.literal("files"),
+			added: z.array(z.string()),
+			changed: z.array(z.string()),
+			removed: z.array(z.string()),
+			by: z.enum(["agent", "user", "external"]),
+		}),
+		/** The route list changed (a page file was added, renamed or removed). */
+		z.object({ kind: z.literal("pages"), pages: z.array(z.object({ route: z.string(), file: z.string() })) }),
+		/** The dev server's state changed (same shape as the workspace API's DevServer, minus the log). */
+		z.object({
+			kind: z.literal("dev"),
+			state: z.enum(["stopped", "installing", "starting", "running", "failed"]),
+			url: z.string().nullable(),
+			error: z.string().nullable(),
+		}),
+		/**
+		 * The dev server's compiler: "compiling" while Next rebuilds after a change, "ok" when the latest build
+		 * succeeded, "error" with the first error (and its file/line when the compiler reported one).
+		 */
+		z.object({
+			kind: z.literal("compile"),
+			state: z.enum(["compiling", "ok", "error"]),
+			message: z.string().nullable(),
+			file: z.string().nullable(),
+			line: z.number().int().nullable(),
+		}),
+		/** New lines of dev-server output (for the log drawer), at most 50 per event. */
+		z.object({ kind: z.literal("log"), lines: z.array(z.string()).max(50) }),
+	]),
+});
+export type ProjectEvent = z.infer<typeof ProjectEvent>;
+
 export const ServerMessage = z.discriminatedUnion("type", [
 	StateMessage,
 	/** Asks the studio to run a design tool; answered with a `tool_result`. */
@@ -162,6 +207,8 @@ export const ServerMessage = z.discriminatedUnion("type", [
 	}),
 	z.object({ type: z.literal("notice"), text: z.string() }),
 	z.object({ type: z.literal("error"), message: z.string() }),
+	/** Live changes in the project the tab has open (see `set_project`); sent only to tabs that have it open. */
+	ProjectEvent,
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
 

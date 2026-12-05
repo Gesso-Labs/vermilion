@@ -31,11 +31,14 @@ Your work lives in workspaces: folders on your computer (`~/Vermilion` by defaul
 
 ## Websites
 
-A website is a real Next.js + Tailwind CSS project in your workspace. Vermilion runs its dev server and shows it live at mobile, tablet and desktop widths; ask the agent to build or change it and it edits the code, screenshots the result at several widths, checks it and refines. Edit the files yourself in the code dock any time.
+A website is a real Next.js + Tailwind CSS project in your workspace. Vermilion runs its dev server and shows it live at mobile, tablet and desktop widths; ask the agent to build or change it and it edits the code, screenshots the result at several widths, checks it and refines.
 
-|                                                                   |                                                                    |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
-| ![Website editor](docs/screenshots/website/01-editor-desktop.png) | ![All three viewports](docs/screenshots/website/02-editor-all.png) |
+The editor follows the agent as it works. The agent sits on the left; switch the main area between **Preview** and **Code**. The file tree marks the file the agent is editing, new files slide in, the preview shows when it's rebuilding and catches errors with a link to the exact line and an "Ask the agent to fix it" button. Edit the files yourself in the Code view any time.
+
+|                                                                    |                                                                                     |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| ![Website editor](docs/screenshots/website/01-editor-desktop.png)  | ![Code view while the agent works](docs/screenshots/website/08-code-view.png)       |
+| ![All three viewports](docs/screenshots/website/02-editor-all.png) | ![A compile error with a fix button](docs/screenshots/website/06-compile-error.png) |
 
 ## First run
 

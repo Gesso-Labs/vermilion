@@ -242,6 +242,28 @@ describe("code_edit_file", () => {
 		code.readFile = async (dir, path) => ({ ...(await readFile(dir, path)), updatedAt: "2025-01-01T00:00:00.000Z" });
 		await expect(run("code_edit_file", { path: "app/page.tsx", old_string: "<p>", new_string: "<p >" })).rejects.toThrow("stale");
 	});
+
+	test("parallel edits of one file all apply, each on what the previous one wrote", async () => {
+		const { run, files, writes } = setup("website", { "app/page.tsx": PAGE, "app/other.tsx": PAGE });
+		const outs = await Promise.all([
+			run("code_edit_file", { path: "app/page.tsx", old_string: "<h1>Hello</h1>", new_string: "<h1>One</h1>" }),
+			run("code_edit_file", { path: "app/page.tsx", old_string: "<p>Hello</p>", new_string: "<p>Two</p>" }),
+			run("code_edit_file", { path: "app/page.tsx", old_string: "<main>", new_string: '<main id="three">' }),
+			run("code_edit_file", { path: "app/other.tsx", old_string: "<h1>Hello</h1>", new_string: "<h1>Other</h1>" }),
+		]);
+		expect(outs.map((o) => o.text.split("\n")[0])).toEqual([
+			"Edited app/page.tsx: replaced 1 occurrence.",
+			"Edited app/page.tsx: replaced 1 occurrence.",
+			"Edited app/page.tsx: replaced 1 occurrence.",
+			"Edited app/other.tsx: replaced 1 occurrence.",
+		]);
+		expect(files.get("app/page.tsx")).toBe(
+			PAGE.replace("<h1>Hello</h1>", "<h1>One</h1>").replace("<p>Hello</p>", "<p>Two</p>").replace("<main>", '<main id="three">'),
+		);
+		expect(files.get("app/other.tsx")).toBe(PAGE.replace("<h1>Hello</h1>", "<h1>Other</h1>"));
+		// Each edit was checked against the version the previous one left.
+		expect(new Set(writes.filter((w) => w.path === "app/page.tsx").map((w) => w.baseUpdatedAt)).size).toBe(3);
+	});
 });
 
 describe("files and pages", () => {

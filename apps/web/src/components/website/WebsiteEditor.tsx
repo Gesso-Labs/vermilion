@@ -1,30 +1,41 @@
 "use client";
 
 import type { StartOptions } from "@design-studio/editor-engine";
-import type { FileList, PageList, Project } from "@design-studio/workspace";
-import { AnimatePresence } from "motion/react";
-import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { agentUrlForServerOverride, listFiles, listPages, openWorkspace, renameProject } from "@/lib/api";
+import type { Project } from "@design-studio/workspace";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import {
+	type CSSProperties,
+	memo,
+	type PointerEvent as ReactPointerEvent,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useEffectEvent,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { agentUrlForServerOverride, openWorkspace, renameProject } from "@/lib/api";
 import { AgentSettingsDialog } from "../agent/AgentSettingsDialog";
-import { AgentStatusBadge } from "../agent/AgentStatusBadge";
 import { StudioEngineProvider, StudioUiProvider, useAgentSnapshot, useStudio, useStudioUi } from "../engine/StudioEngine";
 import { AgentPanel } from "../studio/AgentPanel";
 import { HomeLink, ProjectNameField } from "../studio/ProjectTitle";
 import { RefreshIcon } from "../ui/icons";
 import { CommandPalette, type PaletteAction, type PaletteGroup, useCommandPaletteShortcut } from "../workspace/CommandPalette";
 import { Segmented } from "../workspace/Segmented";
-import { CodeDock, type CodeDockHandle, MIN_CODE_HEIGHT } from "./CodeDock";
-import { DevServerPill, LogDrawer, StageMessage } from "./DevServerViews";
+import { AgentActivityStrip, ChangedFilesChip } from "./AgentActivityStrip";
+import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
+import { CompileBar, CompileErrorOverlay, DevServerPill, LogDrawer, StageMessage } from "./DevServerViews";
+import { type CompileState, type FileEntry, isConfigFile, type LiveEvent, type SitePage } from "./live";
 import { PreviewStage } from "./PreviewStage";
-import { FilesPanel, isDynamicRoute, PagesPanel } from "./SitePanels";
+import { FilesPanel, isDynamicRoute, ProjectPanel } from "./SitePanels";
+import { useAgentActivity } from "./useAgentActivity";
 import { useDevServer } from "./useDevServer";
+import { useSiteFiles } from "./useSiteFiles";
 import { describeViewport, isViewport, VIEWPORT_OPTIONS, type Viewport } from "./viewports";
 import "../workspace/editor.css";
 import "../workspace/workspace.css";
 import "./website.css";
-
-type FileEntry = FileList["files"][number];
-type SitePage = PageList["pages"][number];
 
 /** What the agent's prompts say about the editor (read at send time). */
 interface PromptState {
@@ -35,8 +46,9 @@ interface PromptState {
 }
 
 /**
- * The editor of a website project: the project's own Next.js dev server in device frames, its pages and files, a code
- * panel and the agent (the editor engine in agent-only mode, with the code tools working on this project).
+ * The editor of a website project: the agent on the left (the editor engine in agent-only mode, with the code tools
+ * working on this project), and either the project's own Next.js dev server in device frames (Preview) or its
+ * structure, files and an editor (Code).
  */
 export function WebsiteEditor({ project, onStartError }: { project: Project; onStartError(err: unknown): void }) {
 	const promptState = useRef<PromptState>({ route: "/", viewport: "desktop", pageFile: null, openPath: null });
@@ -48,7 +60,7 @@ export function WebsiteEditor({ project, onStartError }: { project: Project; onS
 			promptContext: () => {
 				const { route, viewport, pageFile, openPath } = promptState.current;
 				const page = pageFile ? `${route} (${pageFile})` : route;
-				const code = openPath ? ` ${openPath} is open in the code panel.` : "";
+				const code = openPath ? ` ${openPath} is open in the code view.` : "";
 				return `The open project is a website (Next.js App Router, Tailwind CSS, TypeScript). The user is looking at the page ${page} in the preview at ${describeViewport(viewport)}.${code}`;
 			},
 		}),
@@ -63,26 +75,35 @@ export function WebsiteEditor({ project, onStartError }: { project: Project; onS
 	);
 }
 
-/** The agent panel's markup, owned by the engine once it starts: rendered once, never with other content. */
+/** The agent panel's markup, owned by the engine once it starts: React renders it once (only its context chip changes). */
 const AgentPanelIsland = memo(AgentPanel);
 
 const PREFS_KEY = "vermilion.website";
 
+/** The main area shows the site in device frames, or the project's code. */
+type View = "preview" | "code";
+const VIEW_OPTIONS: readonly { value: View; label: string }[] = [
+	{ value: "preview", label: "Preview" },
+	{ value: "code", label: "Code" },
+];
+
+const AGENT_WIDTH = { min: 360, max: 480, initial: 400 };
+
 interface Prefs {
 	viewport: Viewport;
-	codeOpen: boolean;
-	codeHeight: number;
+	view: View;
+	agentWidth: number;
 }
 
 function readPrefs(): Prefs {
-	const prefs: Prefs = { viewport: "desktop", codeOpen: false, codeHeight: 300 };
+	const prefs: Prefs = { viewport: "desktop", view: "preview", agentWidth: AGENT_WIDTH.initial };
 	try {
 		const saved: unknown = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null");
 		if (typeof saved !== "object" || saved === null) return prefs;
 		if ("viewport" in saved && isViewport(saved.viewport)) prefs.viewport = saved.viewport;
-		if ("codeOpen" in saved && typeof saved.codeOpen === "boolean") prefs.codeOpen = saved.codeOpen;
-		if ("codeHeight" in saved && typeof saved.codeHeight === "number" && Number.isFinite(saved.codeHeight)) {
-			prefs.codeHeight = Math.max(MIN_CODE_HEIGHT, saved.codeHeight);
+		if ("view" in saved && (saved.view === "preview" || saved.view === "code")) prefs.view = saved.view;
+		if ("agentWidth" in saved && typeof saved.agentWidth === "number" && Number.isFinite(saved.agentWidth)) {
+			prefs.agentWidth = Math.min(AGENT_WIDTH.max, Math.max(AGENT_WIDTH.min, saved.agentWidth));
 		}
 	} catch {
 		// Unreadable preferences: use the defaults.
@@ -90,12 +111,89 @@ function readPrefs(): Prefs {
 	return prefs;
 }
 
-/** Changes the agent's edits can make that hot reload may not pick up: routes, files added or removed, config. */
-function siteSignature(pages: SitePage[], files: FileEntry[]): string {
-	const config = files.filter((f) => /^(package\.json|tsconfig\.json|(next|postcss)\.config\.\w+)$/.test(f.path));
-	return [pages.map((p) => p.route).join(","), files.map((f) => f.path).join(","), config.map((f) => `${f.path}:${f.size}`).join(",")].join(
-		"|",
+/** After a config file changed, the preview reloads once the dev server rebuilt (or after this long without news). */
+const CONFIG_RELOAD_MS = 2500;
+/** A rebuild that finishes this long after an agent edit is that edit's hot reload ("Updated"). */
+const EDIT_BEFORE_RELOAD_MS = 10_000;
+/** The agent's edit can be reported up to this long after the rebuild it caused (the watcher batches changes). */
+const RELOAD_BEFORE_EDIT_MS = 1500;
+/** How long the "files changed" chip stays in the preview after the agent's latest change. */
+const CHANGES_CHIP_MS = 5000;
+
+const IDLE_COMPILE: CompileState = { state: "ok", message: null, file: null, line: null };
+
+/** Quick rebuilds still show "Updating…" this long, so it reads as a step rather than a flicker. */
+const MIN_COMPILING_MS = 700;
+
+/** `active`, held true for at least `ms` once it turns true. */
+function useHeld(active: boolean, ms: number): boolean {
+	const [held, setHeld] = useState(active);
+	const since = useRef(0);
+	useEffect(() => {
+		if (active) {
+			since.current = Date.now();
+			setHeld(true);
+			return;
+		}
+		const timer = window.setTimeout(() => setHeld(false), Math.max(0, since.current + ms - Date.now()));
+		return () => window.clearTimeout(timer);
+	}, [active, ms]);
+	return held;
+}
+
+/** How long "Updated" stays on the frames. */
+const UPDATED_MS = 1800;
+
+/** True for `ms` after `key` changes (not initially). */
+function useFlag(key: number, ms: number): boolean {
+	const [on, setOn] = useState(false);
+	useEffect(() => {
+		if (key === 0) return;
+		setOn(true);
+		const timer = window.setTimeout(() => setOn(false), ms);
+		return () => window.clearTimeout(timer);
+	}, [key, ms]);
+	return on;
+}
+
+/** Whether the agent panel shows: the engine toggles `.agent-open` on the panel's parent (`host`). */
+function useAgentPanelOpen(host: RefObject<HTMLElement | null>): boolean {
+	const [open, setOpen] = useState(false);
+	useEffect(() => {
+		const el = host.current;
+		if (!el) return;
+		const read = () => setOpen(el.classList.contains("agent-open"));
+		read();
+		const observer = new MutationObserver(read);
+		observer.observe(el, { attributes: true, attributeFilter: ["class"] });
+		return () => observer.disconnect();
+	}, [host]);
+	return open;
+}
+
+/** The agent toggle's icon: a window with its left panel. */
+function PanelLeftIcon() {
+	return (
+		<svg
+			width={16}
+			height={16}
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth={1.5}
+			aria-hidden="true"
+			focusable="false"
+		>
+			<rect x="3.75" y="4.75" width="16.5" height="14.5" rx="2.25" />
+			<path d="M9.25 4.75v14.5" />
+		</svg>
 	);
+}
+
+/** The prompt "Ask the agent to fix it" sends. */
+function fixPrompt({ message, file, line }: CompileState): string {
+	const where = file ? ` in ${file}${line ? ` at line ${line}` : ""}` : "";
+	return `The site doesn't compile. Fix this error${where}, then check the page again:\n\n${message ?? "(Next.js gave no message; check the dev server log.)"}`;
 }
 
 function WebsiteWorkspace({ project, promptState }: { project: Project; promptState: RefObject<PromptState> }) {
@@ -104,110 +202,176 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	const ui = useStudioUi();
 	const { openSettings } = ui;
 	const snapshot = useAgentSnapshot();
-	const codeRef = useRef<CodeDockHandle>(null);
+	const codeRef = useRef<CodeEditorHandle>(null);
+	const editorRef = useRef<HTMLDivElement>(null);
+	const agentOpen = useAgentPanelOpen(editorRef);
 
 	const [name, setName] = useState(project.name);
 	const [prefs, setPrefs] = useState(readPrefs);
 	const [route, setRoute] = useState("/");
 	const [reloadKey, setReloadKey] = useState(0);
+	const [flashKey, setFlashKey] = useState(0);
 	const [openPath, setOpenPath] = useState<string | null>(null);
 	const [logOpen, setLogOpen] = useState(false);
-	const [pages, setPages] = useState<SitePage[] | null>(null);
-	const [files, setFiles] = useState<FileEntry[] | null>(null);
-	const [siteError, setSiteError] = useState<string | null>(null);
-	const dev = useDevServer(workspaceId, projectId, logOpen);
+	const [compile, setCompile] = useState<CompileState>(IDLE_COMPILE);
+	/** Files the agent changed lately, for the preview's chip (newest last). */
+	const [agentChanges, setAgentChanges] = useState<string[]>([]);
+	// Online, the server pushes the project's changes; otherwise the editor falls back to asking.
+	const live = snapshot?.connection === "online";
+	const site = useSiteFiles(workspaceId, projectId);
+	const { files, pages } = site;
+	const dev = useDevServer(workspaceId, projectId, logOpen, live);
+	const activity = useAgentActivity(studio);
 	const running = dev.server?.state === "running" && dev.server.url ? dev.server.url : null;
+	const compiling = useHeld(compile.state === "compiling", MIN_COMPILING_MS);
+	const updated = useFlag(flashKey, UPDATED_MS);
+	// A landed update wins over a rebuild still shown for its minimum time (or started by the agent's next check).
+	const previewStatus = updated ? "updated" : compiling ? "compiling" : null;
 
-	const { viewport, codeOpen, codeHeight } = prefs;
+	const { viewport, view, agentWidth } = prefs;
 	useEffect(() => {
 		localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 	}, [prefs]);
 	const setViewport = useCallback((v: Viewport) => setPrefs((p) => ({ ...p, viewport: v })), []);
-	const setCodeHeight = useCallback((h: number) => setPrefs((p) => ({ ...p, codeHeight: h })), []);
+	const setView = useCallback((v: View) => setPrefs((p) => ({ ...p, view: v })), []);
 
 	const pageFile = pages?.find((p) => p.route === route)?.file ?? null;
 	useEffect(() => {
-		promptState.current = { route, viewport, pageFile, openPath };
-	}, [promptState, route, viewport, pageFile, openPath]);
-
-	/** Reloads pages and files; resolves with their signature (null when they couldn't be read). */
-	const refreshSite = useCallback(async (): Promise<string | null> => {
-		try {
-			const [nextPages, nextFiles] = await Promise.all([listPages(workspaceId, projectId), listFiles(workspaceId, projectId)]);
-			setPages(nextPages);
-			setFiles(nextFiles);
-			setSiteError(null);
-			return siteSignature(nextPages, nextFiles);
-		} catch (err) {
-			setSiteError(err instanceof Error ? err.message : String(err));
-			return null;
-		}
-	}, [workspaceId, projectId]);
-
-	const signature = useRef<string | null>(null);
-	useEffect(() => {
-		void refreshSite().then((s) => {
-			signature.current = s;
-		});
-	}, [refreshSite]);
+		promptState.current = { route, viewport, pageFile, openPath: view === "code" ? openPath : null };
+	}, [promptState, route, viewport, pageFile, openPath, view]);
 
 	// The previewed page was deleted: go back to the home page.
 	useEffect(() => {
 		if (pages && !pages.some((p) => p.route === route) && pages.some((p) => p.route === "/")) setRoute("/");
 	}, [pages, route]);
 
+	// The Code view opens on the current page's file until the user picks one.
+	useEffect(() => {
+		if (view === "code" && openPath === null && pages) setOpenPath(pageFile ?? "app/page.tsx");
+	}, [view, openPath, pages, pageFile]);
+
 	const reloadPreview = useCallback(() => setReloadKey((k) => k + 1), []);
 
+	/** Shows `path` in the Code view (at `line`, 1-based, when given). */
 	const showCode = useCallback(
-		(path?: string) => {
-			setPrefs((p) => ({ ...p, codeOpen: true }));
-			if (path) setOpenPath(path);
-			else setOpenPath((current) => current ?? pageFile ?? "app/page.tsx");
+		(path: string, line: number | null = null) => {
+			setView("code");
+			setOpenPath(path);
+			// Once the view is shown: a hidden editor can't scroll to a line.
+			if (line !== null) requestAnimationFrame(() => codeRef.current?.reveal(path, line));
 		},
-		[pageFile],
+		[setView],
 	);
-	const toggleCode = useCallback(() => {
-		if (codeOpen) setPrefs((p) => ({ ...p, codeOpen: false }));
-		else showCode();
-	}, [codeOpen, showCode]);
+	const showFile = useCallback((path: string) => showCode(path), [showCode]);
 
-	// The dock reopens from preferences with no file chosen: open the current page's file.
-	useEffect(() => {
-		if (codeOpen && openPath === null && pages) setOpenPath(pageFile ?? "app/page.tsx");
-	}, [codeOpen, openPath, pages, pageFile]);
+	/** A page picked in the Code view's structure: its file opens, and the preview follows. */
+	const openPage = useCallback(
+		(next: string) => {
+			setRoute(next);
+			const file = pages?.find((p) => p.route === next)?.file;
+			if (file) setOpenPath(file);
+		},
+		[pages],
+	);
 
-	// After each agent run: refresh pages, files and the open file; reload the preview when the run changed what hot
-	// reload may miss (routes, added or removed files, config).
-	useEffect(() => {
-		if (!studio) return;
-		let busy = studio.agent.getSnapshot().busy;
-		return studio.agent.subscribe(() => {
-			const now = studio.agent.getSnapshot().busy;
-			if (busy && !now) {
-				const before = signature.current;
-				void refreshSite().then(async (after) => {
-					signature.current = after ?? before;
-					await codeRef.current?.reloadIfClean();
-					if (after !== null && before !== null && after !== before) window.setTimeout(reloadPreview, 1200);
-				});
+	// Live project events. An agent edit that hot-reloads flashes "Updated" on the frames; a config change reloads them.
+	// The watcher batches file changes, so Next's rebuild can finish before or after the agent's `files` event arrives:
+	// whichever comes second pairs with the first if it is recent enough.
+	const lastAgentEdit = useRef(0);
+	const lastHotReload = useRef(0);
+	const configReload = useRef<number | undefined>(undefined);
+	const changesTimer = useRef<number | undefined>(undefined);
+	useEffect(
+		() => () => {
+			window.clearTimeout(configReload.current);
+			window.clearTimeout(changesTimer.current);
+		},
+		[],
+	);
+	const onProjectEvent = useEffectEvent((event: LiveEvent) => {
+		switch (event.kind) {
+			case "files": {
+				site.applyFiles(event);
+				const touched = [...event.added, ...event.changed, ...event.removed];
+				if (openPath && touched.includes(openPath)) void codeRef.current?.diskChanged(openPath);
+				if (event.by === "agent") {
+					if (Date.now() - lastHotReload.current < RELOAD_BEFORE_EDIT_MS) {
+						lastHotReload.current = 0;
+						setFlashKey((k) => k + 1);
+					} else {
+						lastAgentEdit.current = Date.now();
+					}
+					const edited = [...event.added, ...event.changed];
+					if (edited.length > 0) {
+						setAgentChanges((prev) => [...prev.filter((p) => !edited.includes(p)), ...edited]);
+						window.clearTimeout(changesTimer.current);
+						changesTimer.current = window.setTimeout(() => setAgentChanges([]), CHANGES_CHIP_MS);
+					}
+				}
+				if (touched.some(isConfigFile)) {
+					window.clearTimeout(configReload.current);
+					configReload.current = window.setTimeout(reloadPreview, CONFIG_RELOAD_MS);
+				}
+				break;
 			}
-			busy = now;
-		});
-	}, [studio, refreshSite, reloadPreview]);
+			case "pages":
+				site.setPages(event.pages);
+				break;
+			case "dev":
+				dev.applyState(event);
+				break;
+			case "log":
+				dev.appendLog(event.lines);
+				break;
+			case "compile": {
+				const { kind: _, ...next } = event;
+				if (next.state === "ok" && compile.state === "compiling") {
+					if (Date.now() - lastAgentEdit.current < EDIT_BEFORE_RELOAD_MS) {
+						lastAgentEdit.current = 0;
+						setFlashKey((k) => k + 1);
+					} else {
+						lastHotReload.current = Date.now();
+					}
+				}
+				setCompile(next);
+				break;
+			}
+		}
+	});
+	useEffect(() => (studio ? studio.onProjectEvent(onProjectEvent) : undefined), [studio]);
+
+	// Back online after a lost connection: re-read what may have changed meanwhile (null: never online yet).
+	const wasLive = useRef<boolean | null>(null);
+	const catchUp = useEffectEvent(() => {
+		void site.refresh();
+		if (openPath) void codeRef.current?.diskChanged(openPath);
+	});
+	useEffect(() => {
+		if (live && wasLive.current === false) catchUp();
+		if (live || wasLive.current !== null) wasLive.current = live;
+	}, [live]);
+
+	const askAgentToFix = useCallback(() => {
+		studio?.agent.prompt(fixPrompt(compile));
+	}, [studio, compile]);
 
 	useEffect(() => (studio ? studio.onOpenAgentSettings(openSettings) : undefined), [studio, openSettings]);
 
-	// Ctrl+L: show or hide the agent (the engine wires #agentToggle).
+	// Ctrl+L: show or hide the agent (the engine wires #agentToggle). Alt+1 / Alt+2: Preview / Code.
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.code !== "KeyL") return;
 			if (document.querySelector('[aria-modal="true"]')) return;
-			e.preventDefault();
-			document.getElementById("agentToggle")?.click();
+			if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyL") {
+				e.preventDefault();
+				document.getElementById("agentToggle")?.click();
+			} else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.code === "Digit1" || e.code === "Digit2")) {
+				e.preventDefault();
+				setView(e.code === "Digit1" ? "preview" : "code");
+			}
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, []);
+	}, [setView]);
 
 	/** Leaves for another page after saving the open file (a full page load: the engine starts once per page). */
 	const leave = useCallback((href: string) => {
@@ -224,95 +388,154 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 		[workspaceId, projectId],
 	);
 
+	/** Drags the agent panel's edge (its width is kept between visits). */
+	const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+		const handle = e.currentTarget;
+		handle.setPointerCapture(e.pointerId);
+		const x0 = e.clientX;
+		const w0 = agentWidth;
+		const move = (ev: PointerEvent) =>
+			setPrefs((p) => ({ ...p, agentWidth: Math.min(AGENT_WIDTH.max, Math.max(AGENT_WIDTH.min, w0 + ev.clientX - x0)) }));
+		const up = () => {
+			handle.removeEventListener("pointermove", move);
+			handle.removeEventListener("pointerup", up);
+		};
+		handle.addEventListener("pointermove", move);
+		handle.addEventListener("pointerup", up);
+	};
+
 	const routes = (pages ?? []).filter((p) => !isDynamicRoute(p.route)).map((p) => p.route);
 	if (!routes.includes(route)) routes.unshift(route);
+	const viewportLabel = VIEWPORT_OPTIONS.find((o) => o.value === viewport)?.label ?? "";
+	const agentContext = view === "code" && openPath ? openPath : `${route} · ${viewportLabel}`;
+	const preview = view === "preview";
 
 	// Dialogs render next to the editor, not inside it: a modal makes the editor inert.
 	return (
-		<>
-			<div className="site-editor">
+		<MotionConfig reducedMotion="user">
+			<div ref={editorRef} className="site-editor" style={{ "--agent-w": `${agentWidth}px` } as CSSProperties}>
 				<header className="topbar ui site-topbar">
 					<div className="brand">
 						<HomeLink leave={leave} />
+						{/* The engine toggles the panel (and this button's .active) on click. */}
+						<button
+							type="button"
+							className="icon-btn site-agent-toggle"
+							id="agentToggle"
+							title="Agent  Ctrl+L"
+							aria-label="Show or hide the agent"
+							aria-pressed={agentOpen}
+						>
+							<PanelLeftIcon />
+						</button>
 						<div className="project-title">
 							<ProjectNameField name={name} onRename={rename} />
 							<DevServerPill server={dev.server} logOpen={logOpen} onToggleLog={() => setLogOpen((v) => !v)} />
 						</div>
 					</div>
 					<div className="site-toolbar">
-						<Segmented label="Viewport" value={viewport} options={VIEWPORT_OPTIONS} onChange={setViewport} />
-						<span className="site-select-wrap">
-							<select className="site-select" aria-label="Page" value={route} onChange={(e) => setRoute(e.target.value)}>
-								{routes.map((r) => (
-									<option key={r} value={r}>
-										{r}
-									</option>
-								))}
-							</select>
+						<span className="site-view-switch" title="Preview (Alt+1) · Code (Alt+2)">
+							<Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={setView} />
 						</span>
-						<button
-							type="button"
-							className="icon-btn"
-							title="Reload preview"
-							aria-label="Reload preview"
-							disabled={!running}
-							onClick={reloadPreview}
-						>
-							<RefreshIcon size={16} />
-						</button>
-					</div>
-					<div className="topbar-right">
-						<button
-							type="button"
-							className={codeOpen ? "btn site-code-toggle active" : "btn site-code-toggle"}
-							aria-pressed={codeOpen}
-							title="Show or hide the code"
-							onClick={toggleCode}
-						>
-							Code
-						</button>
-						<AgentStatusBadge />
-						<button type="button" className="btn agent-toggle" id="agentToggle" title="Agent (Ctrl+L)">
-							Agent
-						</button>
+						<AnimatePresence initial={false}>
+							{preview && (
+								<motion.div
+									key="preview-tools"
+									className="site-preview-tools"
+									initial={{ opacity: 0 }}
+									animate={{ opacity: 1 }}
+									exit={{ opacity: 0 }}
+									transition={{ duration: 0.16 }}
+								>
+									<Segmented label="Viewport" value={viewport} options={VIEWPORT_OPTIONS} onChange={setViewport} />
+									<span className="site-select-wrap">
+										<select className="site-select" aria-label="Page" value={route} onChange={(e) => setRoute(e.target.value)}>
+											{routes.map((r) => (
+												<option key={r} value={r}>
+													{r}
+												</option>
+											))}
+										</select>
+									</span>
+									<button
+										type="button"
+										className="icon-btn"
+										title="Reload preview"
+										aria-label="Reload preview"
+										disabled={!running}
+										onClick={reloadPreview}
+									>
+										<RefreshIcon size={16} />
+									</button>
+								</motion.div>
+							)}
+						</AnimatePresence>
 					</div>
 				</header>
 
-				<aside className="site-side ui" aria-label="Pages and files">
-					<PagesPanel pages={pages} route={route} onRoute={setRoute} />
-					<FilesPanel files={files} openPath={codeOpen ? openPath : null} onOpen={showCode} />
-					{siteError && (
-						<p className="site-side-error" role="alert">
-							Couldn&apos;t read the project. {siteError}
-							<button type="button" className="vm-link-btn" onClick={() => void refreshSite()}>
-								Retry
-							</button>
-						</p>
-					)}
-				</aside>
+				<AgentPanelIsland side="left" context={agentContext} />
+				<div className="site-agent-resizer" aria-hidden="true" onPointerDown={startResize} />
 
 				<main className="site-main ui">
-					<div className="site-stage">
-						{running ? (
-							<PreviewStage url={running} route={route} viewport={viewport} reloadKey={reloadKey} />
-						) : (
-							<StageMessage server={dev.server} requestError={dev.requestError} onStart={dev.start} onShowLog={() => setLogOpen(true)} />
-						)}
-						{logOpen && <LogDrawer server={dev.server} onClose={() => setLogOpen(false)} onRestart={dev.restart} />}
+					<AgentActivityStrip activity={activity} show={!agentOpen} onOpenFile={showFile} />
+					<div className="site-views">
+						<section
+							className="site-view"
+							data-active={preview || undefined}
+							inert={!preview}
+							aria-label="Preview"
+							data-testid="preview-view"
+						>
+							<div className="site-stage">
+								{running ? (
+									<>
+										<PreviewStage url={running} route={route} viewport={viewport} reloadKey={reloadKey} status={previewStatus} />
+										<CompileBar active={previewStatus === "compiling"} />
+										<CompileErrorOverlay
+											compile={compile}
+											agentBusy={activity.busy}
+											onOpenFile={showCode}
+											onAskAgent={askAgentToFix}
+											onShowLog={() => setLogOpen(true)}
+										/>
+										<ChangedFilesChip paths={agentChanges} onView={showFile} />
+									</>
+								) : (
+									<StageMessage
+										server={dev.server}
+										requestError={dev.requestError}
+										onStart={dev.start}
+										onShowLog={() => setLogOpen(true)}
+									/>
+								)}
+							</div>
+						</section>
+						<section
+							className="site-view site-code-view"
+							data-active={!preview || undefined}
+							inert={preview}
+							aria-label="Code"
+							data-testid="code-view"
+						>
+							<aside className="site-code-side" aria-label="Project">
+								<ProjectPanel pages={pages} files={files} route={route} onRoute={openPage} />
+								<FilesPanel
+									files={files}
+									error={site.error}
+									openPath={openPath}
+									marks={site.marks}
+									working={activity.files}
+									onOpen={showFile}
+									onRetry={() => void site.refresh()}
+								/>
+							</aside>
+							<CodeEditor ref={codeRef} workspaceId={workspaceId} projectId={projectId} path={openPath} active={!preview} />
+						</section>
+						<AnimatePresence>
+							{logOpen && <LogDrawer key="log" server={dev.server} onClose={() => setLogOpen(false)} onRestart={dev.restart} />}
+						</AnimatePresence>
 					</div>
-					<CodeDock
-						ref={codeRef}
-						workspaceId={workspaceId}
-						projectId={projectId}
-						path={openPath}
-						open={codeOpen}
-						height={codeHeight}
-						onResize={setCodeHeight}
-						onClose={toggleCode}
-					/>
 				</main>
-
-				<AgentPanelIsland />
 			</div>
 
 			<WebsitePalette
@@ -321,8 +544,8 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 				files={files}
 				leave={leave}
 				onRoute={setRoute}
-				onOpenFile={showCode}
-				onToggleCode={toggleCode}
+				onOpenFile={showFile}
+				onShowView={setView}
 				onReload={reloadPreview}
 				onRestart={dev.restart}
 			/>
@@ -331,7 +554,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 					<AgentSettingsDialog key="agent-settings" studio={studio} snapshot={snapshot} onClose={ui.closeSettings} />
 				)}
 			</AnimatePresence>
-		</>
+		</MotionConfig>
 	);
 }
 
@@ -342,13 +565,13 @@ interface WebsitePaletteProps {
 	leave(href: string): void;
 	onRoute(route: string): void;
 	onOpenFile(path: string): void;
-	onToggleCode(): void;
+	onShowView(view: View): void;
 	onReload(): void;
 	onRestart(): void;
 }
 
 /** Ctrl+K in the website editor: the site's pages and files, projects of the workspace, and actions. */
-function WebsitePalette({ workspaceId, pages, files, leave, onRoute, onOpenFile, onToggleCode, onReload, onRestart }: WebsitePaletteProps) {
+function WebsitePalette({ workspaceId, pages, files, leave, onRoute, onOpenFile, onShowView, onReload, onRestart }: WebsitePaletteProps) {
 	const ui = useStudioUi();
 	const { openSettings } = ui;
 	const [open, setOpen] = useState(false);
@@ -389,12 +612,13 @@ function WebsitePalette({ workspaceId, pages, files, leave, onRoute, onOpenFile,
 			{ id: "new-design", label: "New design", keywords: "create project website canvas", run: () => leave("/?new=1") },
 			{ id: "home", label: "Go to Home", keywords: "start", run: () => leave("/") },
 			{ id: "projects", label: "All projects", keywords: "list browse", run: () => leave("/projects") },
-			{ id: "toggle-code", label: "Show or hide code", keywords: "editor files panel", run: onToggleCode },
+			{ id: "show-preview", label: "Show the preview", keywords: "site frames view", run: () => onShowView("preview") },
+			{ id: "show-code", label: "Show the code", keywords: "editor files view", run: () => onShowView("code") },
 			{ id: "reload-preview", label: "Reload preview", keywords: "refresh", run: onReload },
 			{ id: "restart-dev", label: "Restart dev server", keywords: "next server log", run: onRestart },
 			{ id: "agent-settings", label: "Agent settings", keywords: "model key claude", run: openSettings },
 		],
-		[leave, onToggleCode, onReload, onRestart, openSettings],
+		[leave, onShowView, onReload, onRestart, openSettings],
 	);
 
 	const switchWorkspace = useCallback(

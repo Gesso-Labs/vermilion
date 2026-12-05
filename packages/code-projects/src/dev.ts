@@ -12,6 +12,14 @@ import { connect, createServer } from "node:net";
 import path from "node:path";
 import type { DevServer } from "@design-studio/workspace";
 import type { Subprocess } from "bun";
+import {
+	COMPILE_OK,
+	COMPILE_PENDING,
+	type CompileStatus,
+	type CompileTracker,
+	createCompileTracker,
+	sameCompileStatus,
+} from "./compile.ts";
 import { isNotFound } from "./errors.ts";
 
 export const LOG_LINES = 200;
@@ -19,6 +27,20 @@ const MAX_LINE = 2000;
 const STATE_FILE = path.join(".vermilion", "dev.json");
 const HOST = "127.0.0.1";
 const POLL_MS = 300;
+/** New log lines and compiler changes go out at most this often. */
+const EVENT_FLUSH_MS = 100;
+export const MAX_LOG_EVENT_LINES = 50;
+/** A source change shows "compiling" until the dev server reports the rebuild, or this long when it reports nothing
+ * (the file isn't part of any route it has built). */
+const COMPILE_HINT_MS = 5000;
+/** A rebuild reported this recently already covers a source change seen just after it. */
+const SETTLED_GRACE_MS = 300;
+
+/** What a dev server's listeners hear: its state, its compiler's state, and new lines of its output. */
+export type DevChange =
+	| { kind: "dev"; state: DevServer["state"]; url: string | null; error: string | null }
+	| ({ kind: "compile" } & CompileStatus)
+	| { kind: "log"; lines: string[] };
 
 export interface DevRunnerOptions {
 	/** Inclusive port range. Default 4500–4599. */
@@ -27,6 +49,10 @@ export interface DevRunnerOptions {
 	devCommand: (port: number) => string[];
 	/** How long a started server may take to answer on `/`. Default 3 minutes. */
 	readyTimeoutMs?: number;
+	/** How long a source change shows "compiling" when the server reports nothing. Default 5 s. */
+	compileHintMs?: number;
+	/** A source change this soon after a reported rebuild is taken as part of it. Default 300 ms. */
+	settledGraceMs?: number;
 }
 
 export interface DevRunner {
@@ -36,6 +62,12 @@ export interface DevRunner {
 	ensure(dir: string): Promise<string>;
 	stopAll(): Promise<void>;
 	subscribe(dir: string, listener: (s: DevServer) => void): () => void;
+	/** The compiler's state, from the server's output. */
+	compile(dir: string): CompileStatus;
+	/** State changes at once; log lines (≤ MAX_LOG_EVENT_LINES per change) and compiler changes batched. */
+	events(dir: string, listener: (change: DevChange) => void): () => void;
+	/** A source file of the project changed: its running server is about to rebuild. */
+	sourceChanged(dir: string): void;
 }
 
 type Proc = Subprocess<"ignore", "pipe", "pipe">;
@@ -52,6 +84,15 @@ interface Entry {
 	/** Bumped by every start and stop; a start whose generation is gone has been superseded and must back off. */
 	generation: number;
 	listeners: Set<(s: DevServer) => void>;
+	compile: CompileTracker;
+	events: Set<(change: DevChange) => void>;
+	/** Lines not yet sent to `events` listeners. */
+	pendingLines: string[];
+	/** The compiler state `events` listeners have last heard. */
+	sentCompile: CompileStatus;
+	flushTimer: Timer | undefined;
+	/** While a source change shows "compiling": the state to go back to when the server reports nothing. */
+	hint: { before: CompileStatus; timer: Timer } | null;
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching terminal escape sequences is the point
@@ -188,6 +229,12 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 				starting: null,
 				generation: 0,
 				listeners: new Set(),
+				compile: createCompileTracker(path.resolve(dir)),
+				events: new Set(),
+				pendingLines: [],
+				sentCompile: COMPILE_OK,
+				flushTimer: undefined,
+				hint: null,
 			};
 			entries.set(key, found);
 		}
@@ -202,18 +249,82 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 		for (const listener of e.listeners) listener(s);
 	}
 
+	function emit(e: Entry, change: DevChange): void {
+		for (const listener of e.events) listener(change);
+	}
+
+	/** Sends the pending log lines, then the compiler's state if it changed. */
+	function flush(e: Entry): void {
+		clearTimeout(e.flushTimer);
+		e.flushTimer = undefined;
+		while (e.pendingLines.length) emit(e, { kind: "log", lines: e.pendingLines.splice(0, MAX_LOG_EVENT_LINES) });
+		const compile = e.compile.current();
+		if (sameCompileStatus(compile, e.sentCompile)) return;
+		e.sentCompile = compile;
+		emit(e, { kind: "compile", ...compile });
+	}
+
+	function scheduleFlush(e: Entry): void {
+		if (e.events.size) e.flushTimer ??= setTimeout(() => flush(e), EVENT_FLUSH_MS);
+	}
+
+	function endHint(e: Entry): void {
+		if (!e.hint) return;
+		clearTimeout(e.hint.timer);
+		e.hint = null;
+	}
+
+	function setCompile(e: Entry, status: CompileStatus): void {
+		endHint(e);
+		e.compile.set(status);
+		scheduleFlush(e);
+	}
+
 	function set(e: Entry, change: Partial<Pick<Entry, "state" | "url" | "error">>): DevServer {
+		const moved =
+			(change.state !== undefined && change.state !== e.state) ||
+			(change.url !== undefined && change.url !== e.url) ||
+			(change.error !== undefined && change.error !== e.error);
 		Object.assign(e, change);
 		notify(e);
+		if (moved && e.events.size) {
+			// Lines printed before the change are sent first, so the log reads in order.
+			flush(e);
+			emit(e, { kind: "dev", state: e.state, url: e.url, error: e.error });
+		}
 		return snapshot(e);
 	}
 
-	function addLine(e: Entry, raw: string): void {
+	/** `fromServer`: a line of the dev server itself (not of the install), which tells the compiler's state. */
+	function addLine(e: Entry, raw: string, fromServer: boolean): void {
 		const line = raw.replace(ANSI, "").trimEnd().slice(0, MAX_LINE);
 		if (!line) return;
 		e.log.push(line);
 		if (e.log.length > LOG_LINES) e.log.splice(0, e.log.length - LOG_LINES);
 		notify(e);
+		if (fromServer && e.compile.feed(line)) endHint(e);
+		if (!e.events.size) return;
+		e.pendingLines.push(line);
+		if (e.pendingLines.length > LOG_LINES) e.pendingLines.splice(0, e.pendingLines.length - LOG_LINES);
+		scheduleFlush(e);
+	}
+
+	function sourceChanged(dir: string): void {
+		const e = entries.get(keyOf(dir));
+		if (e?.state !== "running" || Date.now() - e.compile.settledAt() < (options.settledGraceMs ?? SETTLED_GRACE_MS)) return;
+		const before = e.hint?.before ?? e.compile.current();
+		if (!e.hint && before.state === "compiling") return;
+		endHint(e);
+		e.compile.set(COMPILE_PENDING);
+		// The server reports nothing for a file no built route uses: go back to what it last reported.
+		e.hint = {
+			before,
+			timer: setTimeout(() => {
+				if (e.compile.current().state === "compiling") setCompile(e, before);
+				else endHint(e);
+			}, options.compileHintMs ?? COMPILE_HINT_MS),
+		};
+		scheduleFlush(e);
 	}
 
 	// Children die with the server: `process.on("exit")` only runs synchronous code, so the hook kills them directly.
@@ -244,7 +355,7 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 		e.proc = proc;
 		trackExit();
 		const onLine = (line: string) => {
-			if (e.proc === proc) addLine(e, line);
+			if (e.proc === proc) addLine(e, line, port !== null);
 		};
 		void readLines(proc.stdout, onLine).catch(() => {});
 		void readLines(proc.stderr, onLine).catch(() => {});
@@ -272,6 +383,7 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 		const generation = ++e.generation;
 		const stale = () => e.generation !== generation;
 		e.log = [];
+		setCompile(e, COMPILE_OK);
 		const fail = (error: string) => (stale() ? snapshot(e) : set(e, { state: "failed", url: null, error }));
 
 		const hash = await packageHash(e.dir).catch(() => null);
@@ -280,7 +392,7 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 		if (!(await hasNodeModules(e.dir)) || (await installedHash(e.dir)) !== hash) {
 			if (stale()) return snapshot(e);
 			set(e, { state: "installing", url: null, error: null });
-			addLine(e, `$ ${options.installCommand.join(" ")}`);
+			addLine(e, `$ ${options.installCommand.join(" ")}`, false);
 			const install = spawn(e, options.installCommand, null);
 			const code = await install.exited;
 			if (e.proc === install) e.proc = null;
@@ -297,7 +409,7 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 		if (stale()) return snapshot(e);
 		if (port === null) return fail(`No free port between ${firstPort} and ${lastPort}.`);
 		const cmd = options.devCommand(port);
-		addLine(e, `$ ${cmd.join(" ")}`);
+		addLine(e, `$ ${cmd.join(" ")}`, false);
 		const proc = spawn(e, cmd, port);
 		const url = `http://${HOST}:${port}`;
 		void proc.exited.then((code) => {
@@ -327,6 +439,7 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 		// Stopped from here on: a start in flight sees its generation gone and resolves with this state.
 		e.generation++;
 		set(e, { state: "stopped", url: null, error: null });
+		setCompile(e, COMPILE_OK);
 		const proc = e.proc;
 		if (proc) {
 			await killTree(proc);
@@ -367,5 +480,23 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 			e.listeners.add(listener);
 			return () => e.listeners.delete(listener);
 		},
+		compile: (dir) => entry(dir).compile.current(),
+		events(dir, listener) {
+			const e = entry(dir);
+			if (!e.events.size) {
+				// A first listener starts from the current state (see `compile`), not from what earlier ones heard.
+				e.pendingLines = [];
+				e.sentCompile = e.compile.current();
+			}
+			e.events.add(listener);
+			return () => {
+				e.events.delete(listener);
+				if (e.events.size) return;
+				clearTimeout(e.flushTimer);
+				e.flushTimer = undefined;
+				e.pendingLines = [];
+			};
+		},
+		sourceChanged,
 	};
 }

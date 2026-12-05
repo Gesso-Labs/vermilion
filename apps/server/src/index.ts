@@ -68,12 +68,15 @@ const hub = createHub<Client>({
 		};
 	},
 	broadcast,
+	send,
 	setActiveClient,
 	settleToolCall,
 	resolveProject: (ref) => workspaces.projectFolder(ref.workspaceId, ref.projectId),
 	projectOpened: (open) => {
 		if (open.project.type === "website") thumbnails.watch(open);
 	},
+	watchProject: (open, emit) =>
+		codeProjects.watch(open.dir, emit, (err) => console.log(`Stopped watching "${open.project.name}" for changes: ${errorText(err)}`)),
 	runEnded: () => thumbnails.runEnded(),
 	log: (line) => console.log(line),
 });

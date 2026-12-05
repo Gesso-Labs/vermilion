@@ -113,6 +113,29 @@ function countOccurrences(haystack: string, needle: string): number {
 	return count;
 }
 
+/** Code tool writes under way, per project file: the agent's parallel edits of one file run one after another. */
+const fileQueues = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs `task` after the code tools' earlier writes to the same file, so an edit reads what the previous one wrote
+ * instead of conflicting with it. Writes by the user or anything else still conflict as before.
+ */
+async function oneEditAtATime<T>(dir: string, file: string, task: () => Promise<T>): Promise<T> {
+	const rel = file
+		.split(/[\\/]/)
+		.filter((s) => s && s !== ".")
+		.join("/");
+	const key = `${dir}\0${process.platform === "win32" ? rel.toLowerCase() : rel}`;
+	const run = (fileQueues.get(key) ?? Promise.resolve()).then(task, task);
+	const settled = run.catch(() => {});
+	fileQueues.set(key, settled);
+	try {
+		return await run;
+	} finally {
+		if (fileQueues.get(key) === settled) fileQueues.delete(key);
+	}
+}
+
 /** Applies an exact replacement; throws without changing anything when the text is missing or ambiguous. */
 export function applyEdit(
 	path: string,
@@ -243,17 +266,20 @@ export const CODE_HANDLERS: Record<CodeToolName, Run> = {
 	}),
 
 	code_write_file: handler("code_write_file", I.code_write_file, async ({ path, content }, { code, open, changed }) => {
-		const file = await code.writeFile(open.dir, { path, content, baseUpdatedAt: null });
+		const file = await oneEditAtATime(open.dir, path, () => code.writeFile(open.dir, { path, content, baseUpdatedAt: null }, "agent"));
 		changed();
 		const lines = splitLines(file.content).length;
 		return { text: `Wrote ${file.path} (${lines} line${lines === 1 ? "" : "s"}).` };
 	}),
 
 	code_edit_file: handler("code_edit_file", I.code_edit_file, async (args, { code, open, changed }) => {
-		const file = await code.readFile(open.dir, args.path);
-		const edit = applyEdit(file.path, file.content, args);
-		// Based on the version just read: a concurrent change by the user fails instead of being overwritten.
-		const saved = await code.writeFile(open.dir, { path: file.path, content: edit.content, baseUpdatedAt: file.updatedAt });
+		const { saved, edit } = await oneEditAtATime(open.dir, args.path, async () => {
+			const file = await code.readFile(open.dir, args.path);
+			const edit = applyEdit(file.path, file.content, args);
+			// Based on the version just read: a concurrent change by the user fails instead of being overwritten.
+			const saved = await code.writeFile(open.dir, { path: file.path, content: edit.content, baseUpdatedAt: file.updatedAt }, "agent");
+			return { saved, edit };
+		});
 		changed();
 		const what = `${edit.count} occurrence${edit.count === 1 ? "" : "s"}`;
 		const snippet = editSnippet(saved.content, edit.at, edit.inserted);
@@ -261,7 +287,7 @@ export const CODE_HANDLERS: Record<CodeToolName, Run> = {
 	}),
 
 	code_delete_file: handler("code_delete_file", I.code_delete_file, async ({ path }, { code, open, changed }) => {
-		await code.deleteFile(open.dir, path);
+		await oneEditAtATime(open.dir, path, () => code.deleteFile(open.dir, path, "agent"));
 		changed();
 		return { text: `Deleted ${path}.` };
 	}),

@@ -1,28 +1,27 @@
 "use client";
 
 import type { DevServer } from "@design-studio/workspace";
-import { useEffect, useRef } from "react";
-import { CloseIcon } from "../ui/icons";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { CheckIcon, CloseIcon } from "../ui/icons";
+import type { CompileState } from "./live";
 
-type PillState = "checking" | "starting" | "running" | "failed" | "stopped";
+type PillState = "checking" | "installing" | "starting" | "running" | "failed" | "stopped";
 
 const PILL_LABEL: Record<PillState, string> = {
 	checking: "Starting…",
+	installing: "Installing…",
 	starting: "Starting…",
 	running: "Running",
 	failed: "Failed",
 	stopped: "Stopped",
 };
 
-function pillState(server: DevServer | null): PillState {
-	if (!server) return "checking";
-	if (server.state === "installing") return "starting";
-	return server.state;
-}
+const EASE = [0.2, 0, 0, 1] as const;
 
 /** Top bar: the dev server's state; opens the log. */
 export function DevServerPill({ server, logOpen, onToggleLog }: { server: DevServer | null; logOpen: boolean; onToggleLog(): void }) {
-	const state = pillState(server);
+	const state: PillState = server?.state ?? "checking";
 	return (
 		<button
 			type="button"
@@ -34,7 +33,11 @@ export function DevServerPill({ server, logOpen, onToggleLog }: { server: DevSer
 			onClick={onToggleLog}
 		>
 			<span className="site-pill-dot" aria-hidden="true" />
-			<span>{PILL_LABEL[state]}</span>
+			<AnimatePresence mode="wait" initial={false}>
+				<motion.span key={state} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
+					{PILL_LABEL[state]}
+				</motion.span>
+			</AnimatePresence>
 			{state === "failed" && <span className="site-pill-action">View log</span>}
 		</button>
 	);
@@ -47,10 +50,16 @@ interface StageMessageProps {
 	onShowLog(): void;
 }
 
-/** The stage while the dev server isn't running: install/start progress with the log tail, or what went wrong. */
+type StepState = "done" | "current" | "pending";
+
+/** The stage while the dev server isn't running: setup steps with the live log tail, or what went wrong. */
 export function StageMessage({ server, requestError, onStart, onShowLog }: StageMessageProps) {
-	if (requestError && (!server || server.state === "stopped" || server.state === "failed")) {
-		return (
+	const offline = requestError && (!server || server.state === "stopped" || server.state === "failed");
+	let content: ReactNode;
+	let key: string;
+	if (offline) {
+		key = "offline";
+		content = (
 			<div className="site-stage-message" role="alert">
 				<h2 className="site-stage-title">Couldn&apos;t start the preview</h2>
 				<p className="site-stage-body">{requestError}</p>
@@ -61,11 +70,10 @@ export function StageMessage({ server, requestError, onStart, onShowLog }: Stage
 				</div>
 			</div>
 		);
-	}
-	if (!server) return <div className="site-stage-message" aria-busy="true" />;
-	if (server.state === "failed" || server.state === "stopped") {
+	} else if (server && (server.state === "failed" || server.state === "stopped")) {
 		const failed = server.state === "failed";
-		return (
+		key = server.state;
+		content = (
 			<div className="site-stage-message" role={failed ? "alert" : "status"}>
 				<h2 className="site-stage-title">{failed ? "The dev server stopped" : "The dev server isn't running"}</h2>
 				<p className="site-stage-body">
@@ -85,22 +93,183 @@ export function StageMessage({ server, requestError, onStart, onShowLog }: Stage
 				</div>
 			</div>
 		);
+	} else {
+		key = "progress";
+		content = <SetupProgress server={server} onShowLog={onShowLog} />;
 	}
-	const installing = server.state === "installing";
-	const tail = server.log.slice(-6);
 	return (
-		<div className="site-stage-message" role="status" data-testid="dev-progress">
-			<h2 className="site-stage-title">{installing ? "Installing dependencies…" : "Starting the dev server…"}</h2>
+		<AnimatePresence mode="wait" initial={false}>
+			<motion.div
+				key={key}
+				className="site-stage-center"
+				initial={{ opacity: 0 }}
+				animate={{ opacity: 1 }}
+				exit={{ opacity: 0 }}
+				transition={{ duration: 0.16, ease: EASE }}
+			>
+				{content}
+			</motion.div>
+		</AnimatePresence>
+	);
+}
+
+/** Whole seconds since `key` last changed, ticking (install output can stay silent for a while: the time shows it's alive). */
+function useElapsed(key: string): number {
+	const [elapsed, setElapsed] = useState(0);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the trigger (restart the count), not an input.
+	useEffect(() => {
+		const start = Date.now();
+		setElapsed(0);
+		const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
+		return () => window.clearInterval(timer);
+	}, [key]);
+	return elapsed;
+}
+
+/** Installing packages → Starting the dev server → Ready, with the newest log lines. */
+function SetupProgress({ server, onShowLog }: { server: DevServer | null; onShowLog(): void }) {
+	const state = server?.state ?? "starting";
+	const installing = state === "installing";
+	const steps: { label: string; state: StepState }[] = [
+		{ label: "Installing packages", state: installing ? "current" : "done" },
+		{ label: "Starting the dev server", state: installing ? "pending" : state === "running" ? "done" : "current" },
+		{ label: "Ready", state: state === "running" ? "current" : "pending" },
+	];
+	const tail = server?.log.slice(-6) ?? [];
+	const elapsed = useElapsed(state);
+	return (
+		<div className="site-stage-message" role="status" aria-busy={server === null} data-testid="dev-progress">
+			<h2 className="site-stage-title">Setting up the preview</h2>
 			<p className="site-stage-body">
 				{installing
 					? "The first start installs the project's packages with Bun. This can take a minute or two."
 					: "Next.js is compiling the site."}
 			</p>
-			{tail.length > 0 && <pre className="site-log-tail">{tail.join("\n")}</pre>}
+			<ol className="site-steps">
+				{steps.map((step) => (
+					<li key={step.label} className="site-step" data-state={step.state} aria-current={step.state === "current" ? "step" : undefined}>
+						<span className="site-step-mark" aria-hidden="true">
+							{step.state === "done" && <CheckIcon size={12} />}
+						</span>
+						<span className="site-step-label">{step.label}</span>
+						{step.state === "current" && elapsed >= 2 && <span className="site-step-time">{elapsed} s</span>}
+					</li>
+				))}
+			</ol>
+			{tail.length > 0 && (
+				<pre className="site-log-tail" data-testid="dev-log-tail">
+					{tail.join("\n")}
+				</pre>
+			)}
 			<button type="button" className="vm-link-btn site-stage-link" onClick={onShowLog}>
 				View full log
 			</button>
 		</div>
+	);
+}
+
+/** Over the frames while Next rebuilds after a change: a thin indeterminate bar (the frames' labels say "Updating…"). */
+export function CompileBar({ active }: { active: boolean }) {
+	return (
+		<AnimatePresence>
+			{active && (
+				<motion.div
+					key="compiling"
+					className="site-compile"
+					data-testid="compile-status"
+					initial={{ opacity: 0 }}
+					animate={{ opacity: 1 }}
+					exit={{ opacity: 0 }}
+					transition={{ duration: 0.16 }}
+				>
+					<span className="site-compile-bar" aria-hidden="true" />
+				</motion.div>
+			)}
+		</AnimatePresence>
+	);
+}
+
+interface CompileErrorProps {
+	compile: CompileState;
+	agentBusy: boolean;
+	onOpenFile(path: string, line: number | null): void;
+	onAskAgent(): void;
+	onShowLog(): void;
+}
+
+/** Inside the stage when the site doesn't build: the error, a link to its line and a way to have the agent fix it. */
+export function CompileErrorOverlay({ compile, agentBusy, onOpenFile, onAskAgent, onShowLog }: CompileErrorProps) {
+	const reduce = useReducedMotion();
+	const [hidden, setHidden] = useState(false);
+	const shown = compile.state === "error" && !hidden;
+	// A new error shows again after "Hide".
+	const errorKey = compile.state === "error" ? `${compile.file}:${compile.line}:${compile.message}` : "";
+	useEffect(() => {
+		if (errorKey) setHidden(false);
+	}, [errorKey]);
+
+	const { file, line } = compile;
+	return (
+		<AnimatePresence>
+			{shown && (
+				<motion.div
+					key="compile-error"
+					className="site-error-backdrop"
+					initial={{ opacity: 0 }}
+					animate={{ opacity: 1 }}
+					exit={{ opacity: 0 }}
+					transition={{ duration: 0.16, ease: EASE }}
+				>
+					<motion.section
+						className="site-error"
+						role="alert"
+						aria-labelledby="site-error-title"
+						data-testid="compile-error"
+						initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+						animate={{ opacity: 1, y: 0 }}
+						exit={{ opacity: 0 }}
+						transition={{ duration: 0.16, ease: EASE }}
+					>
+						<header className="site-error-head">
+							<span className="site-error-kicker">Build error</span>
+							<h2 id="site-error-title" className="site-error-title">
+								The site doesn&apos;t compile
+							</h2>
+							<button type="button" className="icon-btn" title="Hide" aria-label="Hide the error" onClick={() => setHidden(true)}>
+								<CloseIcon size={15} />
+							</button>
+						</header>
+						{file && (
+							<button type="button" className="site-error-file" data-testid="compile-error-file" onClick={() => onOpenFile(file, line)}>
+								{line ? `${file}:${line}` : file}
+							</button>
+						)}
+						<pre className="site-error-message">
+							{compile.message ?? "Next.js reported an error without a message. The log may say more."}
+						</pre>
+						<div className="site-error-actions">
+							<button
+								type="button"
+								className="vm-btn is-primary is-small"
+								disabled={agentBusy}
+								title={agentBusy ? "The agent is working" : undefined}
+								onClick={onAskAgent}
+							>
+								Ask the agent to fix it
+							</button>
+							{file && (
+								<button type="button" className="vm-btn is-small" onClick={() => onOpenFile(file, line)}>
+									Open in code
+								</button>
+							)}
+							<button type="button" className="vm-link-btn" onClick={onShowLog}>
+								View log
+							</button>
+						</div>
+					</motion.section>
+				</motion.div>
+			)}
+		</AnimatePresence>
 	);
 }
 
@@ -110,28 +279,54 @@ interface LogDrawerProps {
 	onRestart(): void;
 }
 
-/** The dev server's recent output (install and `next dev`), newest at the bottom. */
+/** The dev server's output (install and `next dev`) as it streams in, newest at the bottom. */
 export function LogDrawer({ server, onClose, onRestart }: LogDrawerProps) {
 	const logRef = useRef<HTMLPreElement>(null);
+	const follow = useRef(true);
 	const log = server?.log ?? [];
 	const text = log.join("\n");
+	const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+	const copyTimer = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
 	// Follow new lines unless the user scrolled up to read.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `text` is the trigger, not an input.
 	useEffect(() => {
 		const el = logRef.current;
-		if (!el) return;
-		if (el.scrollHeight - el.scrollTop - el.clientHeight < 48 || !text) el.scrollTop = el.scrollHeight;
+		if (el && follow.current) el.scrollTop = el.scrollHeight;
 	}, [text]);
+
+	const copy = () => {
+		window.clearTimeout(copyTimer.current);
+		navigator.clipboard
+			.writeText(text)
+			.then(() => setCopied("copied"))
+			.catch(() => setCopied("failed"))
+			.finally(() => {
+				copyTimer.current = window.setTimeout(() => setCopied("idle"), 1800);
+			});
+	};
 
 	const busy = server?.state === "installing" || server?.state === "starting";
 	return (
-		<section className="site-log" aria-labelledby="site-log-title" data-testid="dev-log">
+		<motion.section
+			className="site-log"
+			aria-labelledby="site-log-title"
+			data-testid="dev-log"
+			initial={{ opacity: 0, y: 8 }}
+			animate={{ opacity: 1, y: 0 }}
+			exit={{ opacity: 0, y: 8 }}
+			transition={{ duration: 0.16, ease: EASE }}
+		>
 			<header className="site-log-head">
 				<h2 id="site-log-title" className="site-log-title">
 					Dev server log
 				</h2>
 				{server?.url && <span className="site-log-url">{server.url}</span>}
 				<span className="site-log-spacer" />
+				<button type="button" className="btn small" disabled={!text} onClick={copy} aria-live="polite">
+					{copied === "copied" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy"}
+				</button>
 				<button type="button" className="btn small" disabled={busy} onClick={onRestart}>
 					Restart
 				</button>
@@ -139,9 +334,16 @@ export function LogDrawer({ server, onClose, onRestart }: LogDrawerProps) {
 					<CloseIcon size={15} />
 				</button>
 			</header>
-			<pre ref={logRef} className="site-log-text">
+			<pre
+				ref={logRef}
+				className="site-log-text"
+				onScroll={(e) => {
+					const el = e.currentTarget;
+					follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+				}}
+			>
 				{text || "No output yet."}
 			</pre>
-		</section>
+		</motion.section>
 	);
 }
