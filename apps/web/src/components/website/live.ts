@@ -115,8 +115,12 @@ export function describeTool(event: Pick<AgentToolEvent, "name" | "args">): stri
 		}
 		case "todo":
 			return "Planning the steps";
+		case "vermilion_open_project":
+			return "Opening the project";
+		case "vermilion_guide":
+			return "Reading the Vermilion guide";
 		default: {
-			const words = event.name.replace(/^(code|site|design)_/, "").replace(/_/g, " ");
+			const words = event.name.replace(/^(code|site|design|vermilion)_/, "").replace(/_/g, " ");
 			return `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}`;
 		}
 	}

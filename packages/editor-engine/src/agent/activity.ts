@@ -51,6 +51,10 @@ const TOOL_WORDS: Record<string, ToolWords> = {
 	code_add_media: { active: "Adding media", done: "Added", unit: ["image or video", "images and videos"] },
 	code_list_media: { active: "Looking at your media", done: "Looked at your media" },
 	code_add_package: { active: "Installing", done: "Installed packages" },
+	vermilion_list_projects: { active: "Listing projects", done: "Listed projects" },
+	vermilion_create_project: { active: "Creating a project", done: "Created a project" },
+	vermilion_open_project: { active: "Opening the project", done: "Opened the project" },
+	vermilion_guide: { active: "Reading the guide", done: "Read the guide" },
 };
 
 /** Tools that change the canvas design (counted as edits in a canvas run's footer). */

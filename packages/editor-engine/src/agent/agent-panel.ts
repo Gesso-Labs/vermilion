@@ -6,9 +6,17 @@
 
    Layout: the chat is a list of turns. A turn is the user's message, then the agent's work: consecutive tool
    calls and thinking collapse into one activity group (a live one-line summary, a disclosure with compact rows,
-   a thumbnail strip for screenshots), and assistant text sits between groups. The header (agent, model and
-   effort) is React (apps/web AgentPanel.tsx); this module owns the log and the composer. */
-import { type ClientMessage, ImageData, PROTOCOL_VERSION, type ServerMessage, type TranscriptItem } from "@design-studio/protocol";
+   a thumbnail strip for screenshots), and assistant text sits between groups. Outside agents (Claude Code, Cursor,
+   … connected over MCP) get turns of their own, headed with their name, grouped the same way. The header (agent,
+   model and effort) is React (apps/web AgentPanel.tsx); this module owns the log and the composer. */
+import {
+	type ClientMessage,
+	type ExternalActivity,
+	ImageData,
+	PROTOCOL_VERSION,
+	type ServerMessage,
+	type TranscriptItem,
+} from "@design-studio/protocol";
 import type { AgentSnapshot, StartOptions } from "../api";
 import { brandContext, brandStore } from "../brand";
 import { S } from "../engine/core";
@@ -142,10 +150,7 @@ interface PanelElements {
 	offline: HTMLElement;
 	offlineText: HTMLElement;
 	visionWarning: HTMLElement;
-	live: HTMLDivElement;
-	liveLabel: HTMLSpanElement;
-	liveArg: HTMLSpanElement;
-	liveTime: HTMLSpanElement;
+	live: LiveLine;
 	empty: HTMLDivElement;
 	noAgent: HTMLDivElement;
 }
@@ -396,9 +401,8 @@ function addUser(text: string | undefined, images: (ToolImage & { url?: string }
 	);
 }
 
-/** The activity group receiving the agent's work, opened on demand. */
-function currentGroup(): Group {
-	if (group) return group;
+/** A new, empty activity group at the end of `parent`. */
+function createGroup(parent: HTMLElement): Group {
 	const summary = S.h("span", { class: "activity-summary" });
 	const time = S.h("span", { class: "activity-time" });
 	const head = S.h(
@@ -424,9 +428,14 @@ function currentGroup(): Group {
 		anim: null,
 	};
 	head.addEventListener("click", () => setGroupOpen(g, !g.open));
-	currentTurn().append(g.el);
-	group = g;
+	parent.append(g.el);
 	return g;
+}
+
+/** The activity group receiving the agent's work, opened on demand. */
+function currentGroup(): Group {
+	group ??= createGroup(currentTurn());
+	return group;
 }
 
 /** Expands or collapses a group's rows, animating the height (a fade under reduced motion). */
@@ -585,9 +594,8 @@ interface ToolInit {
 	images?: ToolImage[];
 }
 
-function addTool({ id, name, args, intent, status = "running", text, images }: ToolInit, timed = true) {
-	endStream();
-	const g = currentGroup();
+/** A new step row in group `g` (running until settleStep). */
+function createStep(g: Group, { name, args, intent }: ToolInit, timed: boolean): Step {
 	const argText = stepArg(name, args);
 	const verb = S.h("span", { class: "step-verb" });
 	const time = S.h("span", { class: "step-time" });
@@ -629,9 +637,16 @@ function addTool({ id, name, args, intent, status = "running", text, images }: T
 	verb.textContent = stepVerb(step);
 	g.body.append(row);
 	g.steps.push(step);
-	run?.steps.push(step);
-	steps.set(id, step);
 	updateGroup(g);
+	return step;
+}
+
+function addTool(init: ToolInit, timed = true) {
+	endStream();
+	const step = createStep(currentGroup(), init, timed);
+	run?.steps.push(step);
+	steps.set(init.id, step);
+	const { id, status = "running", text, images } = init;
 	if (status !== "running") finishTool({ id, isError: status === "error", text, images });
 	else renderLive();
 }
@@ -639,6 +654,13 @@ function addTool({ id, name, args, intent, status = "running", text, images }: T
 function finishTool({ id, isError, text, images }: { id?: string; isError: boolean; text?: string; images?: ToolImage[] }) {
 	const step = steps.get(id);
 	if (step?.status !== "running") return;
+	settleStep(step, isError, text, images);
+	quietSince = Date.now();
+	renderLive();
+}
+
+/** Ends a running step: its status, time, result, error line and screenshots. */
+function settleStep(step: Step, isError: boolean, text?: string, images?: ToolImage[]) {
 	step.status = isError ? "error" : "done";
 	if (step.startedAt !== null) {
 		step.endedAt = Date.now();
@@ -668,12 +690,38 @@ function finishTool({ id, isError, text, images }: { id?: string; isError: boole
 		}
 	}
 	updateGroup(g);
-	quietSince = Date.now();
-	renderLive();
 }
 
-/** What the agent is doing right now, for the live line (null when nothing is live). */
-function liveState(): { kind: "tool" | "thinking" | "quiet"; label: string; arg: string; since: number | null } | null {
+/** What an agent is doing right now, for a live line. */
+interface LiveState {
+	kind: "tool" | "thinking" | "quiet";
+	label: string;
+	arg: string;
+	since: number | null;
+}
+
+/** A live line's elements: "Editing app/page.tsx · 3 s". */
+interface LiveLine {
+	el: HTMLDivElement;
+	label: HTMLSpanElement;
+	arg: HTMLSpanElement;
+	time: HTMLSpanElement;
+}
+
+function createLiveLine(): LiveLine {
+	const label = S.h("span", { class: "live-label" });
+	const arg = S.h("span", { class: "live-arg" });
+	const time = S.h("span", { class: "live-time" });
+	return {
+		el: S.h("div", { class: "agent-live", role: "status" }, S.h("span", { class: "step-mark" }), label, arg, time),
+		label,
+		arg,
+		time,
+	};
+}
+
+/** What the built-in agent is doing right now, for its live line (null when nothing is live). */
+function liveState(): LiveState | null {
 	if (!busy || stream?.kind === "text") return null;
 	if (stream?.kind === "thinking") {
 		const { thought } = stream;
@@ -684,21 +732,145 @@ function liveState(): { kind: "tool" | "thinking" | "quiet"; label: string; arg:
 	return { kind: "quiet", label: "Working…", arg: "", since: quietSince };
 }
 
-/** Places and fills the live line: in the active group, or at the end of the turn while nothing else shows. */
-function renderLive() {
-	const state = liveState();
-	const live = el.live;
+/** Fills a live line and keeps it last in `parent` (asked for only while live); removes it when nothing is live. */
+function placeLive(line: LiveLine, state: LiveState | null, parent: () => HTMLElement) {
 	if (!state) {
-		if (live.isConnected) live.remove();
+		if (line.el.isConnected) line.el.remove();
 		return;
 	}
-	const parent = group?.el ?? currentTurn();
-	if (live.parentElement !== parent || live !== parent.lastElementChild) parent.append(live);
-	if (live.dataset.kind !== state.kind) live.dataset.kind = state.kind;
-	if (el.liveLabel.textContent !== state.label) el.liveLabel.textContent = state.label;
-	if (el.liveArg.textContent !== state.arg) el.liveArg.textContent = state.arg;
+	const host = parent();
+	if (line.el.parentElement !== host || line.el !== host.lastElementChild) host.append(line.el);
+	if (line.el.dataset.kind !== state.kind) line.el.dataset.kind = state.kind;
+	if (line.label.textContent !== state.label) line.label.textContent = state.label;
+	if (line.arg.textContent !== state.arg) line.arg.textContent = state.arg;
 	const time = state.since === null ? "" : formatElapsed(Date.now() - state.since);
-	if (el.liveTime.textContent !== time) el.liveTime.textContent = time;
+	if (line.time.textContent !== time) line.time.textContent = time;
+}
+
+/** Places and fills the live line: in the active group, or at the end of the turn while nothing else shows. */
+function renderLive() {
+	placeLive(el.live, liveState(), () => group?.el ?? currentTurn());
+}
+
+// ---------- Outside agents ----------
+/** An outside agent shows as working until this long after its latest call (it reports no end of its turn). */
+const OUTSIDE_IDLE_MS = 8000;
+/** A call after this long a pause starts a new turn of that agent. */
+const OUTSIDE_NEW_TURN_MS = 120_000;
+
+/** An outside agent's (one MCP session's) turn: a header with its name, then one activity group of its calls. */
+interface OutsideTurn {
+	el: HTMLDivElement;
+	state: HTMLSpanElement;
+	time: HTMLSpanElement;
+	group: Group;
+	/** Its calls, by the server's per-session id. */
+	steps: Map<string, Step>;
+	startedAt: number;
+	lastAt: number;
+	/** The session left (or the connection dropped): no longer working. */
+	left: boolean;
+	live: LiveLine;
+}
+
+/** The latest turn of each outside session. */
+const outsideTurns = new Map<string, OutsideTurn>();
+let outsideTicker = 0;
+
+const outsideWorking = (t: OutsideTurn) =>
+	!t.left && (t.group.steps.some((s) => s.status === "running") || Date.now() - t.lastAt < OUTSIDE_IDLE_MS);
+
+/** The turn receiving a session's calls: its latest, unless someone else spoke since or it paused for long. */
+function outsideTurn(session: string, client: string): OutsideTurn {
+	const latest = outsideTurns.get(session);
+	if (latest?.el.isConnected && !latest.left && Date.now() - latest.lastAt < OUTSIDE_NEW_TURN_MS) {
+		// Other outside agents working alongside don't split it; a prompt or the built-in agent's output does.
+		let next = latest.el.nextElementSibling;
+		while (next?.classList.contains("outside-turn")) next = next.nextElementSibling;
+		if (!next) return latest;
+	}
+	const state = S.h("span", { class: "outside-state" }, "is working");
+	const time = S.h("span", { class: "outside-time" });
+	const head = S.h(
+		"div",
+		{ class: "outside-head" },
+		S.h("span", { class: "outside-icon", "aria-hidden": "true" }, S.icon("plug", 13)),
+		S.h("span", { class: "outside-name" }, client),
+		state,
+		time,
+	);
+	const turnEl = S.h("div", { class: "turn outside-turn", "data-client": client, "data-state": "working" }, head);
+	el.feed.append(turnEl);
+	el.empty.hidden = true;
+	el.noAgent.hidden = true;
+	const t: OutsideTurn = {
+		el: turnEl,
+		state,
+		time,
+		group: createGroup(turnEl),
+		steps: new Map(),
+		startedAt: Date.now(),
+		lastAt: Date.now(),
+		left: false,
+		live: createLiveLine(),
+	};
+	outsideTurns.set(session, t);
+	return t;
+}
+
+/** Header state, total time and live line of an outside turn. */
+function renderOutside(t: OutsideTurn) {
+	const working = outsideWorking(t);
+	t.el.dataset.state = working ? "working" : "idle";
+	t.state.hidden = !working;
+	const wall = t.lastAt - t.startedAt;
+	t.time.textContent = !working && wall >= 1000 ? formatDuration(wall) : "";
+	const running = t.group.steps.findLast((s) => s.status === "running");
+	const state: LiveState | null = !working
+		? null
+		: running
+			? { kind: "tool", label: stepVerb(running), arg: stepArg(running.name, running.args), since: running.startedAt }
+			: { kind: "quiet", label: "Working…", arg: "", since: t.lastAt };
+	placeLive(t.live, state, () => t.group.el);
+}
+
+/** Re-renders every outside turn; ticks each second while one is working (live counters, then idle). */
+function renderOutsideTurns() {
+	let working = false;
+	for (const t of outsideTurns.values()) {
+		renderOutside(t);
+		working ||= outsideWorking(t);
+	}
+	if (working && !outsideTicker) outsideTicker = window.setInterval(renderOutsideTurns, 1000);
+	else if (!working && outsideTicker) {
+		window.clearInterval(outsideTicker);
+		outsideTicker = 0;
+	}
+}
+
+/** An outside agent's tool call started or ended. */
+function addOutsideActivity(msg: ExternalActivity) {
+	const t = outsideTurn(msg.session, msg.client);
+	t.lastAt = Date.now();
+	let step = t.steps.get(msg.id);
+	if (msg.phase === "start" || !step) {
+		// An end without its start (the tab opened mid-call) still gets its row.
+		step = createStep(t.group, { name: msg.name, args: msg.args }, msg.phase === "start");
+		t.steps.set(msg.id, step);
+	}
+	if (msg.phase === "end" && step.status === "running") settleStep(step, msg.isError ?? false, msg.text, msg.images);
+	renderOutsideTurns();
+}
+
+/** A session left (null: every session, the connection dropped): its calls still running won't report their end. */
+function endOutside(session: string | null) {
+	for (const [key, t] of outsideTurns) {
+		if (session !== null && key !== session) continue;
+		for (const step of t.steps.values())
+			if (step.status === "running") settleStep(step, true, "The outside agent left before this call ended.");
+		t.left = true;
+	}
+	renderOutsideTurns();
 }
 
 function addNotice(text: string, kind: "notice" | "error" = "notice") {
@@ -773,6 +945,8 @@ function clearChat() {
 	turn = null;
 	group = null;
 	run = null;
+	outsideTurns.clear();
+	renderOutsideTurns();
 }
 
 /** Rebuilds the chat from the server's transcript (connect, new chat, another tab), grouped like live output. */
@@ -975,7 +1149,7 @@ function renderAgent() {
 	if (!online) el.offlineText.textContent = offlineMessage;
 
 	const noAgent = online && !snap.agent;
-	el.noAgent.hidden = !noAgent;
+	el.noAgent.hidden = !noAgent || outsideTurns.size > 0;
 	el.empty.hidden = noAgent || hasChat();
 	const model = snap.model && snap.models.find((m) => m.provider === snap.model?.provider && m.id === snap.model.id);
 	el.visionWarning.hidden = !online || !model || model.vision;
@@ -1028,6 +1202,12 @@ function onMessage(msg: ServerMessage) {
 		case "error":
 			addNotice(msg.message, "error");
 			break;
+		case "external_activity":
+			addOutsideActivity(msg);
+			break;
+		case "external_session":
+			if (msg.state === "disconnected") endOutside(msg.session);
+			break;
 	}
 }
 
@@ -1065,6 +1245,7 @@ function connect(projectRef: ProjectRef | undefined) {
 		onClose() {
 			setBusy(false);
 			liveEvents.handleDisconnect();
+			endOutside(null);
 			const wasOnline = agentStore.getSnapshot().connection === "online";
 			offlineMessage = everConnected
 				? "Lost the connection to the agent server. Reconnecting…"
@@ -1126,9 +1307,7 @@ S.initAgentPanel = (options = {}) => {
 	agentOnly = studioMode() === "agent-only";
 	promptContext = options.promptContext;
 	projectType = options.projectRef?.type ?? null;
-	const liveLabel = S.h("span", { class: "live-label" });
-	const liveArg = S.h("span", { class: "live-arg" });
-	const liveTime = S.h("span", { class: "live-time" });
+	const live = createLiveLine();
 	const noAgent = S.h(
 		"div",
 		{ class: "agent-empty", hidden: true },
@@ -1156,10 +1335,7 @@ S.initAgentPanel = (options = {}) => {
 		offline: S.$("#agentOffline"),
 		offlineText: S.$("#agentOfflineText"),
 		visionWarning: S.$("#agentVision"),
-		live: S.h("div", { class: "agent-live", role: "status" }, S.h("span", { class: "step-mark" }), liveLabel, liveArg, liveTime),
-		liveLabel,
-		liveArg,
-		liveTime,
+		live,
 		empty: emptyState(),
 		noAgent,
 	};

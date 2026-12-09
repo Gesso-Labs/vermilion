@@ -59,6 +59,29 @@ describe("agent store", () => {
 		expect(seen).toHaveLength(4);
 	});
 
+	test("tracks outside agents' sessions; a dropped connection forgets them", () => {
+		const session = (id: string, client: string, s: "connected" | "disconnected"): ServerMessage => ({
+			type: "external_session",
+			project: { workspaceId: "ws", projectId: "site" },
+			session: id,
+			client,
+			state: s,
+		});
+		let snap = reduceAgent(INITIAL_AGENT_SNAPSHOT, state());
+		snap = reduceAgent(snap, session("a", "Claude Code", "connected"));
+		snap = reduceAgent(snap, session("b", "Cursor", "connected"));
+		const both = snap;
+		// Connecting again (after going idle) changes nothing.
+		expect(reduceAgent(both, session("a", "Claude Code", "connected"))).toBe(both);
+		expect(both.outsideAgents).toEqual([
+			{ session: "a", client: "Claude Code" },
+			{ session: "b", client: "Cursor" },
+		]);
+		snap = reduceAgent(both, session("a", "Claude Code", "disconnected"));
+		expect(snap.outsideAgents).toEqual([{ session: "b", client: "Cursor" }]);
+		expect(reduceAgent(both, { type: "connection", connection: "connecting" }).outsideAgents).toEqual([]);
+	});
+
 	test("pending is set by a request and cleared by the next state or error", () => {
 		let s = reduceAgent(INITIAL_AGENT_SNAPSHOT, state());
 		s = reduceAgent(s, { type: "pending", pending: "agent" });

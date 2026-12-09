@@ -1,5 +1,6 @@
 /* Live events for the React shell (StudioApi.agent.onToolEvent, StudioApi.onProjectEvent), routed from the agent
-   socket's messages. DOM-free so it is unit-testable: agent-panel.ts feeds it every server message and connection loss. */
+   socket's messages. DOM-free so it is unit-testable: agent-panel.ts feeds it every server message and connection loss.
+   Outside agents' tool calls (`external_activity`) come out as tool events too, with their `client` set. */
 import type { ProjectEvent, ServerMessage } from "@design-studio/protocol";
 import type { AgentToolEvent } from "./api";
 
@@ -44,12 +45,23 @@ export function createLiveEvents(): LiveEvents {
 	const latest: { dev: ProjectEventBody | null; compile: ProjectEventBody | null } = { dev: null, compile: null };
 	/** Calls that started and haven't ended, with their arguments (the server's `tool_end` doesn't repeat them). */
 	const running = new Map<string, { name: string; args: unknown }>();
+	/** Outside agents' calls still running, by emitted id, with their session. */
+	const outside = new Map<string, { name: string; args: unknown; session: string; client: string }>();
+	const isOpen = (ref: ProjectRef) => !!project && ref.workspaceId === project.workspaceId && ref.projectId === project.projectId;
 
 	/** Ends every call still running (the run ended or the connection dropped without their `tool_end`). */
 	const endRunning = () => {
 		const open = [...running];
 		running.clear();
 		for (const [id, { name, args }] of open) tools.emit({ phase: "end", id, name, args, isError: true });
+	};
+	/** Ends the outside calls still running of one session (null: every session). */
+	const endOutside = (session: string | null) => {
+		for (const [id, call] of [...outside]) {
+			if (session !== null && call.session !== session) continue;
+			outside.delete(id);
+			tools.emit({ phase: "end", id, name: call.name, args: call.args, isError: true, client: call.client });
+		}
 	};
 
 	return {
@@ -82,15 +94,42 @@ export function createLiveEvents(): LiveEvents {
 					if (!msg.busy) endRunning();
 					break;
 				case "project_event":
-					if (project && msg.project.workspaceId === project.workspaceId && msg.project.projectId === project.projectId) {
+					if (isOpen(msg.project)) {
 						if (msg.event.kind === "dev") latest.dev = msg.event;
 						else if (msg.event.kind === "compile") latest.compile = msg.event;
 						projectEvents.emit(msg.event);
 					}
 					break;
+				case "external_activity": {
+					if (!isOpen(msg.project)) break;
+					// Ids are per session: keep two sessions' (and the built-in agent's) calls apart.
+					const id = `${msg.session}:${msg.id}`;
+					if (msg.phase === "start") {
+						outside.set(id, { name: msg.name, args: msg.args, session: msg.session, client: msg.client });
+						tools.emit({ phase: "start", id, name: msg.name, args: msg.args, client: msg.client });
+					} else {
+						const started = outside.get(id);
+						outside.delete(id);
+						tools.emit({
+							phase: "end",
+							id,
+							name: msg.name,
+							args: started?.args ?? msg.args,
+							isError: msg.isError ?? false,
+							client: msg.client,
+						});
+					}
+					break;
+				}
+				case "external_session":
+					if (msg.state === "disconnected" && isOpen(msg.project)) endOutside(msg.session);
+					break;
 			}
 		},
-		handleDisconnect: endRunning,
+		handleDisconnect() {
+			endRunning();
+			endOutside(null);
+		},
 	};
 }
 

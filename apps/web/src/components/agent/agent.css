@@ -305,6 +305,66 @@
 	display: inline-flex;
 }
 
+/* ---------- Copyable config snippet ---------- */
+.vm-snippet {
+	min-width: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--bg);
+	overflow: hidden;
+}
+.vm-snippet-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+	border-bottom: 1px solid var(--border);
+}
+.vm-snippet-file {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--muted);
+	font: 400 12px / 20px var(--font-mono);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.vm-snippet-body {
+	margin: 0;
+	padding: var(--space-2) var(--space-3);
+	overflow-x: auto;
+	color: var(--text);
+	font: 400 12px / 20px var(--font-mono);
+	scrollbar-width: thin;
+}
+
+/* ---------- Use Vermilion from your coding agent (MCP) ---------- */
+.vm-mcp {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-3);
+	min-width: 0;
+}
+.vm-mcp > .vm-command,
+.vm-mcp > .vm-snippet {
+	align-self: stretch;
+}
+.vm-mcp-intro {
+	color: var(--muted);
+	font: 400 13px / 20px var(--font-ui);
+}
+.vm-mcp-status {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--muted);
+	font: 400 12px / 16px var(--font-ui);
+}
+.vm-mcp-status[data-state="online"] {
+	color: var(--text);
+}
+
 /* ---------- Notices ---------- */
 .vm-notice {
 	padding: var(--space-4);

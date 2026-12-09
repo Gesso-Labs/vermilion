@@ -17,6 +17,7 @@ export const INITIAL_AGENT_SNAPSHOT: AgentSnapshot = Object.freeze({
 	busy: false,
 	pending: null,
 	error: null,
+	outsideAgents: [],
 });
 
 export type AgentEvent =
@@ -45,7 +46,7 @@ export function reduceAgent(prev: AgentSnapshot, event: AgentEvent): AgentSnapsh
 		case "connection": {
 			if (event.connection === "online") return patch(prev, { connection: "online" });
 			// A dropped connection loses any run and any in-flight request.
-			return patch(prev, { connection: event.connection, busy: false, pending: null });
+			return patch(prev, { connection: event.connection, busy: false, pending: null, outsideAgents: [] });
 		}
 		case "pending":
 			return patch(prev, { pending: event.pending });
@@ -69,6 +70,16 @@ export function reduceAgent(prev: AgentSnapshot, event: AgentEvent): AgentSnapsh
 			return patch(prev, { busy: false });
 		case "error":
 			return patch(prev, { error: event.message, pending: null });
+		case "external_session": {
+			const agent = { session: event.session, client: event.client };
+			const known = prev.outsideAgents.some((a) => a.session === event.session);
+			if (event.state === "disconnected")
+				return patch(prev, { outsideAgents: prev.outsideAgents.filter((a) => a.session !== event.session) });
+			// A session that connects again keeps its place.
+			return patch(prev, {
+				outsideAgents: known ? prev.outsideAgents.map((a) => (a.session === event.session ? agent : a)) : [...prev.outsideAgents, agent],
+			});
+		}
 		default:
 			return prev;
 	}
