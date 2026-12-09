@@ -27,7 +27,7 @@ This Code of Conduct applies in all project spaces (issues, pull requests, discu
 
 ## Enforcement
 
-Report unacceptable behaviour privately to the maintainers by opening a [private security advisory](https://github.com/el-noir/studio/security/advisories/new) with "Code of Conduct" in the title, or by contacting the maintainer [@el-noir](https://github.com/el-noir) directly on GitHub. All reports will be reviewed promptly and handled confidentially.
+Report unacceptable behaviour privately to the maintainers by opening a [private security advisory](https://github.com/el-noir/verm/security/advisories/new) with "Code of Conduct" in the title, or by contacting the maintainer [@el-noir](https://github.com/el-noir) directly on GitHub. All reports will be reviewed promptly and handled confidentially.
 
 Maintainers may remove, edit or reject comments, commits, code, issues and other contributions that violate this Code of Conduct, and may temporarily or permanently ban contributors for behaviour they deem inappropriate, threatening, offensive or harmful.
 

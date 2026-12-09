@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please **do not** open a public issue for security problems. Report them privately through GitHub's [private vulnerability reporting](https://github.com/el-noir/studio/security/advisories/new).
+Please **do not** open a public issue for security problems. Report them privately through GitHub's [private vulnerability reporting](https://github.com/el-noir/verm/security/advisories/new).
 
 Include what you found, how to reproduce it, and the impact you expect. We aim to acknowledge reports within 3 working days and to keep you updated until a fix is released. We're happy to credit you in the release notes.
 
