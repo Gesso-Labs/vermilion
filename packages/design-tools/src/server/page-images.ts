@@ -91,7 +91,7 @@ async function loadPage(pageUrl: string, signal?: AbortSignal): Promise<{ html: 
 	const html = viaReader?.ok ? await viaReader.text() : "";
 	if (html.length < 20_000) {
 		throw new Error(
-			`The site blocks automated access (HTTP ${res.status}). Try the same product on a retailer page instead (e.g. GOAT, StockX, END., Foot Locker, Zalando).`,
+			`The site blocks automated access (HTTP ${res.status}). Try the same image on another site: a retailer for products, Pexels for stock photos.`,
 		);
 	}
 	return { html, base: pageUrl };
