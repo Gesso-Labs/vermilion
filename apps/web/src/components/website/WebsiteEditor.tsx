@@ -1,7 +1,7 @@
 "use client";
 
 import type { StartOptions } from "@design-studio/editor-engine";
-import type { Project } from "@design-studio/workspace";
+import type { MediaFile, Project } from "@design-studio/workspace";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
 	type CSSProperties,
@@ -28,6 +28,8 @@ import { AgentActivityStrip, ChangedFilesChip } from "./AgentActivityStrip";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
 import { CompileBar, CompileErrorOverlay, DevServerPill, LogDrawer, StageMessage } from "./DevServerViews";
 import { type CompileState, type FileEntry, isConfigFile, type LiveEvent, type SitePage } from "./live";
+import { AddMediaButton, MediaDropZone, MediaUploadList, useMediaUploads } from "./MediaUploads";
+import { mediaPrompt } from "./media";
 import { PreviewStage } from "./PreviewStage";
 import { ScreensView } from "./ScreensView";
 import { FilesPanel, isDynamicRoute, ProjectPanel } from "./SitePanels";
@@ -202,6 +204,18 @@ function PanelLeftIcon() {
 	);
 }
 
+/** Puts `text` in the agent's composer (after a draft the user already typed) and focuses it, without sending. */
+function fillComposer(text: string) {
+	const input = document.getElementById("agentInput");
+	if (!(input instanceof HTMLTextAreaElement)) return;
+	const draft = input.value.trimEnd();
+	input.value = draft ? `${draft}\n${text}` : text;
+	// The engine sizes the composer and enables Send on input.
+	input.dispatchEvent(new Event("input", { bubbles: true }));
+	input.focus();
+	input.setSelectionRange(input.value.length, input.value.length);
+}
+
 /** The prompt "Ask the agent to fix it" sends. */
 function fixPrompt({ message, file, line }: CompileState): string {
 	const where = file ? ` in ${file}${line ? ` at line ${line}` : ""}` : "";
@@ -216,6 +230,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	const snapshot = useAgentSnapshot();
 	const codeRef = useRef<CodeEditorHandle>(null);
 	const editorRef = useRef<HTMLDivElement>(null);
+	const viewsRef = useRef<HTMLDivElement>(null);
 	const agentOpen = useAgentPanelOpen(editorRef);
 
 	const [name, setName] = useState(project.name);
@@ -224,6 +239,8 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	const [reloadKey, setReloadKey] = useState(0);
 	const [flashKey, setFlashKey] = useState(0);
 	const [openPath, setOpenPath] = useState<string | null>(null);
+	/** The file tree shows only public/images and public/videos. */
+	const [mediaOnly, setMediaOnly] = useState(false);
 	const [logOpen, setLogOpen] = useState(false);
 	const [compile, setCompile] = useState<CompileState>(IDLE_COMPILE);
 	/** Files the agent changed lately, for the preview's chip (newest last). */
@@ -237,6 +254,22 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	const dev = useDevServer(workspaceId, projectId, logOpen, live);
 	const activity = useAgentActivity(studio);
 	const running = dev.server?.state === "running" && dev.server.url ? dev.server.url : null;
+	// Uploaded media shows in the tree through the live `files` event; offline, the editor adds the row itself.
+	const { applyFiles } = site;
+	const onUploaded = useCallback(
+		(file: MediaFile) => {
+			if (!live) applyFiles({ kind: "files", added: [file.path], changed: [], removed: [], by: "user" });
+		},
+		[live, applyFiles],
+	);
+	const media = useMediaUploads(workspaceId, projectId, onUploaded);
+	const promptToUse = useCallback(
+		(file: MediaFile) => {
+			studio?.agent.open();
+			fillComposer(mediaPrompt(file));
+		},
+		[studio],
+	);
 	const compiling = useHeld(compile.state === "compiling", MIN_COMPILING_MS);
 	const updated = useFlag(flashKey, UPDATED_MS);
 	// A landed update wins over a rebuild still shown for its minimum time (or started by the agent's next check).
@@ -497,7 +530,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 
 				<main className="site-main ui">
 					<AgentActivityStrip activity={activity} show={!agentOpen} onOpenFile={showFile} />
-					<div className="site-views">
+					<div className="site-views" ref={viewsRef}>
 						<section
 							className="site-view"
 							data-active={preview || undefined}
@@ -527,6 +560,9 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 										onShowLog={() => setLogOpen(true)}
 									/>
 								)}
+								{preview && (
+									<MediaUploadList uploads={media.uploads} onOpen={showFile} onUse={promptToUse} onDismiss={media.dismiss} floating />
+								)}
 							</div>
 						</section>
 						<section
@@ -537,18 +573,36 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 							data-testid="code-view"
 						>
 							<aside className="site-code-side" aria-label="Project">
-								<ProjectPanel pages={pages} files={files} route={route} onRoute={openPage} />
+								<ProjectPanel
+									pages={pages}
+									files={files}
+									route={route}
+									onRoute={openPage}
+									mediaOnly={mediaOnly}
+									onToggleMediaOnly={() => setMediaOnly((v) => !v)}
+								/>
 								<FilesPanel
 									files={files}
 									error={site.error}
 									openPath={openPath}
 									marks={site.marks}
 									working={activity.files}
+									mediaOnly={mediaOnly}
+									onShowAll={() => setMediaOnly(false)}
+									actions={<AddMediaButton onFiles={media.add} />}
+									notice={<MediaUploadList uploads={media.uploads} onOpen={showFile} onUse={promptToUse} onDismiss={media.dismiss} />}
 									onOpen={showFile}
 									onRetry={() => void site.refresh()}
 								/>
 							</aside>
-							<CodeEditor ref={codeRef} workspaceId={workspaceId} projectId={projectId} path={openPath} active={code} />
+							<CodeEditor
+								ref={codeRef}
+								workspaceId={workspaceId}
+								projectId={projectId}
+								path={openPath}
+								bytes={(openPath && files?.find((f) => f.path === openPath)?.size) || null}
+								active={code}
+							/>
 						</section>
 						<section
 							className="site-view site-screens-view"
@@ -574,6 +628,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 						<AnimatePresence>
 							{logOpen && <LogDrawer key="log" server={dev.server} onClose={() => setLogOpen(false)} onRestart={dev.restart} />}
 						</AnimatePresence>
+						<MediaDropZone target={viewsRef} enabled={!screens} onFiles={media.add} />
 					</div>
 				</main>
 			</div>

@@ -8,6 +8,7 @@ import {
 	DevServer,
 	FileContent,
 	FileList,
+	MediaFile,
 	PageList,
 	Project,
 	ProjectFile,
@@ -113,15 +114,7 @@ async function request<T>(method: string, path: string, schema: z.ZodType<T>, bo
 		throw new ApiRequestError("offline", `Can't reach Vermilion's local server at ${serverUrl()}.`, 0);
 	}
 	const data: unknown = await res.json().catch(() => null);
-	if (!res.ok) {
-		const error = ApiError.safeParse(data);
-		if (error.success) throw new ApiRequestError(error.data.code, error.data.error, res.status);
-		throw new ApiRequestError(
-			CODE_BY_STATUS[res.status] ?? "internal",
-			`The local server answered ${res.status} ${res.statusText}.`,
-			res.status,
-		);
-	}
+	if (!res.ok) throw responseError(res.status, res.statusText, data);
 	const parsed = schema.safeParse(data);
 	if (!parsed.success) {
 		throw new ApiRequestError(
@@ -131,6 +124,13 @@ async function request<T>(method: string, path: string, schema: z.ZodType<T>, bo
 		);
 	}
 	return parsed.data;
+}
+
+/** The error a failed response stands for: the server's own `ApiError`, or one named after its status. */
+function responseError(status: number, statusText: string, data: unknown): ApiRequestError {
+	const error = ApiError.safeParse(data);
+	if (error.success) return new ApiRequestError(error.data.code, error.data.error, status);
+	return new ApiRequestError(CODE_BY_STATUS[status] ?? "internal", `The local server answered ${status} ${statusText}.`, status);
 }
 
 const seg = (id: string) => encodeURIComponent(id);
@@ -189,6 +189,70 @@ export const startDevServer = (ws: string, p: string) => request("POST", `${proj
 export const stopDevServer = (ws: string, p: string) => request("POST", `${projectPath(ws, p)}/dev/stop`, DevServer);
 /** Every screen (page) of the project and the static links between them, read from the source. */
 export const getFlow = (ws: string, p: string) => request("GET", `${projectPath(ws, p)}/flow`, ScreenFlow);
+
+/** Every image and video under the project's public/ folder. */
+export const listMedia = (ws: string, p: string) => request("GET", `${projectPath(ws, p)}/media`, z.array(MediaFile));
+
+/**
+ * Uploads an image or video into public/images or public/videos (by its type; a taken name gets a "-2" suffix).
+ * `onProgress` gets the sent fraction (0..1). `type` overrides the file's own (empty for some extensions);
+ * `signal` cancels the upload (rejects with an AbortError).
+ */
+export function uploadMedia(
+	ws: string,
+	p: string,
+	file: File,
+	onProgress: (fraction: number) => void,
+	{ type = file.type, signal }: { type?: string; signal?: AbortSignal } = {},
+): Promise<MediaFile> {
+	const { promise, resolve, reject } = Promise.withResolvers<MediaFile>();
+	if (signal?.aborted) {
+		reject(new DOMException("The upload was cancelled.", "AbortError"));
+		return promise;
+	}
+	// XMLHttpRequest, not fetch: only it reports upload progress.
+	const xhr = new XMLHttpRequest();
+	xhr.open("POST", `${serverUrl()}/api${projectPath(ws, p)}/media?name=${encodeURIComponent(file.name)}`);
+	xhr.setRequestHeader("Content-Type", type);
+	xhr.setRequestHeader("Accept", "application/json");
+	xhr.upload.onprogress = (e) => {
+		if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+	};
+	xhr.onerror = () => reject(new ApiRequestError("offline", `Can't reach Vermilion's local server at ${serverUrl()}.`, 0));
+	xhr.onabort = () => reject(new DOMException("The upload was cancelled.", "AbortError"));
+	xhr.onload = () => {
+		let data: unknown = null;
+		try {
+			data = JSON.parse(xhr.responseText);
+		} catch {
+			// Not JSON: the status decides below.
+		}
+		if (xhr.status < 200 || xhr.status >= 300) {
+			reject(responseError(xhr.status, xhr.statusText, data));
+			return;
+		}
+		const parsed = MediaFile.safeParse(data);
+		if (parsed.success) resolve(parsed.data);
+		else
+			reject(
+				new ApiRequestError(
+					"internal",
+					"The local server sent a response this studio doesn't understand. Restart `bun run dev`.",
+					xhr.status,
+				),
+			);
+	};
+	signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+	xhr.send(file);
+	return promise;
+}
+
+/**
+ * Where the studio loads a project file's bytes from (images and videos in the Code view; supports Range requests).
+ * Load it with `crossOrigin="anonymous"`: the server refuses requests without the studio's Origin.
+ */
+export const rawFileUrl = (ws: string, p: string, path: string) =>
+	`${serverUrl()}/api${projectPath(ws, p)}/raw?path=${encodeURIComponent(path)}`;
 
 // ---------- Recent & status ----------
 export const listRecent = () => request("GET", "/recent", RecentList).then((r) => r.recent);

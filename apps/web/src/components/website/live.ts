@@ -3,6 +3,7 @@
 import type { AgentToolEvent, ProjectEvent } from "@design-studio/editor-engine";
 import type { FileList, PageList } from "@design-studio/workspace";
 import { z } from "zod";
+import { isInMediaFolder } from "./media";
 
 export type FileEntry = FileList["files"][number];
 export type SitePage = PageList["pages"][number];
@@ -42,15 +43,18 @@ export interface ProjectSummary {
 	components: string[];
 	styles: string[];
 	config: string[];
+	/** Images and videos in public/images and public/videos. */
+	media: string[];
 }
 
 /** The project's structure at a glance (pages come from the server's page list). */
 export function summarize(files: readonly FileEntry[]): ProjectSummary {
-	const summary: ProjectSummary = { components: [], styles: [], config: [] };
+	const summary: ProjectSummary = { components: [], styles: [], config: [], media: [] };
 	for (const { path } of files) {
 		if (/^(src\/)?components\/.+\.[jt]sx?$/.test(path)) summary.components.push(path);
 		else if (/\.(css|scss|sass|less)$/.test(path)) summary.styles.push(path);
 		else if (isConfigFile(path)) summary.config.push(path);
+		else if (isInMediaFolder(path)) summary.media.push(path);
 	}
 	return summary;
 }
@@ -68,6 +72,7 @@ const FILE_WORK: Record<string, FileWork> = {
 /** The tool arguments this file reads (the agent's own tool schemas, as the server relays them). */
 const FileArgs = z.object({ path: z.string().min(1) });
 const ScreenshotArgs = z.object({ route: z.string().optional(), widths: z.array(z.number()).min(1).optional() });
+const PackageArgs = z.object({ packages: z.array(z.string()).min(1) });
 
 /** The project file a tool call works on, with what it does to it; null for other tools. */
 export function toolFile(name: string, args: unknown): { path: string; work: FileWork } | null {
@@ -100,6 +105,14 @@ export function describeTool(event: Pick<AgentToolEvent, "name" | "args">): stri
 			return "Generating an image";
 		case "find_product_images":
 			return "Looking for product images";
+		case "code_add_media":
+			return "Adding an image or video to the site";
+		case "code_list_media":
+			return "Looking at your images and videos";
+		case "code_add_package": {
+			const parsed = PackageArgs.safeParse(event.args);
+			return parsed.success ? `Installing ${parsed.data.packages.join(", ")}` : "Installing packages";
+		}
 		case "todo":
 			return "Planning the steps";
 		default: {
