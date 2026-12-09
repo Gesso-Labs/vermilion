@@ -58,11 +58,13 @@ Websites and web apps can carry real imagery. The agent finds real product photo
 
 ## Use it from Claude Code, Cursor or Codex
 
-Vermilion is also an MCP server, so the coding agent you already use can design and build in it, including on a Claude subscription. Connect once, for example in Claude Code:
+Vermilion is also an MCP server, so the coding agent you already use can design and build in it, including on a Claude subscription. It's published as [`vermilion-mcp`](https://www.npmjs.com/package/vermilion-mcp) on npm and listed in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.Gesso-Labs/vermilion`. Connect once, for example in Claude Code:
 
 ```sh
-claude mcp add --transport http vermilion http://localhost:4317/mcp
+claude mcp add vermilion -- npx -y vermilion-mcp
 ```
+
+With Vermilion running, Claude Code can also connect straight to it: `claude mcp add --transport http vermilion http://localhost:4317/mcp`. Agents that set servers up themselves (such as Cline) can follow [llms-install.md](llms-install.md).
 
 The agent gets the same tools as the built-in agents (create and open projects, design on the canvas, build websites and apps, screenshot and check its work), and you watch it work live in the studio: its own turn in the agent panel, files lighting up in the tree, the preview updating. **Agent settings → Use Vermilion from your coding agent** has the setup for Claude Code, Cursor, Codex and any stdio client; see [`packages/mcp-server`](packages/mcp-server) for details.
 
