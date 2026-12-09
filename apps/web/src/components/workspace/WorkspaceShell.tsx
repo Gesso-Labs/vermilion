@@ -98,7 +98,13 @@ function ShellLayers() {
 					/>
 				)}
 				{dialog?.kind === "new-design" && (
-					<NewDesignDialog key="new-design" formatId={dialog.formatId} onCreate={ws.createProject} onClose={closeDialog} />
+					<NewDesignDialog
+						key="new-design"
+						formatId={dialog.formatId}
+						prompt={dialog.prompt}
+						onCreate={ws.createProject}
+						onClose={closeDialog}
+					/>
 				)}
 				{dialog?.kind === "rename-project" && (
 					<NameDialog

@@ -12,6 +12,7 @@ import { MenuButton, type MenuEntry } from "./Menu";
 import { appChoiceId, websiteChoiceId } from "./NewDesignDialog";
 import { queuePrompt } from "./PendingPrompt";
 import { ProjectCard } from "./ProjectCard";
+import { Showcase } from "./Showcase";
 import { EmptyCollage } from "./visuals/EmptyArt";
 import { APP_TEMPLATES, AppPreview, FormatPreview, WEBSITE_TEMPLATES, WebsitePreview } from "./visuals/FormatPreview";
 import { sizeDetail, TileBody } from "./visuals/Tile";
@@ -190,40 +191,47 @@ export function HomePage() {
 				)}
 			</section>
 
-			<section className="ws-section" aria-labelledby="ws-examples-title">
+			<section className="ws-section sc-section" aria-labelledby="ws-examples-title">
 				<div className="ws-section-head">
 					<h2 id="ws-examples-title" className="ws-section-title">
 						Made with Vermilion
 					</h2>
-					<span className="ws-section-note">Designed by an agent, refined in the studio</span>
+					<span className="ws-section-note">Built by an agent, refined in the studio</span>
 				</div>
-				<div className="ws-examples">
-					{EXAMPLES.map((ex) => {
-						const format = FORMATS.find((f) => f.id === ex.formatId);
-						return (
-							<button
-								key={ex.file}
-								type="button"
-								className="ws-example"
-								style={{ flexGrow: ex.width / ex.height }}
-								aria-label={`${ex.title}: start ${format?.noun ?? "a design"} like this`}
-								onClick={() => openDialog({ kind: "new-design", formatId: ex.formatId })}
-							>
-								<Image
-									className="ws-example-img"
-									src={`/examples/${ex.file}.webp`}
-									alt=""
-									width={ex.width}
-									height={ex.height}
-									unoptimized
-								/>
-								<span className="ws-example-meta" aria-hidden="true">
-									<span>{ex.title}</span>
-									<span className="ws-example-format">{format?.name}</span>
-								</span>
-							</button>
-						);
-					})}
+				<div className="ws-starter-group">
+					<h3 className="ws-group-label">Websites</h3>
+					<Showcase />
+				</div>
+				<div className="ws-starter-group">
+					<h3 className="ws-group-label">Designs</h3>
+					<div className="ws-examples">
+						{EXAMPLES.map((ex) => {
+							const format = FORMATS.find((f) => f.id === ex.formatId);
+							return (
+								<button
+									key={ex.file}
+									type="button"
+									className="ws-example"
+									style={{ flexGrow: ex.width / ex.height }}
+									aria-label={`${ex.title}: start ${format?.noun ?? "a design"} like this`}
+									onClick={() => openDialog({ kind: "new-design", formatId: ex.formatId })}
+								>
+									<Image
+										className="ws-example-img"
+										src={`/examples/${ex.file}.webp`}
+										alt=""
+										width={ex.width}
+										height={ex.height}
+										unoptimized
+									/>
+									<span className="ws-example-meta" aria-hidden="true">
+										<span>{ex.title}</span>
+										<span className="ws-example-format">{format?.name}</span>
+									</span>
+								</button>
+							);
+						})}
+					</div>
 				</div>
 			</section>
 		</div>
