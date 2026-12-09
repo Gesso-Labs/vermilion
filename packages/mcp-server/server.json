@@ -1,0 +1,40 @@
+{
+	"$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+	"name": "io.github.Gesso-Labs/vermilion",
+	"title": "Vermilion",
+	"description": "Design and build in Vermilion from Claude Code, Cursor or Codex: designs, websites and web apps.",
+	"websiteUrl": "https://github.com/Gesso-Labs/vermilion",
+	"repository": {
+		"url": "https://github.com/Gesso-Labs/vermilion",
+		"source": "github",
+		"subfolder": "packages/mcp-server"
+	},
+	"version": "0.1.0",
+	"packages": [
+		{
+			"registryType": "npm",
+			"registryBaseUrl": "https://registry.npmjs.org",
+			"identifier": "vermilion-mcp",
+			"version": "0.1.0",
+			"runtimeHint": "npx",
+			"transport": {
+				"type": "stdio"
+			},
+			"environmentVariables": [
+				{
+					"name": "VERMILION_URL",
+					"description": "The Vermilion server's MCP endpoint, when it doesn't run on the default port.",
+					"format": "string",
+					"default": "http://localhost:4317/mcp",
+					"isRequired": false
+				},
+				{
+					"name": "VERMILION_DIR",
+					"description": "Folder of a Vermilion checkout: when Vermilion isn't running, the server starts it there (bun run dev).",
+					"format": "filepath",
+					"isRequired": false
+				}
+			]
+		}
+	]
+}
