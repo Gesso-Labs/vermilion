@@ -10,6 +10,8 @@ import {
 	DevServer,
 	FileContent,
 	FileList,
+	MAX_IMAGE_BYTES,
+	MediaFile,
 	PageList,
 	Project,
 	ProjectFile,
@@ -95,7 +97,7 @@ describe("api routes", () => {
 		expect(preflight.status).toBe(204);
 		expect(preflight.headers.get("access-control-allow-origin")).toBe(ORIGIN);
 		expect(preflight.headers.get("access-control-allow-methods")).toContain("PUT");
-		expect(preflight.headers.get("access-control-allow-headers")).toBe("Content-Type");
+		expect(preflight.headers.get("access-control-allow-headers")).toBe("Content-Type, Range");
 		const bad = await api(
 			new Request("http://localhost:4317/api/workspaces", { method: "OPTIONS", headers: { Origin: "http://evil.test" } }),
 		);
@@ -253,6 +255,66 @@ describe("api routes", () => {
 			await error(await call("GET", `${base}/poster/${route}`), 400, "invalid");
 		await error(await call("POST", `${base}/poster/dev/start`), 400, "invalid");
 		await error(await call("GET", `${base}/missing/pages`), 404, "not_found");
+		expect(logged).toEqual([]);
+	});
+
+	test("website media: uploads into public/, lists, and serves raw bytes with byte ranges", async () => {
+		const base = "/api/workspaces/my-workspace/projects";
+		await call("POST", base, { name: "Launch", type: "website", template: "blank" });
+		const p = `${base}/launch`;
+		const mp4 = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode("ftypisom"), 0, 0, 2, 0, ...new TextEncoder().encode("isommp41")]);
+
+		const uploaded = await call("POST", `${p}/media?name=${encodeURIComponent("Hero Loop.mp4")}`, mp4, { "Content-Type": "video/mp4" });
+		expect(uploaded.status).toBe(201);
+		expect(MediaFile.parse(await uploaded.json())).toEqual({
+			path: "public/videos/hero-loop.mp4",
+			url: "/videos/hero-loop.mp4",
+			kind: "video",
+			type: "video/mp4",
+			bytes: 24,
+			width: null,
+			height: null,
+		});
+		const again = MediaFile.parse(await (await call("POST", `${p}/media?name=hero-loop.mp4`, mp4, { "Content-Type": "video/mp4" })).json());
+		expect(again.path).toBe("public/videos/hero-loop-2.mp4");
+		expect(
+			MediaFile.array()
+				.parse(await (await call("GET", `${p}/media`)).json())
+				.map((m) => m.path),
+		).toEqual(["public/videos/hero-loop-2.mp4", "public/videos/hero-loop.mp4"]);
+		await error(await call("POST", `${p}/media?name=x.mp4`, mp4, { "Content-Type": "application/zip" }), 400, "invalid");
+		await error(await call("POST", `${p}/media?name=x.png`, mp4, { "Content-Type": "image/png" }), 400, "invalid");
+		await error(await call("POST", `${p}/media`, mp4, { "Content-Type": "video/mp4" }), 400, "invalid");
+		const huge = new Uint8Array(MAX_IMAGE_BYTES + 1);
+		huge.set(PNG);
+		await error(await call("POST", `${p}/media?name=big.png`, huge, { "Content-Type": "image/png" }), 413, "too_large");
+
+		const raw = `${p}/raw?path=${encodeURIComponent("public/videos/hero-loop.mp4")}`;
+		const whole = await call("GET", raw);
+		expect(whole.status).toBe(200);
+		expect(whole.headers.get("content-type")).toBe("video/mp4");
+		expect(whole.headers.get("accept-ranges")).toBe("bytes");
+		expect(whole.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+		expect(new Uint8Array(await whole.arrayBuffer())).toEqual(mp4);
+		const part = await call("GET", raw, undefined, { Range: "bytes=4-11" });
+		expect(part.status).toBe(206);
+		expect(part.headers.get("content-range")).toBe("bytes 4-11/24");
+		expect(await part.text()).toBe("ftypisom");
+		const tail = await call("GET", raw, undefined, { Range: "bytes=-8" });
+		expect([tail.status, tail.headers.get("content-range"), await tail.text()]).toEqual([206, "bytes 16-23/24", "isommp41"]);
+		expect((await call("GET", raw, undefined, { Range: "bytes=20-" })).headers.get("content-range")).toBe("bytes 20-23/24");
+		const beyond = await call("GET", raw, undefined, { Range: "bytes=24-" });
+		expect([beyond.status, beyond.headers.get("content-range")]).toEqual([416, "bytes */24"]);
+		expect((await call("GET", `${p}/raw?path=app/page.tsx`)).headers.get("content-type")).toBe("text/plain; charset=utf-8");
+		await error(await call("GET", `${p}/raw?path=.vermilion/dev.json`), 400, "invalid");
+		await error(await call("GET", `${p}/raw?path=../../secret`), 400, "invalid");
+		await error(await call("GET", `${p}/raw?path=public/none.mp4`), 404, "not_found");
+		await error(await call("GET", `${p}/raw`), 400, "invalid");
+		await error(await call("PUT", `${p}/media`), 405, "invalid");
+
+		await call("POST", base, { name: "Poster", type: "canvas" });
+		for (const route of ["media", "raw?path=a.png"]) await error(await call("GET", `${base}/poster/${route}`), 400, "invalid");
+		await error(await call("POST", `${base}/poster/media?name=a.mp4`, mp4, { "Content-Type": "video/mp4" }), 400, "invalid");
 		expect(logged).toEqual([]);
 	});
 

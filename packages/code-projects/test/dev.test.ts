@@ -1,19 +1,22 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { DevServer } from "@design-studio/workspace";
 import { createDevRunner, type DevChange, MAX_LOG_EVENT_LINES } from "../src/dev.ts";
-import { createCodeProjects } from "../src/index.ts";
+import { CodeProjectError, createCodeProjects } from "../src/index.ts";
 
 const FAKE_DEV = path.join(import.meta.dir, "fixtures", "fake-dev.ts");
 const FAKE_INSTALL = path.join(import.meta.dir, "fixtures", "fake-install.ts");
+const FAKE_ADD = path.join(import.meta.dir, "fixtures", "fake-add.ts");
+const addCommand = (packages: string[], dev: boolean) => [process.execPath, FAKE_ADD, ...(dev ? ["--dev"] : []), ...packages];
 
 const code = createCodeProjects({
 	portRange: [4640, 4659],
 	installCommand: [process.execPath, FAKE_INSTALL],
 	devCommand: (port) => [process.execPath, FAKE_DEV, String(port)],
+	addCommand,
 });
 
 function listening(port: number): Promise<boolean> {
@@ -120,11 +123,74 @@ describe("dev servers", () => {
 	});
 });
 
+describe("adding packages", () => {
+	let dir: string;
+	beforeEach(async () => {
+		dir = await mkdtemp(path.join(tmpdir(), "vermilion-add-"));
+		await writeFile(path.join(dir, "package.json"), JSON.stringify({ name: "site" }));
+	});
+	afterEach(async () => {
+		await code.dev.stopAll();
+		await rm(dir, { recursive: true, force: true });
+	});
+
+	test("adds them while installing, restarts a running server, and the next start doesn't install again", async () => {
+		await code.dev.start(dir);
+		const states: DevServer["state"][] = [];
+		const unsubscribe = code.dev.subscribe(dir, (s) => {
+			if (states.at(-1) !== s.state) states.push(s.state);
+		});
+		const versions = await code.addPackages(dir, ["motion", "@react-three/fiber@^9.1"]);
+		unsubscribe();
+		expect(versions).toEqual({ motion: "^1.0.0", "@react-three/fiber": "^9.1" });
+		expect(states).toEqual(["installing", "starting", "running"]);
+		const running = code.dev.status(dir);
+		expect(await (await fetch(running.url ?? "")).text()).toBe("hello from the fake dev server");
+
+		await code.dev.stop(dir);
+		expect((await code.dev.start(dir)).log).not.toContain("installed");
+	});
+
+	test("leaves a stopped server stopped, adds dev dependencies, and a start meanwhile waits for the add", async () => {
+		expect(await code.addPackages(dir, ["typescript@5"], { dev: true })).toEqual({ typescript: "5" });
+		expect(code.dev.status(dir)).toMatchObject({ state: "stopped", error: null });
+		expect(code.dev.status(dir).log).toContain("added typescript@5");
+		expect(JSON.parse(await readFile(path.join(dir, "package.json"), "utf8")).devDependencies).toEqual({ typescript: "5" });
+
+		const adding = code.addPackages(dir, ["gsap"]);
+		const started = code.dev.start(dir);
+		await adding;
+		expect((await started).state).toBe("running");
+	});
+
+	test("a failed add rejects with its error and restarts the server that was running", async () => {
+		await code.dev.start(dir);
+		await expect(code.addPackages(dir, ["fail-me"])).rejects.toThrow(
+			"Adding fail-me failed: error: GET https://registry.npmjs.org/fail-me - 404",
+		);
+		expect(code.dev.status(dir).state).toBe("running");
+	});
+
+	test("refuses anything but up to 8 registry packages, without running a command", async () => {
+		for (const bad of [[], ["https://evil.example/x.tgz"], ["file:../x"], ["git+ssh://x"], ["-g"], ["a b"], ["Motion"], ["x@a:b"]]) {
+			await expect(code.addPackages(dir, bad)).rejects.toBeInstanceOf(CodeProjectError);
+		}
+		await expect(
+			code.addPackages(
+				dir,
+				Array.from({ length: 9 }, (_, i) => `p${i}`),
+			),
+		).rejects.toThrow("at most 8");
+		expect(code.dev.status(dir).log).toEqual([]);
+	});
+});
+
 describe("dev server events", () => {
 	const runner = createDevRunner({
 		portRange: [4660, 4679],
 		installCommand: [process.execPath, FAKE_INSTALL],
 		devCommand: (port) => [process.execPath, FAKE_DEV, String(port)],
+		addCommand,
 		compileHintMs: 300,
 		settledGraceMs: 0,
 	});

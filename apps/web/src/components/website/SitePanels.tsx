@@ -1,9 +1,10 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDownIcon } from "../ui/icons";
 import { ancestors, type FileEntry, type FileWork, type SitePage, summarize } from "./live";
+import { isInMediaFolder, MEDIA_FOLDERS, mediaKindOf } from "./media";
 import type { FileMark } from "./useSiteFiles";
 
 /** Routes with dynamic segments ("/blog/[slug]") have no single URL to preview. */
@@ -27,10 +28,13 @@ interface ProjectPanelProps {
 	files: FileEntry[] | null;
 	route: string;
 	onRoute(route: string): void;
+	/** The file tree shows only the media folders. */
+	mediaOnly: boolean;
+	onToggleMediaOnly(): void;
 }
 
-/** The project at a glance: its pages (click one to preview it), then components, styles and config. */
-export function ProjectPanel({ pages, files, route, onRoute }: ProjectPanelProps) {
+/** The project at a glance: its pages (click one to preview it), then components, styles, config and media. */
+export function ProjectPanel({ pages, files, route, onRoute, mediaOnly, onToggleMediaOnly }: ProjectPanelProps) {
 	const row = useRowMotion();
 	const summary = useMemo(() => (files ? summarize(files) : null), [files]);
 	const stats = summary
@@ -38,6 +42,7 @@ export function ProjectPanel({ pages, files, route, onRoute }: ProjectPanelProps
 				{ label: "Components", paths: summary.components },
 				{ label: "Styles", paths: summary.styles },
 				{ label: "Config", paths: summary.config },
+				{ label: "Media", paths: summary.media },
 			]
 		: [];
 	return (
@@ -78,11 +83,25 @@ export function ProjectPanel({ pages, files, route, onRoute }: ProjectPanelProps
 					{stats.map(({ label, paths }) => (
 						<div
 							key={label}
-							className="site-summary-item"
+							className={label === "Media" ? "site-summary-item is-action" : "site-summary-item"}
 							data-summary={label}
 							title={paths.length > 0 ? paths.join("\n") : `No ${label.toLowerCase()} yet`}
 						>
-							<dt>{label}</dt>
+							{label === "Media" ? (
+								<dt>
+									<button
+										type="button"
+										className="site-summary-button"
+										aria-pressed={mediaOnly}
+										title={mediaOnly ? "Show all files" : `Show only ${MEDIA_FOLDERS.join(" and ")}`}
+										onClick={onToggleMediaOnly}
+									>
+										{label}
+									</button>
+								</dt>
+							) : (
+								<dt>{label}</dt>
+							)}
 							<dd>
 								<AnimatePresence mode="popLayout" initial={false}>
 									<motion.span
@@ -158,6 +177,13 @@ interface FilesPanelProps {
 	marks: ReadonlyMap<string, FileMark>;
 	/** Files an agent tool is working on. */
 	working: ReadonlyMap<string, FileWork>;
+	/** Only public/images and public/videos (the summary's "Media"). */
+	mediaOnly: boolean;
+	onShowAll(): void;
+	/** Buttons at the end of the panel's title row. */
+	actions?: ReactNode;
+	/** Shown between the title and the tree (uploads). */
+	notice?: ReactNode;
 	onOpen(path: string): void;
 	onRetry(): void;
 }
@@ -166,17 +192,37 @@ interface FilesPanelProps {
  * The project's files as a tree, kept current live: new files slide in (their folders open), removed ones fade out,
  * changed ones get a dot that fades, and a file the agent works on shows it (scrolled into view).
  */
-export function FilesPanel({ files, error, openPath, marks, working, onOpen, onRetry }: FilesPanelProps) {
+export function FilesPanel({
+	files,
+	error,
+	openPath,
+	marks,
+	working,
+	mediaOnly,
+	onShowAll,
+	actions,
+	notice,
+	onOpen,
+	onRetry,
+}: FilesPanelProps) {
 	const row = useRowMotion();
 	const reduce = useReducedMotion();
-	const tree = useMemo(() => (files ? buildTree(files) : null), [files]);
+	const shown = useMemo(() => (files && mediaOnly ? files.filter((f) => isInMediaFolder(f.path)) : files), [files, mediaOnly]);
+	const tree = useMemo(() => (shown ? buildTree(shown) : null), [shown]);
 	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(["public"]));
 	const listRef = useRef<HTMLUListElement>(null);
 
-	// New files and files the agent works on: open their folders.
+	// New files and files the agent works on (and the media folders, when only they show): open their folders.
 	const reveal = useMemo(
-		() => [...[...marks].filter(([, m]) => m.kind === "added").map(([p]) => p), ...working.keys()].sort().join("\n"),
-		[marks, working],
+		() =>
+			[
+				...[...marks].filter(([, m]) => m.kind === "added").map(([p]) => p),
+				...working.keys(),
+				...(mediaOnly ? MEDIA_FOLDERS.map((f) => `${f}/`) : []),
+			]
+				.sort()
+				.join("\n"),
+		[marks, working, mediaOnly],
 	);
 	useEffect(() => {
 		if (!reveal) return;
@@ -229,7 +275,7 @@ export function FilesPanel({ files, error, openPath, marks, working, onOpen, onR
 					</motion.li>
 				);
 			}
-			const { text } = node.file;
+			const openable = node.file.text || mediaKindOf(node.path) !== null;
 			const mark = marks.get(node.path);
 			const work = working.get(node.path);
 			return (
@@ -239,8 +285,8 @@ export function FilesPanel({ files, error, openPath, marks, working, onOpen, onR
 						className="site-row is-file"
 						style={indent}
 						aria-current={node.path === openPath ? "true" : undefined}
-						disabled={!text}
-						title={text ? node.path : `${node.path}: not a text file`}
+						disabled={!openable}
+						title={openable ? node.path : `${node.path}: not a text file`}
 						data-path={node.path}
 						data-working={work}
 						data-mark={mark?.kind}
@@ -275,24 +321,38 @@ export function FilesPanel({ files, error, openPath, marks, working, onOpen, onR
 	const changed = [...marks.keys()].filter((p) => files?.some((f) => f.path === p)).length;
 	return (
 		<section className="site-panel site-files" aria-labelledby="site-files-title" data-testid="site-files">
-			<h2 id="site-files-title" className="site-panel-title">
-				Files
-				{files && fileCount > 0 && <span className="site-panel-count">{fileCount}</span>}
-				<AnimatePresence>
-					{changed > 0 && (
-						<motion.span
-							key="changed"
-							className="site-panel-meta"
-							initial={{ opacity: 0 }}
-							animate={{ opacity: 1 }}
-							exit={{ opacity: 0 }}
-							transition={{ duration: 0.16 }}
-						>
-							{changed} changed
-						</motion.span>
-					)}
-				</AnimatePresence>
-			</h2>
+			<div className="site-panel-head">
+				<h2 id="site-files-title" className="site-panel-title">
+					Files
+					{files && fileCount > 0 && <span className="site-panel-count">{fileCount}</span>}
+					<AnimatePresence>
+						{changed > 0 && (
+							<motion.span
+								key="changed"
+								className="site-panel-meta"
+								initial={{ opacity: 0 }}
+								animate={{ opacity: 1 }}
+								exit={{ opacity: 0 }}
+								transition={{ duration: 0.16 }}
+							>
+								{changed} changed
+							</motion.span>
+						)}
+					</AnimatePresence>
+				</h2>
+				{actions}
+			</div>
+			{notice}
+			<AnimatePresence initial={false}>
+				{mediaOnly && (
+					<motion.p key="filter" className="site-files-filter site-anim-row" data-testid="media-filter" {...row}>
+						<span className="vm-ellipsis">Media in public/images and public/videos</span>
+						<button type="button" className="site-files-filter-clear" onClick={onShowAll}>
+							Show all
+						</button>
+					</motion.p>
+				)}
+			</AnimatePresence>
 			{tree === null ? (
 				error ? (
 					<p className="site-panel-note is-error" role="alert">
@@ -305,7 +365,9 @@ export function FilesPanel({ files, error, openPath, marks, working, onOpen, onR
 					<SkeletonRows count={6} />
 				)
 			) : tree.length === 0 ? (
-				<p className="site-panel-note">This project has no files.</p>
+				<p className="site-panel-note">
+					{mediaOnly ? "No images or videos yet. Add some with Add media, or drop them here." : "This project has no files."}
+				</p>
 			) : (
 				<ul ref={listRef} className="site-list site-tree">
 					<AnimatePresence initial={false}>{renderNodes(tree, 0)}</AnimatePresence>

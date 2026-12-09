@@ -161,6 +161,8 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 	const active: string[] = [];
 	const opened: OpenProject[] = [];
 	const watches: FakeWatch[] = [];
+	/** Images saved per project folder by `saveAttachments`; the project "broken" fails to save. */
+	const attachments: { dir: string; count: number }[] = [];
 	let runsEnded = 0;
 	const hub = createHub<string>({
 		providers,
@@ -189,6 +191,11 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 			};
 		},
 		runEnded: () => runsEnded++,
+		saveAttachments: async (open, images) => {
+			if (open.project.id === "broken") throw new Error("disk full");
+			attachments.push({ dir: open.dir, count: images.length });
+			return images.map((_, i) => `.vermilion/attachments/${i + 1}.png`);
+		},
 		log: (line) => logs.push(line),
 	});
 	await hub.start();
@@ -202,7 +209,7 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 	/** The project events one tab received, in order. */
 	const eventsOf = (client: string) =>
 		(direct.get(client) ?? []).flatMap((m) => (m.type === "project_event" ? [{ project: m.project.projectId, event: m.event }] : []));
-	return { hub, store, sent, logs, active, opened, watches, eventsOf, runsEnded: () => runsEnded, states, lastState };
+	return { hub, store, sent, logs, active, opened, watches, attachments, eventsOf, runsEnded: () => runsEnded, states, lastState };
 }
 
 function projectManifest(ref: ProjectRef): Project {
@@ -533,6 +540,31 @@ describe("set_project", () => {
 		await hub.handleMessage(setProject(site), "tab");
 		await hub.handleMessage({ ...prompt, context: "Route: /pricing" }, "tab");
 		expect(a.sessions[0]?.prompts[0]).toContain("<studio_context>\nOpen project: a website project.\nRoute: /pricing\n</studio_context>");
+	});
+
+	test("saves the images of a prompt into an open code project and names them in the context", async () => {
+		const a = fakeProvider("a", () => available());
+		const { hub, attachments, logs } = await setup([a]);
+		const images = [
+			{ data: "iVBORw0KGgo=", mimeType: "image/png" },
+			{ data: "iVBORw0KGgo=", mimeType: "image/png" },
+		];
+		await hub.handleMessage(setProject(site), "tab");
+		await hub.handleMessage({ ...prompt, images, context: "Route: /" }, "tab");
+		expect(attachments).toEqual([{ dir: "/ws/ws/site", count: 2 }]);
+		expect(a.sessions[0]?.prompts[0]).toContain(
+			"Open project: a website project.\nAttached images saved in the project: .vermilion/attachments/1.png, .vermilion/attachments/2.png (place them with code_add_media).\nRoute: /",
+		);
+
+		// Canvas projects keep images in the prompt only; a failed save still sends the prompt.
+		await hub.handleMessage(setProject(poster), "tab");
+		await hub.handleMessage({ ...prompt, images }, "tab");
+		await hub.handleMessage(setProject({ workspaceId: "ws", projectId: "broken", type: "app" }), "tab");
+		await hub.handleMessage({ ...prompt, images }, "tab");
+		expect(attachments).toHaveLength(1);
+		expect(a.sessions[0]?.prompts.slice(1).some((p) => p.includes("Attached images"))).toBe(false);
+		expect(a.sessions[0]?.prompts).toHaveLength(3);
+		expect(logs).toContain("Couldn't save the attached images: disk full");
 	});
 
 	test("when the active tab closes, the tab that announced a project last takes over", async () => {

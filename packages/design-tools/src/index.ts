@@ -151,7 +151,7 @@ export const DESIGN_TOOLS: AgentTool[] = [
 		name: "find_product_images",
 		label: "Find product images",
 		description:
-			"List the real images on a web page (usually a product page found with web search): product-data images, share images and large page images, as direct URLs ready for design_add_image. The first candidates come back as preview thumbnails with their size and whether they are studio shots on white, so you can pick the right shot by looking. Never guess image URLs; use this. If a chosen URL has a size parameter (e.g. ?width=750), raise it (e.g. 1500) for a sharper image. Brand sites often block automated access; retailer pages (GOAT, StockX, END., Foot Locker, Zalando) usually work.",
+			"List the real images on a web page (usually a product page found with web search): product-data images, share images and large page images, as direct URLs ready for design_add_image (canvas) or code_add_media (websites and web apps). The first candidates come back as preview thumbnails with their size and whether they are studio shots on white, so you can pick the right shot by looking. Never guess image URLs; use this. If a chosen URL has a size parameter (e.g. ?width=750), raise it (e.g. 1500) for a sharper image. Brand sites and Unsplash often block automated access; retailer pages (e.g. GOAT, StockX, Zalando for sneakers) and Pexels usually work.",
 		input: z.object({
 			page_url: z.string().describe("A product page URL (brand site or retailer)."),
 			previews: z.number().optional().describe("How many candidates to preview (0–6, default 4)."),
