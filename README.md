@@ -13,9 +13,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-Vermilion is an open-source studio where you and your AI agent design and build together: social posts and ads, slides, print and brand graphics today, and websites and apps as real Next.js/React projects next. Everything you make is real code you own. Shape it visually on the canvas, edit the code directly, or ask the agent, which designs, looks at its own result and refines it.
+Vermilion is an open-source studio where you and your AI agent design and build together: social posts and ads, slides, print and brand graphics on the canvas, and websites and web apps as real Next.js projects. Everything you make is real code you own. Shape designs on the canvas, edit the code directly, or ask the agent, which designs, looks at its own result and refines it.
 
-Bring the agent you already use: [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi), Claude Agent with your own API key, and soon your own Claude Code, Cursor or Codex over MCP. See the [roadmap](docs/ROADMAP.md).
+Bring the agent you already use: [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi), Claude Agent with your own API key, or Claude Code, Cursor and Codex over MCP (`npx vermilion-mcp`). See the [roadmap](docs/ROADMAP.md).
 
 ![Vermilion](docs/screenshots/studio.png)
 

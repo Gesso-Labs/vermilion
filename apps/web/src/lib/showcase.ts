@@ -1,5 +1,5 @@
 /** Where Vermilion's source lives; the showcase sites are in its `examples/websites`. */
-export const REPO_URL = "https://github.com/el-noir/studio";
+export const REPO_URL = "https://github.com/Gesso-Labs/vermilion";
 
 const sourceOf = (dir: string) => `${REPO_URL}/tree/main/examples/websites/${dir}`;
 

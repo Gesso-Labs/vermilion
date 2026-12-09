@@ -16,7 +16,7 @@ Thanks for helping! Vermilion is an open-source studio to design and build with 
    ```bash
    git clone https://github.com/<you>/studio.git
    cd studio
-   git remote add upstream https://github.com/el-noir/verm.git
+   git remote add upstream https://github.com/Gesso-Labs/vermilion.git
    git fetch upstream
    git switch -c feat/my-change upstream/dev
    ```

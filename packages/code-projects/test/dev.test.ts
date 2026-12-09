@@ -76,8 +76,15 @@ describe("dev servers", () => {
 		const stopped = await code.dev.stop(dir);
 		expect(stopped).toMatchObject({ state: "stopped", url: null, error: null });
 		expect(states.at(-1)).toBe("stopped");
-		// The serving grandchild died with its parent: nothing answers on the port any more.
-		expect(await listening(Number(new URL(url).port))).toBe(false);
+		// The serving grandchild died with its parent: nothing answers on the port any more. It exits a moment after the
+		// parent (it gets the signal through the process group), so give it up to 3 s.
+		const port = Number(new URL(url).port);
+		let open = await listening(port);
+		for (let waited = 0; open && waited < 3000; waited += 100) {
+			await Bun.sleep(100);
+			open = await listening(port);
+		}
+		expect(open).toBe(false);
 		unsubscribe();
 
 		// Dependencies are installed once, and again only when package.json changes.
