@@ -59,7 +59,7 @@ scripts                Maintenance scripts (showcase screenshots)
 docs/                  Roadmap, architecture and showcase screenshots
 ```
 
-Folders with only a `README.md` (`apps/docs`, `packages/mcp-server`, `packages/code-projects`, `packages/renderer`, `packages/exporters`, `packages/importers`, `packages/ui`, `kits/`) are planned work: each README describes the intended design and how to start.
+Folders with only a `README.md` (`apps/docs`, `packages/exporters`, `packages/importers`, `packages/ui`, `kits/`) are planned work: each README describes the intended design and how to start.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together and [docs/ROADMAP.md](docs/ROADMAP.md) for where the project is going.
 

@@ -1,62 +1,96 @@
-# @design-studio/mcp-server: use Vermilion from your coding agent
+# vermilion-mcp
 
-Vermilion is an MCP server, so the agent you already use (Claude Code, Cursor, Codex or any other [Model Context Protocol](https://modelcontextprotocol.io) client) can design canvas projects and build websites and web apps in Vermilion with the same tools as the built-in agents. You watch it happen live in the studio. It works with a Claude subscription too: Claude Code brings its own model, Vermilion brings the tools.
+**Design it. Build it. One open-source studio, with the AI agent you already use.**
 
-The endpoint is part of the Vermilion server: **`http://localhost:4317/mcp`** (Streamable HTTP). This package is a small stdio bridge to it, `vermilion-mcp`, for clients that only speak stdio.
+[Vermilion](https://github.com/Gesso-Labs/vermilion) is an open-source studio where you and your AI agent design and build together: social posts, ads, slides and brand graphics on a canvas, and websites and web apps as real Next.js projects. This package connects the coding agent you already use (Claude Code, Cursor, Codex or any other [Model Context Protocol](https://modelcontextprotocol.io) client) to it, so the agent designs and builds in Vermilion with the same tools as its built-in agents while you watch it work live in the studio. It works with a Claude subscription too: Claude Code brings the model, Vermilion brings the tools.
+
+`vermilion-mcp` is a small stdio MCP server that forwards to the Vermilion server running on your computer (`http://localhost:4317/mcp`).
+
+## Requirements
+
+- [Node.js](https://nodejs.org) 20 or newer (for `npx`).
+- Vermilion running locally. To install and start it (it needs [Bun](https://bun.sh)):
+
+  ```sh
+  git clone https://github.com/Gesso-Labs/vermilion && cd vermilion && bun install && bun run dev
+  ```
+
+  Or set `VERMILION_DIR` to your checkout and `vermilion-mcp` starts Vermilion itself when it isn't running.
+
+Without Vermilion running, the server still connects: it offers one tool, `vermilion_setup`, which says how to install and start Vermilion. Once Vermilion answers, its tools show up in the same session, without restarting your agent.
 
 ## Setup
-
-Start Vermilion first (`bun run dev` in the repository) and keep it running.
 
 **Claude Code**
 
 ```sh
+claude mcp add vermilion -- npx -y vermilion-mcp
+```
+
+Or connect to Vermilion's HTTP endpoint directly (no package; Vermilion must be running):
+
+```sh
 claude mcp add --transport http vermilion http://localhost:4317/mcp
 ```
+
+On native Windows, wrap `npx` in `cmd /c`: `claude mcp add vermilion -- cmd /c npx -y vermilion-mcp`.
 
 **Cursor**: in `.cursor/mcp.json` (one project) or `~/.cursor/mcp.json` (every project):
 
 ```json
 {
 	"mcpServers": {
-		"vermilion": { "url": "http://localhost:4317/mcp" }
+		"vermilion": { "command": "npx", "args": ["-y", "vermilion-mcp"] }
 	}
 }
 ```
 
-**Codex**: `codex mcp add vermilion --url http://localhost:4317/mcp`, or in `~/.codex/config.toml`:
+(or `"vermilion": { "url": "http://localhost:4317/mcp" }` for the HTTP endpoint).
+
+**Codex**: in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.vermilion]
-url = "http://localhost:4317/mcp"
+command = "npx"
+args = ["-y", "vermilion-mcp"]
 # Starting a site's dev server for a first screenshot can take longer than Codex's default 60 s.
 tool_timeout_sec = 600
 ```
 
-**Any stdio client**: run the bridge from your Vermilion checkout as the server command:
+(or `url = "http://localhost:4317/mcp"` instead of `command` and `args`).
 
-```sh
-bun packages/mcp-server/src/index.ts
-```
+**Any other stdio client**: run `npx -y vermilion-mcp` as the server command.
 
-Set `VERMILION_URL` to the full MCP URL when the server runs elsewhere (for example `http://localhost:4470/mcp`). Once the package is published, `bunx @design-studio/mcp-server` does the same from anywhere. For Codex over stdio (use the absolute path of your checkout):
+## Environment variables
 
-```toml
-[mcp_servers.vermilion]
-command = "bun"
-args = ["/path/to/vermilion/packages/mcp-server/src/index.ts"]
-tool_timeout_sec = 600
-```
+| Variable        | Default                     | What it does                                                                                                                                                |
+| --------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VERMILION_URL` | `http://localhost:4317/mcp` | The Vermilion server's MCP endpoint, when it runs on another port (for example `http://localhost:4470/mcp`).                                                |
+| `VERMILION_DIR` | (none)                      | Your Vermilion checkout. When Vermilion isn't running, `vermilion-mcp` starts it there (`bun run dev`, output in the OS temp folder's `vermilion-dev.log`). |
+
+Set them in your client's MCP config, for example `claude mcp add vermilion -e VERMILION_DIR=/path/to/vermilion -- npx -y vermilion-mcp`, `"env": { "VERMILION_DIR": "/path/to/vermilion" }` in Cursor, or `env = { VERMILION_DIR = "/path/to/vermilion" }` in Codex.
+
+## Tools
+
+- **Projects**: `vermilion_list_projects`, `vermilion_create_project` and `vermilion_open_project`. Each session works on one project at a time, and opening it returns its studio URL (`http://localhost:3001/p/<workspace>/<project>`); several sessions can work at once, each on its own project.
+- **Guide**: `vermilion_guide` (a tool and a prompt) returns the built-in agent's guide for the open project's type.
+- **Canvas designs**: `design_*` tools and `find_product_images`. They run in the studio tab that has the project open; renders come back as images.
+- **Websites and web apps**: `code_*` and `site_*` tools. They run in the Vermilion server: files they write show up in the studio, the preview updates live, and screenshots come back as images.
+
+The studio shows the agent's work as its own turn in the agent panel ("Claude Code is working").
 
 ## How it works
 
-- **Tools**: `vermilion_list_projects`, `vermilion_create_project`, `vermilion_open_project` and `vermilion_guide`, plus every design tool (`design_*`, `find_product_images`) and code tool (`code_*`, `site_*`) under the same names the built-in agents use. Renders and screenshots come back as image content.
-- **One project per session**: `vermilion_open_project` (or `vermilion_create_project`) sets the session's project and returns its studio URL (`http://localhost:3001/p/<workspace>/<project>`). Several sessions can work at once, each on its own project.
-- **Guide**: the `initialize` instructions say how to start; `vermilion_guide` (a tool and a prompt) returns the built-in agent's full guide for the open project's type.
-- **Code tools** run in the server, like the built-in agents': files they write show up in the studio as the agent's, and the preview recompiles live.
-- **Design tools** run in the studio tab that has the canvas project open (the most recently active one). With no such tab, the tool says which URL to open; while the studio's own agent works on the project, it asks to wait.
-- **Live in the studio**: tabs with the project open see the outside agent's steps in the agent panel ("Claude Code is working") and whether it is connected.
+The server forwards every MCP message to Vermilion unchanged, so Vermilion sees your client's own name and your client sees Vermilion's tools, prompts and instructions. When Vermilion restarts, it opens a new session for you without your agent noticing.
 
-## Security
+Vermilion listens on 127.0.0.1 only, and rejects browser requests from origins other than the studio, so other websites can't reach the tools. The tools reach your Vermilion projects only: no shell, and files only inside the open code project.
 
-The server listens on 127.0.0.1 only. Requests that carry an `Origin` header (browsers) must come from an allowed studio origin (`STUDIO_ORIGINS`), and the `Host` header must be the loopback, so other websites can't reach the tools (DNS rebinding). Tools reach the user's Vermilion projects only: no shell, and files only inside the open code project.
+## Development
+
+In a Vermilion checkout, run the server from source with `bun packages/mcp-server/src/index.ts`. `bun run build` (in `packages/mcp-server`) bundles it into `dist/index.js`, the Node script that gets published; `bun test` runs its tests.
+
+## Links
+
+- Vermilion: https://github.com/Gesso-Labs/vermilion
+- Issues: https://github.com/Gesso-Labs/vermilion/issues
+- License: MIT

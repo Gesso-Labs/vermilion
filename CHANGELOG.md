@@ -31,6 +31,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Web app projects from a Dashboard or CRM template: real Next.js apps with local data and a store saved in the browser, so they run with no backend. A Screens view (Alt+3) maps every screen and the links between them, and the agent's instructions cover building apps.
 - Images, videos and packages in websites and web apps: the agent saves real product photos, generated images (or free stock photos when no image model is set up) and your attachments into `public/` with `code_add_media`, lists your media with `code_list_media`, and installs packages while the site runs with `code_add_package`. Add your own media with Add media or drag and drop, view it in the Code view and hand it to the agent with Use in the site. The agent's instructions gain imagery, motion and 3D, and art direction guides.
 - Vermilion is an MCP server: `http://localhost:4317/mcp` (and a stdio bridge in `packages/mcp-server`) gives Claude Code, Cursor, Codex and other MCP clients the built-in agents' design and code tools plus project tools, and the studio shows their work live as its own turn in the agent panel. Agent settings explain how to connect each client.
+- `vermilion-mcp` on npm (`npx -y vermilion-mcp`): the stdio bridge runs on plain Node, starts Vermilion itself when `VERMILION_DIR` points to a checkout, and when Vermilion isn't running still connects with a `vermilion_setup` tool, then switches to the full tools once it starts. It's listed in the official MCP Registry as `io.github.Gesso-Labs/vermilion`.
+- Website examples in `examples/websites` (MONS, Blendy, Vermilion's landing page), shown in motion in the README and in Home's Made with Vermilion.
 
 ### Changed
 
