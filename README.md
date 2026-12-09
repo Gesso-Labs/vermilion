@@ -48,6 +48,15 @@ A web app is the same kind of real Next.js project, built to be used rather than
 | --------------------------------------------------------- | ---------------------------------------------------- |
 | ![CRM pipeline](docs/screenshots/apps/04-crm-preview.png) | ![Screens map](docs/screenshots/apps/03-screens.png) |
 
+## Images, video and motion
+
+Websites and web apps can carry real imagery. The agent finds real product photos on the web, generates images when your agent has an image model (otherwise it uses free stock photos), and saves them into the site as files it uses with `next/image`. Add your own images and videos with **Add media** or by dropping them onto the editor, then click **Use in the site**; images you attach to a prompt are saved for the agent too. It installs what it needs while the site keeps running (GSAP, Motion, React Three Fiber) and follows short guides for scroll-driven motion, 3D and art direction.
+
+|                                                                            |                                                                         |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| ![Blendy hero with real photos](docs/screenshots/media/02-blendy-hero.png) | ![A pinned scroll section](docs/screenshots/media/03-blendy-scroll.png) |
+| ![Your media in the Code view](docs/screenshots/media/01-media.png)        |                                                                         |
+
 ## First run
 
 On first launch Vermilion sets you up in five steps: pick your agent, its model and effort, what you're making, your brand, then describe your first design. The preview on the right follows every choice.
