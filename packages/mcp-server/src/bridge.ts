@@ -66,6 +66,10 @@ export interface Bridge {
 
 /** The error a request gets when the server can't take it. */
 export function unreachableMessage(url: URL, err: unknown): string {
+	// Vermilion answers but has no MCP endpoint: it's older than MCP support.
+	if (err instanceof StreamableHTTPError && err.code === 404) {
+		return `Vermilion at ${url.href} is running but has no MCP endpoint: it's older than MCP support. Update it (\`git pull && bun install\` in its folder) and restart it, then try again.`;
+	}
 	const reason = err instanceof Error ? err.message : String(err);
 	return `Can't reach Vermilion at ${url.href} (${reason}). Start Vermilion (run \`bun run dev\` in its folder) and keep it running, then try again.`;
 }
