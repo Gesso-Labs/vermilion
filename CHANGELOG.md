@@ -28,6 +28,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Home asks "What do you want to make?" and starts a project with the prompt; format cards show small visual previews, with more formats (YouTube thumbnail, LinkedIn banner, email header, business card) and website templates.
 - The website editor is live: the file tree, page list, dev server and preview follow every change the agent, you or another program makes. The preview shows setup steps, an "Updating" bar and compile errors with a link to the line and "Ask the agent to fix it".
 - Website projects put the agent on the left and switch the main area between Preview and Code (Alt+1 / Alt+2); the code dock is gone.
+- Web app projects from a Dashboard or CRM template: real Next.js apps with local data and a store saved in the browser, so they run with no backend. A Screens view (Alt+3) maps every screen and the links between them, and the agent's instructions cover building apps.
 
 ### Changed
 

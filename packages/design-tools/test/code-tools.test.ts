@@ -64,6 +64,7 @@ function fakeCode(initial: Record<string, string>, devUrl = "http://127.0.0.1:45
 				.filter((p) => /^app\/(.*\/)?page\.tsx$/.test(p))
 				.map((file) => ({ route: `/${file.slice(4, -"page.tsx".length).replace(/\/$/, "")}`, file })),
 		}),
+		listFlow: async () => ({ screens: [], links: [] }),
 		dev: {
 			status: () => server,
 			start: async () => server,
@@ -139,8 +140,8 @@ describe("CODE_TOOLS", () => {
 });
 
 describe("project routing", () => {
-	test("code tools need an open website project", async () => {
-		for (const type of [null, "canvas", "app"] as const) {
+	test("code tools need an open website or web app project", async () => {
+		for (const type of [null, "canvas"] as const) {
 			const { run, writes } = setup(type, { "app/page.tsx": PAGE });
 			await expect(run("code_read_file", { path: "app/page.tsx" })).rejects.toThrow(NO_WEBSITE);
 			await expect(run("code_write_file", { path: "a.ts", content: "" })).rejects.toThrow(NO_WEBSITE);
@@ -148,10 +149,21 @@ describe("project routing", () => {
 		}
 	});
 
-	test("design tools on a website project fail with a pointer to the code tools", async () => {
-		const { run, studio } = setup("website");
-		await expect(run("design_read")).rejects.toThrow(DESIGN_NEEDS_CANVAS);
-		expect(studio).toEqual([]);
+	test("code tools work on web app projects like on websites", async () => {
+		const { run, writes, changed } = setup("app", { "app/page.tsx": PAGE });
+		expect((await run("code_read_file", { path: "app/page.tsx" })).text).toContain("<h1>Hello</h1>");
+		await run("code_write_file", { path: "app/orders/page.tsx", content: PAGE });
+		expect(writes.map((w) => w.path)).toEqual(["app/orders/page.tsx"]);
+		expect(changed.map((o) => o.project.type)).toEqual(["app"]);
+		expect((await run("site_pages")).text).toContain("/orders");
+	});
+
+	test("design tools on a code project fail with a pointer to the code tools", async () => {
+		for (const type of ["website", "app"] as const) {
+			const { run, studio } = setup(type);
+			await expect(run("design_read")).rejects.toThrow(DESIGN_NEEDS_CANVAS);
+			expect(studio).toEqual([]);
+		}
 	});
 
 	test("design tools still reach the studio on a canvas project or when no project was announced", async () => {

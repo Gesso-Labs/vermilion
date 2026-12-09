@@ -74,3 +74,22 @@ export const RefreshIcon = (p: IconProps) => (
 		<path d="M20 3.5v5h-5" />
 	</Icon>
 );
+
+export const PlusIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M12 5v14M5 12h14" />
+	</Icon>
+);
+
+export const MinusIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M5 12h14" />
+	</Icon>
+);
+
+/** Fit to view (Lucide "scan"). */
+export const FitIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+	</Icon>
+);

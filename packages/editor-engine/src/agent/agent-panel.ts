@@ -168,6 +168,14 @@ const WEBSITE_SUGGESTIONS = [
 	"Check the site at mobile width and fix anything that looks cramped or broken.",
 	"Give the site a warmer, more premium look without changing the copy.",
 ];
+const APP_SUGGESTIONS = [
+	"Add an Invoices screen with a searchable table and a detail page, linked from the sidebar.",
+	"Turn this into a booking app for a bike rental shop: bikes, rentals and customers.",
+	"Add empty, loading and error states to every list, and check them at mobile width.",
+	"Give the app a calmer, more premium look without changing what it does.",
+];
+/** The open project's type (agent-only mode); picks the empty state's suggestions. */
+let projectType: ProjectRef["type"] | null = null;
 /** Glyphs the shared icon set doesn't have (Lucide arrow-up; a filled stop square). */
 const GLYPHS = {
 	send: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
@@ -1079,7 +1087,7 @@ S.toggleAgentPanel = (open = !host.classList.contains("agent-open")) => {
 };
 
 function emptyState() {
-	const suggestions = agentOnly ? WEBSITE_SUGGESTIONS : DESIGN_SUGGESTIONS;
+	const suggestions = !agentOnly ? DESIGN_SUGGESTIONS : projectType === "app" ? APP_SUGGESTIONS : WEBSITE_SUGGESTIONS;
 	return S.h(
 		"div",
 		{ class: "agent-empty" },
@@ -1117,6 +1125,7 @@ function emptyState() {
 S.initAgentPanel = (options = {}) => {
 	agentOnly = studioMode() === "agent-only";
 	promptContext = options.promptContext;
+	projectType = options.projectRef?.type ?? null;
 	const liveLabel = S.h("span", { class: "live-label" });
 	const liveArg = S.h("span", { class: "live-arg" });
 	const liveTime = S.h("span", { class: "live-time" });

@@ -652,23 +652,11 @@
 	height: 136px;
 }
 
-/* Websites: two templates and a note. */
+/* Websites and web apps: two templates each. */
 .ws-web-row {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 0.8fr);
-	gap: var(--space-4);
-}
-.ws-web-note {
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	gap: var(--space-1);
-	padding: var(--space-5);
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-}
-.ws-web-note-title {
-	font: 600 14px / 20px var(--font-ui);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-3);
 }
 
 /* Made with Vermilion: one row of equal-height examples (each grows by its aspect ratio). */
@@ -1202,7 +1190,8 @@
 	grid-template-columns: repeat(4, minmax(0, 1fr));
 	gap: var(--space-3);
 }
-.nd-grid[data-kind="website"] {
+.nd-grid[data-kind="website"],
+.nd-grid[data-kind="app"] {
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .nd .vx-well {
@@ -1271,12 +1260,6 @@
 }
 
 @media (max-width: 1180px) {
-	.ws-web-row {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-	.ws-web-note {
-		grid-column: 1 / -1;
-	}
 	.ws-examples > :nth-child(n + 5) {
 		display: none;
 	}
@@ -1286,4 +1269,13 @@
 	.vx-card:hover .vx-art {
 		transform: none;
 	}
+}
+
+.nd-prompt textarea {
+	resize: vertical;
+	min-height: 56px;
+}
+.nd-optional {
+	color: var(--faint);
+	font-weight: 400;
 }

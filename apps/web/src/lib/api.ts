@@ -14,6 +14,7 @@ import {
 	ProjectList,
 	RecentList,
 	type SaveDocument,
+	ScreenFlow,
 	ServerStatus,
 	Workspace,
 	WorkspaceList,
@@ -172,7 +173,7 @@ export const projectHref = (project: Pick<Project, "workspaceId" | "id">) => `/p
 export const lastActive = (project: Project) =>
 	Math.max(Date.parse(project.updatedAt), project.openedAt ? Date.parse(project.openedAt) : 0);
 
-// ---------- Code projects (websites) ----------
+// ---------- Code projects (websites and web apps) ----------
 /** The project's files (without node_modules, .next, .git), as POSIX paths relative to the project folder. */
 export const listFiles = (ws: string, p: string) => request("GET", `${projectPath(ws, p)}/files`, FileList).then((r) => r.files);
 export const readFile = (ws: string, p: string, path: string) =>
@@ -186,6 +187,8 @@ export const getDevServer = (ws: string, p: string) => request("GET", `${project
 /** Installs dependencies if needed and starts the project's dev server; resolves once it runs or failed (can take minutes). */
 export const startDevServer = (ws: string, p: string) => request("POST", `${projectPath(ws, p)}/dev/start`, DevServer);
 export const stopDevServer = (ws: string, p: string) => request("POST", `${projectPath(ws, p)}/dev/stop`, DevServer);
+/** Every screen (page) of the project and the static links between them, read from the source. */
+export const getFlow = (ws: string, p: string) => request("GET", `${projectPath(ws, p)}/flow`, ScreenFlow);
 
 // ---------- Recent & status ----------
 export const listRecent = () => request("GET", "/recent", RecentList).then((r) => r.recent);

@@ -1,24 +1,36 @@
 "use client";
 
-import type { CreateProject, Project, WebsiteTemplate } from "@design-studio/workspace";
+import type { AppTemplate, CreateProject, Project, WebsiteTemplate } from "@design-studio/workspace";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { projectHref } from "@/lib/api";
 import { CUSTOM_FORMAT_ID, CUSTOM_MAX, CUSTOM_MIN, FORMAT_GROUPS, FORMATS, parseDimension, resolveFormat } from "../onboarding/formats";
 import { Dialog } from "./Dialog";
-import { FormatPreview, WEBSITE_TEMPLATES, WebsitePreview } from "./visuals/FormatPreview";
+import { queuePrompt } from "./PendingPrompt";
+import { APP_TEMPLATES, AppPreview, FormatPreview, WEBSITE_TEMPLATES, WebsitePreview } from "./visuals/FormatPreview";
 import { sizeDetail, TileBody } from "./visuals/Tile";
 import { errorMessage } from "./WorkspaceContext";
 
 interface NewDesignDialogProps {
-	/** Preselected choice: a format id, "custom", or `website-<template>` (Home shortcuts); else the first format. */
+	/** Preselected choice: a format id, "custom", `website-<template>` or `app-<template>` (Home shortcuts); else the first format. */
 	formatId: string | null;
 	onCreate(body: CreateProject): Promise<Project>;
 	onClose(): void;
 }
 
-const WEBSITE_PREFIX = "website-";
-export const websiteChoiceId = (template: WebsiteTemplate) => `${WEBSITE_PREFIX}${template}`;
-const templateOf = (id: string) => WEBSITE_TEMPLATES.find((t) => websiteChoiceId(t.template) === id) ?? null;
+export const websiteChoiceId = (template: WebsiteTemplate) => `website-${template}`;
+export const appChoiceId = (template: AppTemplate) => `app-${template}`;
+
+/** A code project template: a website or a web app. */
+type CodeChoice = { id: string; name: string; description: string } & (
+	| { type: "website"; template: WebsiteTemplate }
+	| { type: "app"; template: AppTemplate }
+);
+const CODE_CHOICES: readonly CodeChoice[] = [
+	...WEBSITE_TEMPLATES.map((t): CodeChoice => ({ ...t, type: "website", id: websiteChoiceId(t.template) })),
+	...APP_TEMPLATES.map((t): CodeChoice => ({ ...t, type: "app", id: appChoiceId(t.template) })),
+];
+const templateOf = (id: string) => CODE_CHOICES.find((c) => c.id === id) ?? null;
+const choicesOf = (type: CodeChoice["type"]) => CODE_CHOICES.filter((c) => c.type === type).map((c) => c.id);
 
 interface Section {
 	id: string;
@@ -29,7 +41,8 @@ interface Section {
 
 const SECTIONS: readonly Section[] = [
 	...FORMAT_GROUPS.map((g) => ({ id: g.id, name: g.name, choices: FORMATS.filter((f) => f.group === g.id).map((f) => f.id) })),
-	{ id: "website", name: "Website", choices: WEBSITE_TEMPLATES.map((t) => websiteChoiceId(t.template)) },
+	{ id: "website", name: "Website", choices: choicesOf("website") },
+	{ id: "app", name: "Web app", choices: choicesOf("app") },
 	{ id: "custom", name: "Custom size", choices: [CUSTOM_FORMAT_ID] },
 ];
 const CHOICES = SECTIONS.flatMap((s) => s.choices);
@@ -60,6 +73,8 @@ export function NewDesignDialog({ formatId: initial, onCreate, onClose }: NewDes
 	const [section, setSection] = useState(() => sectionOf(choice).id);
 	const [custom, setCustom] = useState({ width: "1080", height: "1080" });
 	const [name, setName] = useState("");
+	const [prompt, setPrompt] = useState("");
+	const promptId = useId();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -129,11 +144,13 @@ export function NewDesignDialog({ formatId: initial, onCreate, onClose }: NewDes
 		setBusy(true);
 		setError(null);
 		try {
-			const project = await onCreate(
-				template
-					? { name: projectName, type: "website", template: template.template }
-					: { name: projectName, type: "canvas", size: { width: format.width, height: format.height } },
-			);
+			let body: CreateProject;
+			if (template?.type === "website") body = { name: projectName, type: "website", template: template.template };
+			else if (template?.type === "app") body = { name: projectName, type: "app", template: template.template };
+			else body = { name: projectName, type: "canvas", size: { width: format.width, height: format.height } };
+			const project = await onCreate(body);
+			// The editor sends it to the agent once the agent is ready.
+			if (template && prompt.trim()) queuePrompt({ projectId: project.id, prompt: prompt.trim() });
 			// Full page load: the editor engine starts once per page.
 			window.location.assign(projectHref(project));
 		} catch (err) {
@@ -170,7 +187,7 @@ export function NewDesignDialog({ formatId: initial, onCreate, onClose }: NewDes
 	return (
 		<Dialog
 			title="New design"
-			subtitle="Pick a format or a website template. Canvas sizes can change later."
+			subtitle="Pick a format, a website or a web app. Canvas sizes can change later."
 			size="lg"
 			testId="new-design"
 			onClose={onClose}
@@ -183,7 +200,7 @@ export function NewDesignDialog({ formatId: initial, onCreate, onClose }: NewDes
 							Cancel
 						</button>
 						<button type="submit" className="vm-btn is-primary" disabled={!customValid || busy}>
-							{busy ? "Creating…" : template ? "Create website" : "Create design"}
+							{busy ? "Creating…" : template?.type === "app" ? "Create web app" : template ? "Create website" : "Create design"}
 						</button>
 					</div>
 				</>
@@ -229,13 +246,26 @@ export function NewDesignDialog({ formatId: initial, onCreate, onClose }: NewDes
 								{s.id === "website" && (
 									<p className="nd-group-hint">A real Next.js and Tailwind CSS project your agent builds, previewed live.</p>
 								)}
+								{s.id === "app" && (
+									<p className="nd-group-hint">Screens, navigation and state, with local data so it runs without a backend.</p>
+								)}
 								<div className="nd-grid" data-kind={s.id}>
 									{s.choices.map((id) => {
 										const t = templateOf(id);
 										if (t) {
 											return radio(
 												id,
-												<TileBody art={<WebsitePreview template={t.template} wellAspect={1.6} />} name={t.name} detail={t.description} />,
+												<TileBody
+													art={
+														t.type === "website" ? (
+															<WebsitePreview template={t.template} wellAspect={1.6} />
+														) : (
+															<AppPreview template={t.template} wellAspect={1.6} />
+														)
+													}
+													name={t.name}
+													detail={t.description}
+												/>,
 												true,
 											);
 										}
@@ -286,6 +316,24 @@ export function NewDesignDialog({ formatId: initial, onCreate, onClose }: NewDes
 					</div>
 				</div>
 			</div>
+			{template && (
+				<div className="ws-field nd-prompt">
+					<label className="vm-label" htmlFor={promptId}>
+						First prompt <span className="nd-optional">(optional)</span>
+					</label>
+					<textarea
+						id={promptId}
+						className="vm-input"
+						rows={2}
+						value={prompt}
+						maxLength={4000}
+						placeholder={
+							template.type === "app" ? "e.g. Make it a dashboard for a bike rental shop" : "e.g. A landing page for a coffee roastery"
+						}
+						onChange={(e) => setPrompt(e.target.value)}
+					/>
+				</div>
+			)}
 			{error && (
 				<p className="vm-inline-error" role="alert">
 					{error}

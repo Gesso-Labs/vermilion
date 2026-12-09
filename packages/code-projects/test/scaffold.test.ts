@@ -64,6 +64,38 @@ describe("scaffold", () => {
 		expect(JSON.parse(await readFile(path.join(dir, "package.json"), "utf8")).name).toBe("portfolio");
 	});
 
+	test("dashboard: the app shell, its screens, seed data and store, with the name substituted", async () => {
+		await code.scaffold(dir, "dashboard", 'Ops "HQ"');
+		const files = (await code.listFiles(dir)).files.map((f) => f.path);
+		for (const file of [
+			...COMMON,
+			"components/app-shell.tsx",
+			"components/revenue-chart.tsx",
+			"lib/data.ts",
+			"lib/store.ts",
+			"lib/data/customers.json",
+			"lib/data/orders.json",
+		]) {
+			expect(files).toContain(file);
+		}
+		expect((await code.listPages(dir)).pages.map((p) => p.route)).toEqual(["/", "/customers", "/customers/[id]", "/orders", "/settings"]);
+		expect(await readFile(path.join(dir, "lib/app.ts"), "utf8")).toContain('name: "Ops \\"HQ\\"",');
+		expect(JSON.parse(await readFile(path.join(dir, "package.json"), "utf8")).name).toBe("ops-hq");
+		const customers: { id: string }[] = JSON.parse(await readFile(path.join(dir, "lib/data/customers.json"), "utf8"));
+		expect(customers.length).toBeGreaterThan(8);
+		expect(await readFile(path.join(dir, "next.config.ts"), "utf8")).toContain("devIndicators: false");
+	});
+
+	test("crm: pipeline, deals, contacts and settings", async () => {
+		await code.scaffold(dir, "crm", "Sales");
+		const files = (await code.listFiles(dir)).files.map((f) => f.path);
+		for (const file of [...COMMON, "components/pipeline-board.tsx", "lib/data.ts", "lib/store.ts", "lib/data/deals.json"]) {
+			expect(files).toContain(file);
+		}
+		expect((await code.listPages(dir)).pages.map((p) => p.route)).toEqual(["/", "/contacts", "/contacts/[id]", "/deals/[id]", "/settings"]);
+		expect(await readFile(path.join(dir, "README.md"), "utf8")).toStartWith("# Sales\n");
+	});
+
 	test("only into an empty folder", async () => {
 		await writeFile(path.join(dir, "keep.txt"), "mine");
 		const err = await code.scaffold(dir, "blank", "x").catch((e: unknown) => e);

@@ -1,12 +1,13 @@
 /**
  * Server-side half of the tools: validates every tool call against its schema, runs the code tools on the open
- * website project, runs the design tools that need the server (image downloads, page scraping) and forwards the rest
- * to the studio tab.
+ * code project (website or web app), runs the design tools that need the server (image downloads, page scraping)
+ * and forwards the rest to the studio tab.
  */
 import type { ToolExecutor } from "@design-studio/agent-core";
 import type { CodeProjects } from "@design-studio/code-projects";
 import type { ToolOutput } from "@design-studio/protocol";
 import type { Renderer } from "@design-studio/renderer";
+import { isCodeProjectType } from "@design-studio/workspace";
 import { DESIGN_TOOLS } from "../index.ts";
 import { CODE_HANDLERS, issues, NO_WEBSITE, type OpenProject } from "./code.ts";
 import { resolveImage } from "./images.ts";
@@ -26,7 +27,7 @@ export interface ToolExecutorOptions {
 }
 
 export const DESIGN_NEEDS_CANVAS =
-	"The open project is a website: design_* tools only work on canvas projects. Use the code_* and site_* tools instead.";
+	"The open project is a website or web app: design_* tools only work on canvas projects. Use the code_* and site_* tools instead.";
 
 const toolsByName = new Map(DESIGN_TOOLS.map((t) => [t.name, t]));
 const codeHandlers = new Map(Object.entries(CODE_HANDLERS));
@@ -37,7 +38,7 @@ export function createToolExecutor(options: ToolExecutorOptions): ToolExecutor {
 		const codeTool = codeHandlers.get(name);
 		if (codeTool) {
 			const open = await options.openProject();
-			if (open?.project.type !== "website") throw new Error(NO_WEBSITE);
+			if (!open || !isCodeProjectType(open.project.type)) throw new Error(NO_WEBSITE);
 			return codeTool(rawArgs, { open, code, renderer, signal, changed: () => options.onFilesChanged?.(open) });
 		}
 		const tool = toolsByName.get(name);

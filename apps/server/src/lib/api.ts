@@ -1,6 +1,7 @@
 /**
  * The `/api` HTTP routes (see `@design-studio/workspace` for the contract): workspaces and projects on disk, the code
- * of website projects and their dev servers, plus the agent status for pages that don't run the editor.
+ * of website and web app projects (files, pages, screen flow) and their dev servers, plus the agent status for pages
+ * that don't run the editor.
  *
  * Only the studio may call them: a request whose Origin isn't an allowed studio origin, or that has no Origin at all,
  * gets 403 before anything runs. Allowed origins are echoed back with `Vary: Origin`; preflights are answered here.
@@ -11,6 +12,7 @@ import {
 	type ApiError,
 	CreateProject,
 	CreateWorkspace,
+	isCodeProjectType,
 	MAX_DOCUMENT_BYTES,
 	MAX_TEXT_FILE_BYTES,
 	MAX_THUMBNAIL_BYTES,
@@ -25,7 +27,7 @@ import { z } from "zod";
 
 export interface ApiOptions {
 	store: WorkspaceStore;
-	/** Website projects: files, pages and dev servers. */
+	/** Code projects (websites and web apps): files, pages, screen flows and dev servers. */
 	code: CodeProjects;
 	/** The agent's current state, for `GET /api/status`. */
 	status(): ServerStatus;
@@ -118,10 +120,10 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 	const { store, code } = options;
 	const log = options.log ?? console.error;
 
-	/** The folder of a website project; other project types have no code routes. */
-	async function websiteFolder(ws: string, p: string): Promise<string> {
+	/** The folder of a code project (website or web app); canvas projects have no code routes. */
+	async function codeFolder(ws: string, p: string): Promise<string> {
 		const { dir, project } = await store.projectFolder(ws, p);
-		if (project.type !== "website") throw new HttpError("invalid", `"${project.name}" isn't a website project.`);
+		if (!isCodeProjectType(project.type)) throw new HttpError("invalid", `"${project.name}" isn't a website or web app project.`);
 		return dir;
 	}
 
@@ -174,7 +176,7 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 				{
 					// A running dev server holds the folder open (Windows can't move it) and would outlive its project.
 					const { dir, project } = await store.projectFolder(ws, p);
-					if (project.type === "website") await code.dev.stop(dir);
+					if (isCodeProjectType(project.type)) await code.dev.stop(dir);
 				}
 				await store.deleteProject(ws, p);
 				return { ok: true };
@@ -195,38 +197,41 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 			case "files": {
 				if (detail === undefined) {
 					allow("GET");
-					return code.listFiles(await websiteFolder(ws, p));
+					return code.listFiles(await codeFolder(ws, p));
 				}
 				if (detail !== "content") return undefined;
 				allow("GET", "PUT");
 				if (method === "GET") {
 					const file = url.searchParams.get("path");
 					if (!file) throw new HttpError("invalid", "Name the file with ?path=.");
-					return code.readFile(await websiteFolder(ws, p), file);
+					return code.readFile(await codeFolder(ws, p), file);
 				}
-				const dir = await websiteFolder(ws, p);
+				const dir = await codeFolder(ws, p);
 				const written = await code.writeFile(dir, await readJson(req, WriteFile, MAX_WRITE_FILE_BYTES), "user");
 				await store.touchProject(ws, p, "edited");
 				return written;
 			}
 			case "pages":
 				allow("GET");
-				return code.listPages(await websiteFolder(ws, p));
+				return code.listPages(await codeFolder(ws, p));
+			case "flow":
+				allow("GET");
+				return code.listFlow(await codeFolder(ws, p));
 			case "dev":
 				if (detail === undefined) {
 					allow("GET");
-					return code.dev.status(await websiteFolder(ws, p));
+					return code.dev.status(await codeFolder(ws, p));
 				}
 				if (detail === "start") {
 					allow("POST");
-					const dir = await websiteFolder(ws, p);
+					const dir = await codeFolder(ws, p);
 					// The editor starts the dev server when it opens the project: that counts as opening it (Recent).
 					await store.touchProject(ws, p, "opened");
 					return code.dev.start(dir);
 				}
 				if (detail === "stop") {
 					allow("POST");
-					return code.dev.stop(await websiteFolder(ws, p));
+					return code.dev.stop(await codeFolder(ws, p));
 				}
 				return undefined;
 			default:
