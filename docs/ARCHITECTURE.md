@@ -40,9 +40,11 @@ Other folders:
 
 ```
 examples/designs/   Editable showcase designs (opened by the unit and browser tests)
+examples/websites/  Complete sites the agent built (MONS, Blendy, Vermilion's landing page)
+packages/mcp-server/ vermilion-mcp: stdio bridge to the local server's MCP endpoint (published to npm)
 tests/e2e/          Browser tests of the whole studio (Playwright, *.e2e.ts)
 scripts/            Maintenance scripts (showcase screenshots)
-apps/docs/, packages/{mcp-server,code-projects,renderer,exporters,importers,ui}/, kits/
+apps/docs/, packages/{exporters,importers,ui}/, kits/
                     Planned: README only, describing the intended design (see ROADMAP.md)
 ```
 

@@ -166,16 +166,14 @@
       },
     },
     "packages/mcp-server": {
-      "name": "@design-studio/mcp-server",
+      "name": "vermilion-mcp",
       "version": "0.1.0",
       "bin": {
-        "vermilion-mcp": "./src/index.ts",
-      },
-      "dependencies": {
-        "@modelcontextprotocol/sdk": "^1.32.2",
+        "vermilion-mcp": "./dist/index.js",
       },
       "devDependencies": {
         "@design-studio/config": "workspace:*",
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "@types/bun": "latest",
         "typescript": "^5.9.0",
         "zod": "^4.1.0",
@@ -292,8 +290,6 @@
     "@design-studio/e2e": ["@design-studio/e2e@workspace:tests/e2e"],
 
     "@design-studio/editor-engine": ["@design-studio/editor-engine@workspace:packages/editor-engine"],
-
-    "@design-studio/mcp-server": ["@design-studio/mcp-server@workspace:packages/mcp-server"],
 
     "@design-studio/protocol": ["@design-studio/protocol@workspace:packages/protocol"],
 
@@ -630,6 +626,8 @@
     "unpipe": ["unpipe@1.0.0", "", {}, "sha512-pjy2bYhSsufwWlKwPc+l3cN7+wuJlK6uz0YdJEOlQDbl6jo/YlPi4mb8agUkVC8BF7V8NuzeyPNqRksA3hztKQ=="],
 
     "vary": ["vary@1.1.2", "", {}, "sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg=="],
+
+    "vermilion-mcp": ["vermilion-mcp@workspace:packages/mcp-server"],
 
     "which": ["which@2.0.2", "", { "dependencies": { "isexe": "^2.0.0" }, "bin": { "node-which": "./bin/node-which" } }, "sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA=="],
 

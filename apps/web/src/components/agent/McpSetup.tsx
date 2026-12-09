@@ -45,8 +45,10 @@ function Setup({ client, url }: { client: Client; url: string }) {
 		case "stdio":
 			return (
 				<>
-					<p className="vm-detail-text">For agents that only run local (stdio) MCP servers, run the bridge from your Vermilion folder:</p>
-					<CommandLine command={`${url === DEFAULT_MCP_URL ? "" : `VERMILION_URL=${url} `}bun packages/mcp-server/src/index.ts`} />
+					<p className="vm-detail-text">
+						For agents that only run local (stdio) MCP servers, use this as the server command (needs Node.js 20+):
+					</p>
+					<CommandLine command={`${url === DEFAULT_MCP_URL ? "" : `VERMILION_URL=${url} `}npx -y vermilion-mcp`} />
 				</>
 			);
 	}

@@ -1,30 +1,50 @@
 {
-	"name": "@design-studio/mcp-server",
+	"name": "vermilion-mcp",
 	"version": "0.1.0",
-	"description": "Use Vermilion from your coding agent: a stdio MCP server that forwards to the Vermilion server's /mcp endpoint.",
+	"description": "Design and build in Vermilion from Claude Code, Cursor or Codex: designs, websites and web apps.",
+	"mcpName": "io.github.Gesso-Labs/vermilion",
 	"license": "MIT",
+	"homepage": "https://github.com/Gesso-Labs/vermilion/tree/main/packages/mcp-server#readme",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Gesso-Labs/vermilion.git",
+		"directory": "packages/mcp-server"
+	},
+	"bugs": {
+		"url": "https://github.com/Gesso-Labs/vermilion/issues"
+	},
+	"keywords": [
+		"mcp",
+		"model-context-protocol",
+		"design",
+		"website-builder",
+		"claude-code",
+		"cursor",
+		"codex"
+	],
 	"type": "module",
 	"bin": {
-		"vermilion-mcp": "./src/index.ts"
+		"vermilion-mcp": "./dist/index.js"
 	},
 	"files": [
-		"src"
+		"dist",
+		"README.md"
 	],
-	"exports": {
-		".": "./src/bridge.ts"
+	"engines": {
+		"node": ">=20"
 	},
 	"scripts": {
 		"start": "bun src/index.ts",
+		"build": "bun scripts/build.ts",
+		"prepublishOnly": "bun run build",
 		"typecheck": "tsc --noEmit"
 	},
 	"publishConfig": {
 		"access": "public"
 	},
-	"dependencies": {
-		"@modelcontextprotocol/sdk": "^1.32.2"
-	},
 	"devDependencies": {
 		"@design-studio/config": "workspace:*",
+		"@modelcontextprotocol/sdk": "^1.32.2",
 		"@types/bun": "latest",
 		"typescript": "^5.9.0",
 		"zod": "^4.1.0"
