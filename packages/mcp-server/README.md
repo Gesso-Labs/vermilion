@@ -1,20 +1,62 @@
-# packages/mcp-server: design tools over MCP
+# @design-studio/mcp-server: use Vermilion from your coding agent
 
-**Status:** Planned (phase 4, Bridges and outside agents), see [docs/ROADMAP.md](../../docs/ROADMAP.md). This folder has no code yet and is not a workspace package until it gets a `package.json`.
+Vermilion is an MCP server, so the agent you already use (Claude Code, Cursor, Codex or any other [Model Context Protocol](https://modelcontextprotocol.io) client) can design canvas projects and build websites and web apps in Vermilion with the same tools as the built-in agents. You watch it happen live in the studio. It works with a Claude subscription too: Claude Code brings its own model, Vermilion brings the tools.
 
-## Purpose
+The endpoint is part of the Vermilion server: **`http://localhost:4317/mcp`** (Streamable HTTP). This package is a small stdio bridge to it, `vermilion-mcp`, for clients that only speak stdio.
 
-Let the agents people already use (Claude Code, Cursor, Codex and any other [Model Context Protocol](https://modelcontextprotocol.io) client) design in the studio. The studio becomes an MCP server; the external agent calls the same design tools the built-in agents use.
+## Setup
 
-## Intended design
+Start Vermilion first (`bun run dev` in the repository) and keep it running.
 
-- A Bun process speaking MCP over stdio (and optionally Streamable HTTP on `127.0.0.1`), started with `bunx @design-studio/mcp-server`.
-- Tools come straight from `@design-studio/design-tools`: every `AgentTool` in `DESIGN_TOOLS` becomes an MCP tool (name, description, JSON Schema from its zod `input`), and calls run through `createToolExecutor(callStudio)`, so validation and the studio bridge are shared with the omp and Claude Agent adapters.
-- `callStudio` reaches the open studio tab over the existing WebSocket (`packages/protocol`); `design_render` results come back as MCP image content.
-- `DESIGN_SYSTEM_PROMPT` is exposed as an MCP prompt, and the current design as a resource.
-- Same security rules as the agent server: localhost only, allowed studio origins, validated messages, no file-system access through the tools.
-- Setup snippets for Claude Code (`claude mcp add`), Cursor and Codex in the docs.
+**Claude Code**
 
-## Contributing
+```sh
+claude mcp add --transport http vermilion http://localhost:4317/mcp
+```
 
-Start with a proof of concept that lists `DESIGN_TOOLS` over stdio with `@modelcontextprotocol/sdk` and forwards one tool (`design_read`) to a running studio. Open an issue first to agree on how the server finds and pairs with the studio tab. See [CONTRIBUTING.md](../../CONTRIBUTING.md).
+**Cursor**: in `.cursor/mcp.json` (one project) or `~/.cursor/mcp.json` (every project):
+
+```json
+{
+	"mcpServers": {
+		"vermilion": { "url": "http://localhost:4317/mcp" }
+	}
+}
+```
+
+**Codex**: `codex mcp add vermilion --url http://localhost:4317/mcp`, or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.vermilion]
+url = "http://localhost:4317/mcp"
+# Starting a site's dev server for a first screenshot can take longer than Codex's default 60 s.
+tool_timeout_sec = 600
+```
+
+**Any stdio client**: run the bridge from your Vermilion checkout as the server command:
+
+```sh
+bun packages/mcp-server/src/index.ts
+```
+
+Set `VERMILION_URL` to the full MCP URL when the server runs elsewhere (for example `http://localhost:4470/mcp`). Once the package is published, `bunx @design-studio/mcp-server` does the same from anywhere. For Codex over stdio (use the absolute path of your checkout):
+
+```toml
+[mcp_servers.vermilion]
+command = "bun"
+args = ["/path/to/vermilion/packages/mcp-server/src/index.ts"]
+tool_timeout_sec = 600
+```
+
+## How it works
+
+- **Tools**: `vermilion_list_projects`, `vermilion_create_project`, `vermilion_open_project` and `vermilion_guide`, plus every design tool (`design_*`, `find_product_images`) and code tool (`code_*`, `site_*`) under the same names the built-in agents use. Renders and screenshots come back as image content.
+- **One project per session**: `vermilion_open_project` (or `vermilion_create_project`) sets the session's project and returns its studio URL (`http://localhost:3001/p/<workspace>/<project>`). Several sessions can work at once, each on its own project.
+- **Guide**: the `initialize` instructions say how to start; `vermilion_guide` (a tool and a prompt) returns the built-in agent's full guide for the open project's type.
+- **Code tools** run in the server, like the built-in agents': files they write show up in the studio as the agent's, and the preview recompiles live.
+- **Design tools** run in the studio tab that has the canvas project open (the most recently active one). With no such tab, the tool says which URL to open; while the studio's own agent works on the project, it asks to wait.
+- **Live in the studio**: tabs with the project open see the outside agent's steps in the agent panel ("Claude Code is working") and whether it is connected.
+
+## Security
+
+The server listens on 127.0.0.1 only. Requests that carry an `Origin` header (browsers) must come from an allowed studio origin (`STUDIO_ORIGINS`), and the `Host` header must be the loopback, so other websites can't reach the tools (DNS rebinding). Tools reach the user's Vermilion projects only: no shell, and files only inside the open code project.

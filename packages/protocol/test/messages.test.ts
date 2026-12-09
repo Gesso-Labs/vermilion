@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { ClientMessage, describeIssues, PROTOCOL_VERSION, ProjectEvent, ServerMessage, StateMessage } from "../src/index.ts";
+import {
+	ClientMessage,
+	describeIssues,
+	EXTERNAL_TEXT_LIMIT,
+	ExternalActivity,
+	ExternalSession,
+	PROTOCOL_VERSION,
+	ProjectEvent,
+	ServerMessage,
+	StateMessage,
+} from "../src/index.ts";
 
 describe("ClientMessage", () => {
 	test("accepts a prompt and defaults its images", () => {
@@ -108,8 +118,8 @@ describe("ServerMessage", () => {
 		transcript: [],
 	};
 
-	test("is protocol version 4", () => {
-		expect(PROTOCOL_VERSION).toBe(4);
+	test("is protocol version 5", () => {
+		expect(PROTOCOL_VERSION).toBe(5);
 	});
 
 	test("accepts a state without a running agent", () => {
@@ -178,5 +188,50 @@ describe("project_event", () => {
 		const log = { kind: "log", lines: [] };
 		expect(ServerMessage.safeParse({ type: "project_event", project: { workspaceId: "ws" }, event: log }).success).toBe(false);
 		expect(ServerMessage.safeParse({ type: "project_event", event: log }).success).toBe(false);
+	});
+});
+
+describe("outside agents", () => {
+	const project = { workspaceId: "ws", projectId: "launch-site" };
+	const start = {
+		type: "external_activity",
+		project,
+		session: "a1b2c3d4",
+		client: "Claude Code",
+		phase: "start",
+		id: "call-1",
+		name: "code_write_file",
+		args: { path: "app/page.tsx" },
+	};
+
+	test("accepts a tool call's start and its end with text and images", () => {
+		expect(ServerMessage.parse(start)).toEqual(ExternalActivity.parse(start));
+		const end = {
+			...start,
+			phase: "end",
+			isError: false,
+			text: "Wrote app/page.tsx",
+			images: [{ data: "AAAA", mimeType: "image/png" }],
+		};
+		expect(ServerMessage.parse(end)).toEqual(ExternalActivity.parse(end));
+	});
+
+	test("rejects text over the limit, unknown phases and activity without a project", () => {
+		const reject = (msg: unknown) => expect(ServerMessage.safeParse(msg).success).toBe(false);
+		expect(ServerMessage.safeParse({ ...start, phase: "end", text: "x".repeat(EXTERNAL_TEXT_LIMIT) }).success).toBe(true);
+		reject({ ...start, phase: "end", text: "x".repeat(EXTERNAL_TEXT_LIMIT + 1) });
+		reject({ ...start, phase: "middle" });
+		const { project: _project, ...withoutProject } = start;
+		reject(withoutProject);
+	});
+
+	test("accepts a session joining and leaving a project", () => {
+		for (const state of ["connected", "disconnected"]) {
+			const msg = { type: "external_session", project, session: "a1b2c3d4", client: "Cursor", state };
+			expect(ServerMessage.parse(msg)).toEqual(ExternalSession.parse(msg));
+		}
+		expect(ServerMessage.safeParse({ type: "external_session", project, session: "a", client: "Cursor", state: "idle" }).success).toBe(
+			false,
+		);
 	});
 });

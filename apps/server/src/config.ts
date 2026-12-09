@@ -16,9 +16,14 @@ export const config = {
 	 */
 	agent: flag("agent") ?? process.env.STUDIO_AGENT,
 	/**
-	 * Studio origins allowed to open the WebSocket, so other websites can't drive the agent. By default any
-	 * localhost / 127.0.0.1 port is allowed (Next.js picks another port when 3000 is busy); STUDIO_ORIGINS
-	 * replaces that with an explicit comma-separated list.
+	 * The studio's origin for the project links outside agents (MCP) get, from VERMILION_STUDIO_URL; without it, the
+	 * origin of the newest studio tab, else http://localhost:3001.
+	 */
+	studioUrl: process.env.VERMILION_STUDIO_URL?.trim() || undefined,
+	/**
+	 * Studio origins allowed to open the WebSocket (and to call `/mcp` from a browser), so other websites can't drive
+	 * the agent. By default any localhost / 127.0.0.1 port is allowed (Next.js picks another port when 3000 is busy);
+	 * STUDIO_ORIGINS replaces that with an explicit comma-separated list.
 	 */
 	isAllowedOrigin: (origin: string | null): boolean => {
 		if (!origin) return false;
