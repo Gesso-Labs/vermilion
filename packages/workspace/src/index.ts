@@ -246,3 +246,44 @@ export const ScreenFlow = z.object({
 	links: z.array(ScreenLink),
 });
 export type ScreenFlow = z.infer<typeof ScreenFlow>;
+
+// ---------- Media (code projects) ----------
+//
+// Images and videos live in the project's `public/images/` and `public/videos/` folders, so the site serves them at
+// `/images/<name>` and `/videos/<name>` (use `next/image` for images, `<video>` for videos).
+//
+//   GET    /api/workspaces/:ws/projects/:p/media             → MediaFile[] (every image/video under public/)
+//   POST   /api/workspaces/:ws/projects/:p/media?name=<file>  raw body (Content-Type: the file's type) → MediaFile
+//          Saved into public/images or public/videos by type; an existing name gets a "-2", "-3"… suffix.
+//   GET    /api/workspaces/:ws/projects/:p/raw?path=<ProjectPath> → the file's bytes with its Content-Type
+//          (any project file up to MAX_VIDEO_BYTES; used by the Code view to show images and videos).
+//
+// Prompt attachments: in a code project the server also saves the images attached to a prompt as
+// `.vermilion/attachments/<n>.<ext>` and names those paths in the prompt context, so the agent can place them in the
+// site with `code_add_media`.
+
+export const IMAGE_TYPES = {
+	"image/png": "png",
+	"image/jpeg": "jpg",
+	"image/webp": "webp",
+	"image/avif": "avif",
+	"image/gif": "gif",
+	"image/svg+xml": "svg",
+} as const;
+export const VIDEO_TYPES = { "video/mp4": "mp4", "video/webm": "webm" } as const;
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+
+export const MediaFile = z.object({
+	/** Project-relative path, e.g. "public/videos/hero.mp4". */
+	path: ProjectPath,
+	/** Where the running site serves it, e.g. "/videos/hero.mp4". */
+	url: z.string().startsWith("/"),
+	kind: z.enum(["image", "video"]),
+	type: z.string(),
+	bytes: z.number().int().nonnegative(),
+	/** Pixel size for raster images (read from the file header); null for SVG and video. */
+	width: z.number().int().positive().nullable(),
+	height: z.number().int().positive().nullable(),
+});
+export type MediaFile = z.infer<typeof MediaFile>;

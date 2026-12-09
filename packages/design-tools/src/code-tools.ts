@@ -1,8 +1,10 @@
 /**
  * The code tools: the agent builds website and web app projects (Next.js App Router + Tailwind CSS) with them. They
- * run on the server (see ./server/code.ts) against the project open in the studio tab, never as shell commands.
+ * run on the server (see ./server/code.ts) against the project open in the studio tab, never as shell commands (adding
+ * packages runs the project's package manager with an argument list of validated package names).
  */
 import type { AgentTool } from "@design-studio/agent-core";
+import { MAX_PACKAGES, PACKAGE_SPEC } from "@design-studio/code-projects";
 import { z } from "zod";
 
 const path = z.string().min(1).max(400).describe('File path relative to the project root, e.g. "app/page.tsx" or "components/Hero.tsx".');
@@ -40,6 +42,24 @@ export const CODE_TOOL_INPUTS = {
 	}),
 	site_check: z.object({
 		routes: z.array(route).min(1).max(20).optional().describe("Routes to load (default: every page without dynamic segments)."),
+	}),
+	code_add_media: z.object({
+		source: z
+			.string()
+			.min(1)
+			.describe(
+				"An http(s) URL of an image or video, a local image file you generated (generate_image), an attachment path from the studio context (.vermilion/attachments/1.png), or an image data URL.",
+			),
+		name: z.string().min(1).max(100).optional().describe('File name for the site, e.g. "hero-sneaker" (default: from the source).'),
+	}),
+	code_list_media: z.object({}),
+	code_add_package: z.object({
+		packages: z
+			.array(z.string().regex(PACKAGE_SPEC, "must be an npm package name with an optional @version"))
+			.min(1)
+			.max(MAX_PACKAGES)
+			.describe('npm packages, optionally with a version: ["motion"], ["gsap", "@gsap/react"], ["three", "@react-three/fiber@^9"].'),
+		dev: z.boolean().optional().describe("Add them as devDependencies, e.g. @types/three (default false)."),
 	}),
 } as const;
 
@@ -99,5 +119,25 @@ export const CODE_TOOLS: AgentTool[] = [
 		description:
 			"Check the project: runs the TypeScript compiler on it (no emit), loads each route and reports its HTTP status, and lists recent errors from the dev server's log. Run it after significant changes and before you finish; fix every error it reports.",
 		input: CODE_TOOL_INPUTS.site_check,
+	},
+	{
+		name: "code_add_media",
+		label: "Add media",
+		description:
+			"Save an image or video into the site: images go to public/images/, videos (mp4/webm, from URLs only) to public/videos/, under a clean file name. Returns where the site serves it, the pixel size, and a ready snippet (next/image with the real width and height, or a muted looping <video>). Never hotlink remote URLs in the code; add them with this tool.",
+		input: CODE_TOOL_INPUTS.code_add_media,
+	},
+	{
+		name: "code_list_media",
+		label: "List media",
+		description:
+			"List the site's images and videos (everything under public/, including files the user uploaded) with their URL, type, size and pixel dimensions.",
+		input: CODE_TOOL_INPUTS.code_list_media,
+	},
+	{
+		name: "code_add_package",
+		label: "Add packages",
+		description: `Add npm packages to the project (bun add; at most ${MAX_PACKAGES} at a time). The dev server stops while they install and restarts afterwards. Returns the versions now in package.json.`,
+		input: CODE_TOOL_INPUTS.code_add_package,
 	},
 ];

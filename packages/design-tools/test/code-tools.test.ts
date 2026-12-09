@@ -23,6 +23,10 @@ function project(type: Project["type"]): Project {
 	};
 }
 
+const unused = async (): Promise<never> => {
+	throw new Error("Not used by these tests.");
+};
+
 /** In-memory files behind the CodeProjects interface; paths with `..` fail like the real one. */
 function fakeCode(initial: Record<string, string>, devUrl = "http://127.0.0.1:4599") {
 	const files = new Map(Object.entries(initial));
@@ -65,6 +69,13 @@ function fakeCode(initial: Record<string, string>, devUrl = "http://127.0.0.1:45
 				.map((file) => ({ route: `/${file.slice(4, -"page.tsx".length).replace(/\/$/, "")}`, file })),
 		}),
 		listFlow: async () => ({ screens: [], links: [] }),
+		// Media and packages run against real folders in media-tools.test.ts.
+		listMedia: unused,
+		saveMedia: unused,
+		rawFile: unused,
+		saveAttachments: unused,
+		readAttachment: unused,
+		addPackages: unused,
 		dev: {
 			status: () => server,
 			start: async () => server,
@@ -134,6 +145,9 @@ describe("CODE_TOOLS", () => {
 			"site_pages",
 			"site_screenshot",
 			"site_check",
+			"code_add_media",
+			"code_list_media",
+			"code_add_package",
 		]);
 		expect(names.filter((n) => DESIGN_TOOLS.some((d) => d.name === n))).toEqual([]);
 	});

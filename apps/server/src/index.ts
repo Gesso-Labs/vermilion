@@ -16,7 +16,7 @@ import { CODE_TOOLS, DESIGN_SYSTEM_PROMPT, DESIGN_TOOLS } from "@design-studio/d
 import { createToolExecutor } from "@design-studio/design-tools/server";
 import { ClientMessage, describeIssues, type ServerMessage } from "@design-studio/protocol";
 import { createRenderer } from "@design-studio/renderer";
-import { isCodeProjectType } from "@design-studio/workspace";
+import { isCodeProjectType, MAX_VIDEO_BYTES } from "@design-studio/workspace";
 import { createWorkspaceStore } from "@design-studio/workspace/server";
 import { config } from "./config.ts";
 import { createApiHandler, statusFromState } from "./lib/api.ts";
@@ -78,6 +78,11 @@ const hub = createHub<Client>({
 	},
 	watchProject: (open, emit) =>
 		codeProjects.watch(open.dir, emit, (err) => console.log(`Stopped watching "${open.project.name}" for changes: ${errorText(err)}`)),
+	saveAttachments: (open, images) =>
+		codeProjects.saveAttachments(
+			open.dir,
+			images.map((image) => Buffer.from(image.data, "base64")),
+		),
 	runEnded: () => thumbnails.runEnded(),
 	log: (line) => console.log(line),
 });
@@ -102,6 +107,8 @@ let seq = 0;
 Bun.serve<{ id: number }>({
 	port: config.port,
 	hostname: "127.0.0.1",
+	// Video uploads (POST …/media) are the largest bodies; every route caps its own body (see lib/api.ts).
+	maxRequestBodySize: MAX_VIDEO_BYTES + 1024 * 1024,
 	fetch(req, server) {
 		const url = new URL(req.url);
 		if (url.pathname === "/health") return Response.json({ ok: true });

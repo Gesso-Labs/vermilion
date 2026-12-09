@@ -5,18 +5,22 @@
  * `dir` is always the absolute project folder from the workspace store. Paths are POSIX-style, relative to it, and
  * contained in it (see `resolveProjectPath`).
  */
-import type { DevServer, FileContent, FileList, PageList, ScreenFlow, WriteFile } from "@design-studio/workspace";
+import type { DevServer, FileContent, FileList, MediaFile, PageList, ScreenFlow, WriteFile } from "@design-studio/workspace";
 import { createDevRunner, type DevChange } from "./dev.ts";
 import { deleteProjectFile, listFiles, readTextFile, writeTextFile } from "./files.ts";
 import { listFlow } from "./flow.ts";
+import { type Attachment, listMedia, type RawFile, rawFile, readAttachment, saveAttachments, saveMedia } from "./media.ts";
+import { checkPackages, packageVersions } from "./packages.ts";
 import { listPages } from "./pages.ts";
 import { type CodeTemplate, scaffold } from "./scaffold.ts";
-import { type ChangeAuthor, createWriteLog, type FilesChange, type PagesChange, watchFiles } from "./watch.ts";
+import { type ChangeAuthor, createWriteLog, type FilesChange, type PagesChange, WRITE_CLAIM_MS, watchFiles } from "./watch.ts";
 
 export { type CompileStatus, createCompileTracker, parseLocation } from "./compile.ts";
 export { type DevChange, LOG_LINES, lastErrorLine, MAX_LOG_EVENT_LINES } from "./dev.ts";
 export { CodePathError, CodeProjectError, ConflictError } from "./errors.ts";
 export { MAX_LISTED_FILES } from "./files.ts";
+export { type Attachment, imageSize, type MediaType, mediaStem, type RawFile, sniffMediaType } from "./media.ts";
+export { MAX_PACKAGES, PACKAGE_SPEC, packageNameOf } from "./packages.ts";
 export { CodeTemplate, packageName, TEMPLATES_DIR } from "./scaffold.ts";
 export type { ChangeAuthor, FilesChange, PagesChange } from "./watch.ts";
 
@@ -46,6 +50,26 @@ export interface CodeProjects {
 	listPages(dir: string): Promise<PageList>;
 	/** Screens (pages) and the links between them, from the source. */
 	listFlow(dir: string): Promise<ScreenFlow>;
+	/** Every image and video under `public/`, with the pixel size of raster images. */
+	listMedia(dir: string): Promise<MediaFile[]>;
+	/**
+	 * Saves an image into `public/images/` or a video into `public/videos/`: `type` must be one of IMAGE_TYPES /
+	 * VIDEO_TYPES and match the bytes, within MAX_IMAGE_BYTES / MAX_VIDEO_BYTES. The name is made safe (lowercase,
+	 * dashes, the type's extension); an existing one gets "-2", "-3"….
+	 */
+	saveMedia(dir: string, name: string, bytes: Uint8Array, type: string, by?: WriteAuthor): Promise<MediaFile>;
+	/** Any readable project file up to MAX_VIDEO_BYTES, with its Content-Type, for serving its bytes. */
+	rawFile(dir: string, path: string): Promise<RawFile>;
+	/** Saves a prompt's images as `.vermilion/attachments/<n>.<ext>` (n increasing); returns their project paths. */
+	saveAttachments(dir: string, images: readonly Uint8Array[]): Promise<string[]>;
+	/** An attachment by the path `saveAttachments` returned. */
+	readAttachment(dir: string, path: string): Promise<Attachment>;
+	/**
+	 * Adds npm packages (at most MAX_PACKAGES registry specs, see PACKAGE_SPEC) with the project's package manager, its
+	 * dev server stopped meanwhile (state "installing", output in the log) and restarted when it was running. Resolves
+	 * with the version ranges package.json now has for them.
+	 */
+	addPackages(dir: string, packages: string[], options?: { dev?: boolean }, by?: WriteAuthor): Promise<Record<string, string>>;
 	dev: {
 		status(dir: string): DevServer;
 		/** Resolves once running or failed; installs deps if node_modules is missing or package.json changed. */
@@ -75,6 +99,8 @@ export interface CodeProjectsOptions {
 	installCommand?: string[];
 	/** Default: `bun x next dev -p <port> -H 127.0.0.1`. The server must listen on 127.0.0.1:<port>. */
 	devCommand?: (port: number) => string[];
+	/** Default: `bun add [--dev] <packages>` (Bun runs no lifecycle scripts of untrusted dependencies). */
+	addCommand?: (packages: string[], dev: boolean) => string[];
 	/** How long the file watcher gathers changes before reporting them. Default 150 ms. */
 	batchMs?: number;
 }
@@ -87,6 +113,7 @@ export function createCodeProjects(options: CodeProjectsOptions = {}): CodeProje
 		portRange: options.portRange ?? [4500, 4599],
 		installCommand: options.installCommand ?? [bun, "install"],
 		devCommand: options.devCommand ?? ((port) => [bun, "x", "next", "dev", "-p", String(port), "-H", "127.0.0.1"]),
+		addCommand: options.addCommand ?? ((packages, isDev) => [bun, "add", ...(isDev ? ["--dev"] : []), ...packages]),
 	});
 	return {
 		scaffold,
@@ -106,6 +133,27 @@ export function createCodeProjects(options: CodeProjectsOptions = {}): CodeProje
 		},
 		listPages,
 		listFlow,
+		listMedia,
+		saveMedia: (dir, name, bytes, type, by) => saveMedia(dir, name, bytes, type, by && ((rel) => writes.record(dir, rel, by))),
+		rawFile,
+		saveAttachments,
+		readAttachment,
+		async addPackages(dir, packages, { dev: isDev = false } = {}, by) {
+			checkPackages(packages);
+			const record = () => {
+				if (by) for (const file of ["package.json", "bun.lock"]) writes.record(dir, file, by);
+			};
+			// The package manager writes them at some point of a run that outlasts one claim: claimed until it's over.
+			record();
+			const claim = by ? setInterval(record, WRITE_CLAIM_MS / 2) : undefined;
+			try {
+				await dev.addPackages(dir, packages, isDev);
+			} finally {
+				clearInterval(claim);
+				record();
+			}
+			return packageVersions(dir, packages);
+		},
 		watch(dir, listener, onError) {
 			const files = watchFiles(dir, {
 				writes,

@@ -127,6 +127,10 @@ describe("project watcher", () => {
 
 		await code.deleteFile(dir, "lib/one.ts", "agent");
 		expect(await changes.next()).toMatchObject({ kind: "files", removed: ["lib/one.ts"], by: "agent" });
+
+		const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+		await code.saveMedia(dir, "Hero.png", png, "image/png", "user");
+		expect(await changes.next()).toMatchObject({ kind: "files", added: ["public/images/hero.png"], by: "user" });
 	});
 
 	test("reports the routes only when they change", async () => {

@@ -8,7 +8,8 @@
  * Each tab announces the project it has open (`set_project`). The agent's tools work on the project of the active
  * tab: the one that sent the latest prompt (before any prompt, the first tab that announced a project). While any tab
  * has a code project (website or web app) open, the hub keeps one watch on it and sends its live changes (`project_event`) to exactly
- * the tabs that have it open; a tab that opens it first gets the dev server's and the compiler's current state.
+ * the tabs that have it open; a tab that opens it first gets the dev server's and the compiler's current state. Images
+ * attached to a prompt in a code project are saved into it, and the prompt's context names them.
  */
 import {
 	type AgentProvider,
@@ -23,6 +24,7 @@ import type { OpenProject } from "@design-studio/design-tools/server";
 import {
 	type AgentInfo,
 	type ClientMessage,
+	type ImageData,
 	PROTOCOL_VERSION,
 	type ProjectEvent,
 	type ServerMessage,
@@ -66,6 +68,8 @@ export interface HubOptions<Client> {
 	projectOpened?(open: OpenProject): void;
 	/** Starts watching a code project (website or web app) that a first tab opened; closed when the last tab leaves it. */
 	watchProject?(open: OpenProject, emit: (event: ProjectEvent["event"]) => void): ProjectWatch;
+	/** Saves a prompt's images into a code project (`.vermilion/attachments/`); resolves with their project paths. */
+	saveAttachments?(open: OpenProject, images: ImageData[]): Promise<string[]>;
 	/** An agent run ended. */
 	runEnded?(): void;
 	log(line: string): void;
@@ -356,6 +360,17 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		return current.session;
 	}
 
+	/** The prompt's images saved into its code project; none for canvas projects. Failing to save only loses the line. */
+	async function saveAttachments(ref: ProjectRef, images: ImageData[]): Promise<string[]> {
+		if (!options.saveAttachments || !isCodeProjectType(ref.type)) return [];
+		try {
+			return await options.saveAttachments(await options.resolveProject(ref), images);
+		} catch (err) {
+			log(`Couldn't save the attached images: ${errorText(err)}`);
+			return [];
+		}
+	}
+
 	async function handleMessage(msg: ClientMessage, from: Client): Promise<void> {
 		switch (msg.type) {
 			case "tool_result":
@@ -366,7 +381,14 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 				options.setActiveClient(from);
 				active = from;
 				const project = projects.get(from);
-				const context = [project ? `Open project: a ${project.type} project.` : "", msg.context ?? ""].filter(Boolean).join("\n");
+				const attached = project && msg.images.length ? await saveAttachments(project, msg.images) : [];
+				const context = [
+					project ? `Open project: a ${project.type} project.` : "",
+					attached.length ? `Attached images saved in the project: ${attached.join(", ")} (place them with code_add_media).` : "",
+					msg.context ?? "",
+				]
+					.filter(Boolean)
+					.join("\n");
 				// Not awaited: a run lasts as long as the agent works; its progress arrives as events.
 				session
 					.prompt({ text: withStudioContext(msg.text, context || undefined), images: msg.images })

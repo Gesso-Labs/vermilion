@@ -1,25 +1,29 @@
 /**
  * The `/api` HTTP routes (see `@design-studio/workspace` for the contract): workspaces and projects on disk, the code
- * of website and web app projects (files, pages, screen flow) and their dev servers, plus the agent status for pages
- * that don't run the editor.
+ * of website and web app projects (files, pages, screen flow, media, raw bytes) and their dev servers, plus the agent
+ * status for pages that don't run the editor.
  *
  * Only the studio may call them: a request whose Origin isn't an allowed studio origin, or that has no Origin at all,
  * gets 403 before anything runs. Allowed origins are echoed back with `Vary: Origin`; preflights are answered here.
  */
-import { CodeProjectError, type CodeProjects } from "@design-studio/code-projects";
+import { CodeProjectError, type CodeProjects, type RawFile } from "@design-studio/code-projects";
 import { describeIssues, type StateMessage } from "@design-studio/protocol";
 import {
 	type ApiError,
 	CreateProject,
 	CreateWorkspace,
+	IMAGE_TYPES,
 	isCodeProjectType,
 	MAX_DOCUMENT_BYTES,
+	MAX_IMAGE_BYTES,
 	MAX_TEXT_FILE_BYTES,
 	MAX_THUMBNAIL_BYTES,
+	MAX_VIDEO_BYTES,
 	RenameWorkspace,
 	SaveDocument,
 	type ServerStatus,
 	UpdateProject,
+	VIDEO_TYPES,
 	WriteFile,
 } from "@design-studio/workspace";
 import { WorkspaceError, type WorkspaceStore } from "@design-studio/workspace/server";
@@ -93,6 +97,41 @@ async function readBody(req: Request, limit: number): Promise<Uint8Array> {
 		offset += chunk.length;
 	}
 	return body;
+}
+
+/**
+ * A project file's bytes: the whole file, or the one byte range a `Range` header asks for (video elements seek with
+ * them). Other range forms are ignored, as HTTP allows. Never run as a page: an SVG or HTML file opened from here
+ * can't execute scripts.
+ */
+function serveRaw(req: Request, raw: RawFile): Response {
+	const size = raw.file.size;
+	const headers: Record<string, string> = {
+		"Content-Type": raw.type,
+		"Accept-Ranges": "bytes",
+		"Access-Control-Expose-Headers": "Accept-Ranges, Content-Length, Content-Range",
+		"X-Content-Type-Options": "nosniff",
+		"Content-Security-Policy": "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+	};
+	const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range")?.trim() ?? "");
+	if (!range || (!range[1] && !range[2])) return new Response(raw.file, { headers });
+	const [, from = "", to = ""] = range;
+	const start = from ? Number(from) : Math.max(0, size - Number(to));
+	const end = from && to ? Math.min(Number(to), size - 1) : size - 1;
+	if (start >= size || start > end) {
+		return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${size}` } });
+	}
+	return new Response(raw.file.slice(start, end + 1), {
+		status: 206,
+		headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${size}` },
+	});
+}
+
+/** The upload limit for a media type, or null when it isn't one the site can hold. */
+function mediaLimit(type: string): number | null {
+	if (Object.hasOwn(IMAGE_TYPES, type)) return MAX_IMAGE_BYTES;
+	if (Object.hasOwn(VIDEO_TYPES, type)) return MAX_VIDEO_BYTES;
+	return null;
 }
 
 async function readJson<T>(req: Request, schema: z.ZodType<T>, limit: number): Promise<T> {
@@ -217,6 +256,28 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 			case "flow":
 				allow("GET");
 				return code.listFlow(await codeFolder(ws, p));
+			case "media": {
+				allow("GET", "POST");
+				const dir = await codeFolder(ws, p);
+				if (method === "GET") return code.listMedia(dir);
+				const name = url.searchParams.get("name");
+				if (!name) throw new HttpError("invalid", "Name the file with ?name=.");
+				const type = req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+				const limit = mediaLimit(type);
+				if (limit === null) {
+					const types = [...Object.keys(IMAGE_TYPES), ...Object.keys(VIDEO_TYPES)].join(", ");
+					throw new HttpError("invalid", `Send the file with its Content-Type: one of ${types}.`);
+				}
+				const media = await code.saveMedia(dir, name, await readBody(req, limit), type, "user");
+				await store.touchProject(ws, p, "edited");
+				return created(media);
+			}
+			case "raw": {
+				allow("GET");
+				const file = url.searchParams.get("path");
+				if (!file) throw new HttpError("invalid", "Name the file with ?path=.");
+				return serveRaw(req, await code.rawFile(await codeFolder(ws, p), file));
+			}
 			case "dev":
 				if (detail === undefined) {
 					allow("GET");
@@ -253,7 +314,7 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 		if (req.method === "OPTIONS") {
 			headers.append("Vary", "Access-Control-Request-Method, Access-Control-Request-Headers");
 			headers.set("Access-Control-Allow-Methods", METHODS);
-			headers.set("Access-Control-Allow-Headers", "Content-Type");
+			headers.set("Access-Control-Allow-Headers", "Content-Type, Range");
 			headers.set("Access-Control-Max-Age", "600");
 			return new Response(null, { status: 204, headers });
 		}
