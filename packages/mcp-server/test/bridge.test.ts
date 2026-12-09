@@ -3,14 +3,14 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { type CallToolResult, ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { type Bridge, type BridgeOptions, createBridge } from "../src/bridge.ts";
+import { type Bridge, type BridgeOptions, createBridge, unreachableMessage } from "../src/bridge.ts";
 import { type DevCommand, devCommand, findBun, type Launch, launchVermilion, type Runtime } from "../src/launch.ts";
 
 const URL_ = new URL("http://localhost:4317/mcp");
@@ -184,6 +184,15 @@ describe("stdio bridge", () => {
 		expect(server.sessions.size).toBe(1);
 		await clientSide.close();
 		await closed;
+	});
+});
+
+describe("unreachableMessage", () => {
+	test("asks to update a Vermilion that answers without an MCP endpoint, and to start one that doesn't answer", () => {
+		expect(unreachableMessage(URL_, new StreamableHTTPError(404, "Not found"))).toContain("older than MCP support");
+		const refused = unreachableMessage(URL_, new TypeError("fetch failed"));
+		expect(refused).toContain("Start Vermilion");
+		expect(refused).not.toContain("older than MCP support");
 	});
 });
 
