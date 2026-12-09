@@ -6,15 +6,14 @@ import { projectHref, thumbnailUrl } from "@/lib/api";
 import { timeAgo } from "@/lib/time";
 import { MoreIcon } from "../ui/icons";
 import { MenuButton, type MenuEntry } from "./Menu";
-import { WebsitePreview } from "./visuals/FormatPreview";
+import { AppPreview, WebsitePreview } from "./visuals/FormatPreview";
 import { errorMessage, useWorkspace } from "./WorkspaceContext";
 
 /** The neutral well with the project's thumbnail (or its artboard outline) at its true aspect ratio. */
 export function ProjectThumb({ project, compact = false }: { project: Project; compact?: boolean }) {
 	const src = thumbnailUrl(project);
 	const [failed, setFailed] = useState<string | null>(null);
-	const website = project.type === "website";
-	const aspect = project.size ? project.size.width / project.size.height : website ? 16 / 10 : 4 / 3;
+	const aspect = project.size ? project.size.width / project.size.height : project.type === "canvas" ? 4 / 3 : 16 / 10;
 	// Fill the well's width (wide artboards) or height (tall ones); the other side follows the aspect ratio.
 	const fit = aspect >= 4 / 3 ? { aspectRatio: aspect, width: "100%" } : { aspectRatio: aspect, height: "100%" };
 	let content: ReactNode;
@@ -33,8 +32,10 @@ export function ProjectThumb({ project, compact = false }: { project: Project; c
 				onError={() => setFailed(src)}
 			/>
 		);
-	} else if (website) {
+	} else if (project.type === "website") {
 		content = <WebsitePreview template="blank" />;
+	} else if (project.type === "app") {
+		content = <AppPreview template="dashboard" />;
 	} else {
 		content = <span className="ws-thumb-shape" style={fit} />;
 	}
@@ -63,7 +64,7 @@ function useProjectMenu(project: Project): MenuEntry[] {
 	];
 }
 
-const TYPE_LABEL: Record<Project["type"], string> = { canvas: "Canvas", website: "Website", app: "App" };
+const TYPE_LABEL: Record<Project["type"], string> = { canvas: "Canvas", website: "Website", app: "Web app" };
 const sizeLabel = (project: Project) => (project.size ? `${project.size.width} × ${project.size.height}` : "Responsive");
 
 export function ProjectCard({ project }: { project: Project }) {

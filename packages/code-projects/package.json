@@ -2,7 +2,7 @@
 	"name": "@design-studio/code-projects",
 	"version": "0.1.0",
 	"private": true,
-	"description": "Website projects as real code: templates, file access contained in the project, pages, and the project's own dev server.",
+	"description": "Websites and web apps as real code: templates, file access contained in the project, pages, screen flows, and the project's own dev server.",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"

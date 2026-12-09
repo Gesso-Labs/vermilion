@@ -5,6 +5,8 @@
  *   crash        prints an error and exits at once
  *   crash-later  serves, then exits with an error a moment after the first request
  *   child        (internal) the serving child
+ * While serving, `POST /print` prints each line of the body (lines starting with "!" go to stderr), standing in for
+ * the compiler's output.
  */
 const [portArg, modeArg] = process.argv.slice(2);
 const port = Number(portArg);
@@ -12,7 +14,18 @@ const modeFile = Bun.file("fake-mode");
 const mode = modeArg ?? ((await modeFile.exists()) ? (await modeFile.text()).trim() : "serve");
 
 function serve() {
-	Bun.serve({ port, hostname: "127.0.0.1", fetch: () => new Response("hello from the fake dev server") });
+	Bun.serve({
+		port,
+		hostname: "127.0.0.1",
+		async fetch(req) {
+			if (new URL(req.url).pathname !== "/print") return new Response("hello from the fake dev server");
+			for (const line of (await req.text()).split("\n")) {
+				if (line.startsWith("!")) console.error(line.slice(1));
+				else console.log(line);
+			}
+			return new Response("printed");
+		},
+	});
 	console.log(`ready on ${port}`);
 }
 

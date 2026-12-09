@@ -1,11 +1,16 @@
-/** New website projects from the templates in `templates/<template>/`. */
+/** New code projects (websites and web apps) from the templates in `templates/<template>/`. */
 import type { Dirent } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { WebsiteTemplate } from "@design-studio/workspace";
+import { AppTemplate, WebsiteTemplate } from "@design-studio/workspace";
+import { z } from "zod";
 import { CodeProjectError, isNotFound } from "./errors.ts";
 
 export const TEMPLATES_DIR = path.join(import.meta.dir, "..", "templates");
+
+/** The templates of every code project type. */
+export const CodeTemplate = z.union([WebsiteTemplate, AppTemplate]);
+export type CodeTemplate = z.infer<typeof CodeTemplate>;
 
 /** Files whose `{{name}}` sits inside double-quoted JS/JSON strings, so the name is escaped for one. */
 const STRING_ESCAPED = new Set([".json", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
@@ -44,8 +49,8 @@ async function templateFiles(root: string): Promise<string[]> {
  * Copies the template into `dir`, which must exist and be empty. `{{name}}` becomes the project name (escaped for
  * the string literal it sits in, in code and JSON files) and `{{packageName}}` an npm-safe slug of it.
  */
-export async function scaffold(dir: string, template: WebsiteTemplate, name: string): Promise<void> {
-	const source = path.join(TEMPLATES_DIR, WebsiteTemplate.parse(template));
+export async function scaffold(dir: string, template: CodeTemplate, name: string): Promise<void> {
+	const source = path.join(TEMPLATES_DIR, CodeTemplate.parse(template));
 	let existing: string[];
 	try {
 		existing = await readdir(dir);
@@ -53,7 +58,7 @@ export async function scaffold(dir: string, template: WebsiteTemplate, name: str
 		if (isNotFound(err)) throw new CodeProjectError("not_found", "The project folder is missing.");
 		throw err;
 	}
-	if (existing.length) throw new CodeProjectError("invalid", "A website can only be created in an empty folder.");
+	if (existing.length) throw new CodeProjectError("invalid", "A project can only be created in an empty folder.");
 	const escaped = JSON.stringify(name).slice(1, -1);
 	const slug = packageName(name);
 	for (const file of await templateFiles(source)) {

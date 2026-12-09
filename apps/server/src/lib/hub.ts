@@ -6,7 +6,9 @@
  * studio's setup flow picks an agent, or adds an API key, over the same connection.
  *
  * Each tab announces the project it has open (`set_project`). The agent's tools work on the project of the active
- * tab: the one that sent the latest prompt (before any prompt, the first tab that announced a project).
+ * tab: the one that sent the latest prompt (before any prompt, the first tab that announced a project). While any tab
+ * has a code project (website or web app) open, the hub keeps one watch on it and sends its live changes (`project_event`) to exactly
+ * the tabs that have it open; a tab that opens it first gets the dev server's and the compiler's current state.
  */
 import {
 	type AgentProvider,
@@ -22,16 +24,25 @@ import {
 	type AgentInfo,
 	type ClientMessage,
 	PROTOCOL_VERSION,
+	type ProjectEvent,
 	type ServerMessage,
 	type StateMessage,
 	type ToolOutput,
 } from "@design-studio/protocol";
+import { isCodeProjectType } from "@design-studio/workspace";
 import type { UserConfig, UserConfigStore } from "./user-config.ts";
 
 export const NO_AGENT = "Choose an agent first (Agent settings).";
 
 /** A project a studio tab has open, as announced with `set_project`. */
 export type ProjectRef = NonNullable<Extract<ClientMessage, { type: "set_project" }>["project"]>;
+
+/** Live changes of one open code project (website or web app), while any tab has it open. */
+export interface ProjectWatch {
+	/** The state a tab that just opened the project needs first (dev server, compiler). */
+	current(): ProjectEvent["event"][];
+	close(): void;
+}
 
 export interface HubOptions<Client> {
 	/** Every agent the server can run, in order of preference for the automatic choice. */
@@ -43,6 +54,8 @@ export interface HubOptions<Client> {
 	sessionOptions(provider: AgentProvider): Omit<SessionOptions, "context">;
 	/** Sends a message to every studio tab. */
 	broadcast(msg: ServerMessage): void;
+	/** Sends a message to one studio tab. */
+	send(client: Client, msg: ServerMessage): void;
 	/** The tab that sent a prompt runs that run's design tools. */
 	setActiveClient(client: Client): void;
 	/** Settles a design tool call with the studio's answer. */
@@ -51,6 +64,8 @@ export interface HubOptions<Client> {
 	resolveProject(ref: ProjectRef): Promise<OpenProject>;
 	/** A tab opened this project. */
 	projectOpened?(open: OpenProject): void;
+	/** Starts watching a code project (website or web app) that a first tab opened; closed when the last tab leaves it. */
+	watchProject?(open: OpenProject, emit: (event: ProjectEvent["event"]) => void): ProjectWatch;
 	/** An agent run ended. */
 	runEnded?(): void;
 	log(line: string): void;
@@ -97,6 +112,46 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 	const projects = new Map<Client, ProjectRef | null>();
 	/** The tab whose project the agent's tools work on. */
 	let active: Client | null = null;
+	/** One watch per open code project ("workspace/project"). */
+	const watches = new Map<string, ProjectWatch>();
+	const projectKey = (ref: ProjectRef) => `${ref.workspaceId}/${ref.projectId}`;
+
+	function sendProjectEvent(to: Client, ref: ProjectRef, event: ProjectEvent["event"]): void {
+		options.send(to, { type: "project_event", project: { workspaceId: ref.workspaceId, projectId: ref.projectId }, event });
+	}
+
+	/** Every tab that has the project open now. */
+	function emitToProject(ref: ProjectRef, event: ProjectEvent["event"]): void {
+		const key = projectKey(ref);
+		for (const [client, open] of projects) if (open && projectKey(open) === key) sendProjectEvent(client, open, event);
+	}
+
+	/** A tab left `ref`: stops watching it when no other tab has it open. */
+	function released(ref: ProjectRef | null | undefined): void {
+		if (!ref) return;
+		const key = projectKey(ref);
+		for (const open of projects.values()) if (open && projectKey(open) === key) return;
+		watches.get(key)?.close();
+		watches.delete(key);
+	}
+
+	/** Watches a code project the tab still has open, and gives the tab its current state. */
+	function watchOpened(from: Client, ref: ProjectRef, open: OpenProject): void {
+		if (!options.watchProject || !isCodeProjectType(open.project.type) || projects.get(from) !== ref) return;
+		const key = projectKey(ref);
+		let watch = watches.get(key);
+		if (!watch) {
+			try {
+				watch = options.watchProject(open, (event) => emitToProject(ref, event));
+			} catch (err) {
+				// Live updates are a convenience: the editor still works (and refreshes after runs) without them.
+				log(`Couldn't watch "${open.project.name}" for changes: ${errorText(err)}`);
+				return;
+			}
+			watches.set(key, watch);
+		}
+		for (const event of watch.current()) sendProjectEvent(from, ref, event);
+	}
 
 	function exclusive(task: () => Promise<void>): Promise<void> {
 		const run = queue.then(task);
@@ -319,10 +374,17 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 				return;
 			}
 			case "set_project": {
+				const before = projects.get(from);
 				projects.delete(from);
 				projects.set(from, msg.project);
 				active ??= from;
-				if (msg.project) options.projectOpened?.(await options.resolveProject(msg.project));
+				released(before);
+				if (!msg.project) return;
+				const ref = msg.project;
+				const open = await options.resolveProject(ref);
+				options.projectOpened?.(open);
+				// The tab may have moved on (or closed) while the project was looked up.
+				watchOpened(from, ref, open);
 				return;
 			}
 			case "abort":
@@ -358,6 +420,8 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 	}
 
 	async function dispose(): Promise<void> {
+		for (const watch of watches.values()) watch.close();
+		watches.clear();
 		await queue;
 		const running = current;
 		current = null;
@@ -365,7 +429,9 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 	}
 
 	function clientClosed(client: Client): void {
+		const before = projects.get(client);
 		projects.delete(client);
+		released(before);
 		if (active === client) active = [...projects.keys()].at(-1) ?? null;
 	}
 

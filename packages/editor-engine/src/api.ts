@@ -6,7 +6,19 @@
  * Snapshots are immutable: a new object every time something changes, the same object otherwise.
  */
 import type { ProjectFile } from "@design-studio/document";
-import type { AgentInfo, ImageData, ModelInfo } from "@design-studio/protocol";
+import type { AgentInfo, ImageData, ModelInfo, ProjectEvent } from "@design-studio/protocol";
+
+export interface AgentToolEvent {
+	phase: "start" | "end";
+	/** Tool call id: pairs a start with its end. */
+	id: string;
+	/** e.g. "code_edit_file", "site_screenshot". */
+	name: string;
+	/** The call's arguments (as sent by the server; long strings shortened). */
+	args: unknown;
+	/** Set on "end". */
+	isError?: boolean;
+}
 
 export type AgentConnection =
 	/** Connecting (or reconnecting) to the agent server. */
@@ -134,7 +146,11 @@ export interface StudioApi {
 		prompt(text: string, images?: ImageData[]): void;
 		/** Shows the agent panel. */
 		open(): void;
+		/** Every tool call of the running agent as it starts and ends (for live UI: "Editing hero.tsx…"). */
+		onToolEvent(listener: (event: AgentToolEvent) => void): () => void;
 	};
+	/** Live events for the open project from the server (files, pages, dev server, compiler, log). */
+	onProjectEvent(listener: (event: ProjectEvent["event"]) => void): () => void;
 	/** The current brand kit (persisted with the studio settings); null when the user has none. */
 	brand: Store<BrandKit | null> & { set(kit: BrandKit | null): void };
 	document: {

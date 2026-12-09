@@ -15,6 +15,7 @@ import {
 	ProjectFile,
 	ProjectList,
 	RecentList,
+	ScreenFlow,
 	ServerStatus,
 	Workspace,
 	WorkspaceList,
@@ -248,10 +249,53 @@ describe("api routes", () => {
 
 		// Canvas projects have no code routes.
 		await call("POST", base, { name: "Poster", type: "canvas" });
-		for (const route of ["files", "files/content?path=a.ts", "pages", "dev"])
+		for (const route of ["files", "files/content?path=a.ts", "pages", "flow", "dev"])
 			await error(await call("GET", `${base}/poster/${route}`), 400, "invalid");
 		await error(await call("POST", `${base}/poster/dev/start`), 400, "invalid");
 		await error(await call("GET", `${base}/missing/pages`), 404, "not_found");
+		expect(logged).toEqual([]);
+	});
+
+	test("app projects: scaffolded from their template, with code routes, a screen flow and a dev server", async () => {
+		const base = "/api/workspaces/my-workspace/projects";
+		const created = await call("POST", base, { name: "Ops", type: "app", template: "dashboard" });
+		expect(created.status).toBe(201);
+		expect(Project.parse(await created.json())).toMatchObject({ id: "ops", type: "app", size: null });
+		await error(await call("POST", base, { name: "Bad", type: "app", template: "landing" }), 400, "invalid");
+		const p = `${base}/ops`;
+
+		expect(FileList.parse(await (await call("GET", `${p}/files`)).json()).files.map((f) => f.path)).toContain("lib/store.ts");
+		const read = FileContent.parse(await (await call("GET", `${p}/files/content?path=lib/app.ts`)).json());
+		expect(read.content).toContain('name: "Ops"');
+		expect(
+			(await call("PUT", `${p}/files/content`, { path: "lib/app.ts", content: read.content, baseUpdatedAt: read.updatedAt })).status,
+		).toBe(200);
+		expect(PageList.parse(await (await call("GET", `${p}/pages`)).json()).pages.map((page) => page.route)).toEqual([
+			"/",
+			"/customers",
+			"/customers/[id]",
+			"/orders",
+			"/settings",
+		]);
+
+		const flow = ScreenFlow.parse(await (await call("GET", `${p}/flow`)).json());
+		expect(flow.screens.map((s) => [s.route, s.title])).toEqual([
+			["/", "Overview"],
+			["/customers", "Customers"],
+			["/customers/[id]", null],
+			["/orders", "Orders"],
+			["/settings", "Settings"],
+		]);
+		expect(flow.links).toContainEqual(expect.objectContaining({ from: "/customers", to: "/customers/[id]" }));
+		expect(flow.links).toContainEqual(expect.objectContaining({ from: "/settings", to: "/", label: "Overview" }));
+		await error(await call("POST", `${p}/flow`), 405, "invalid");
+
+		const started = DevServer.parse(await (await call("POST", `${p}/dev/start`)).json());
+		expect(started.state).toBe("running");
+		expect(await (await fetch(started.url ?? "")).text()).toBe("site");
+		// Deleting an app stops its dev server first.
+		expect(await (await call("DELETE", p)).json()).toEqual({ ok: true });
+		expect(code.dev.status(path.join(root, "My workspace", "ops")).state).toBe("stopped");
 		expect(logged).toEqual([]);
 	});
 });

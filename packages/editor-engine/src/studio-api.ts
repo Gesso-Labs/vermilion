@@ -6,6 +6,7 @@ import type { ArtboardSpec, StudioApi } from "./api";
 import { brandStore, parseBrandKit } from "./brand";
 import { S } from "./engine/core";
 import { clearAutosave, readAutosave } from "./io/browser-storage";
+import { liveEvents } from "./live-events";
 import { studioMode } from "./mode";
 import { flushProject, projectState, renameProject } from "./project/session";
 import { openAgentSettings, openOnboarding } from "./shell-events";
@@ -82,7 +83,9 @@ export const studio: StudioApi = {
 		open() {
 			S.toggleAgentPanel(true);
 		},
+		onToolEvent: liveEvents.onToolEvent,
 	},
+	onProjectEvent: liveEvents.onProjectEvent,
 	brand: {
 		getSnapshot: brandStore.getSnapshot,
 		subscribe: brandStore.subscribe,

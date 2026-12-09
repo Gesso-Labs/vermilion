@@ -1,0 +1,205 @@
+/* What the agent panel says about the agent's work: tool step labels, the one-line summary of an activity group,
+   durations and a run's changed files. DOM-free so it is unit-testable; agent-panel.ts renders it. */
+
+const optString = (v: unknown) => (typeof v === "string" ? v : undefined);
+
+export type StepStatus = "running" | "done" | "error";
+
+/** One tool call as the panel tracks it. */
+export interface StepInfo {
+	name: string | undefined;
+	args?: unknown;
+	status: StepStatus;
+}
+
+interface ToolWords {
+	/** While running, e.g. "Reading". */
+	active: string;
+	/** Once done, e.g. "Read". */
+	done: string;
+	/** Countable steps summarize as "Read 5 files": [singular, plural]. Others repeat `done` once. */
+	unit?: readonly [string, string];
+}
+
+const FILE = ["file", "files"] as const;
+
+const TOOL_WORDS: Record<string, ToolWords> = {
+	design_read: { active: "Reading the design", done: "Read the design" },
+	design_render: { active: "Looking at the design", done: "Looked at the design" },
+	design_write: { active: "Building the design", done: "Built the design" },
+	design_insert: { active: "Adding layers", done: "Added layers" },
+	design_replace: { active: "Reworking a layer", done: "Reworked layers" },
+	design_update: { active: "Editing layers", done: "Edited layers" },
+	design_delete: { active: "Deleting layers", done: "Deleted layers" },
+	design_arrange: { active: "Arranging layers", done: "Arranged layers" },
+	design_artboard: { active: "Changing the artboard", done: "Changed the artboard" },
+	design_add_image: { active: "Placing an image", done: "Placed", unit: ["image", "images"] },
+	design_lint: { active: "Checking quality", done: "Checked quality" },
+	design_undo: { active: "Undoing", done: "Undid changes" },
+	web_search: { active: "Searching the web", done: "Searched the web" },
+	todo: { active: "Planning", done: "Planned" },
+	generate_image: { active: "Generating an image", done: "Generated", unit: ["image", "images"] },
+	find_product_images: { active: "Finding product photos", done: "Found product photos" },
+	code_list_files: { active: "Listing files", done: "Listed files" },
+	code_read_file: { active: "Reading", done: "Read", unit: FILE },
+	code_write_file: { active: "Writing", done: "Wrote", unit: FILE },
+	code_edit_file: { active: "Editing", done: "Edited", unit: FILE },
+	code_delete_file: { active: "Deleting", done: "Deleted", unit: FILE },
+	site_pages: { active: "Listing pages", done: "Listed pages" },
+	site_screenshot: { active: "Looking at the site", done: "Looked at the site" },
+	site_check: { active: "Checking the site", done: "Checked the site" },
+};
+
+/** Tools that change the canvas design (counted as edits in a canvas run's footer). */
+const DESIGN_EDITS: Record<string, true> = {
+	design_write: true,
+	design_insert: true,
+	design_replace: true,
+	design_update: true,
+	design_delete: true,
+	design_arrange: true,
+	design_artboard: true,
+	design_add_image: true,
+	design_undo: true,
+};
+
+/** Code tools that change a file, by its `path` argument. */
+const FILE_CHANGES: Record<string, true> = { code_write_file: true, code_edit_file: true, code_delete_file: true };
+
+const wordsOf = (name: string | undefined): ToolWords =>
+	name && Object.hasOwn(TOOL_WORDS, name) ? TOOL_WORDS[name] : { active: name || "Working", done: name || "Tool" };
+
+/** A step's verb: "Reading" while it runs, "Read" once done; failed steps keep the active form ("Editing"). */
+export const stepVerb = (step: StepInfo) => (step.status === "done" ? wordsOf(step.name).done : wordsOf(step.name).active);
+
+/** The short argument shown next to a step's verb (a path, a route, a query); empty when there's nothing useful. */
+export function stepArg(name: string | undefined, args: unknown): string {
+	// Tool arguments are the agent's JSON: every field is read defensively below.
+	const a: Record<string, unknown> = typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {};
+	switch (name) {
+		case "design_update":
+			return Array.isArray(a.changes)
+				? a.changes
+						.map((c: unknown) => (typeof c === "object" && c !== null && "id" in c ? optString(c.id) : undefined))
+						.filter(Boolean)
+						.join(", ")
+				: "";
+		case "design_delete":
+		case "design_arrange": {
+			const ids: unknown[] = Array.isArray(a.ids) ? a.ids : [];
+			return [a.action, ...ids].filter((v): v is string => typeof v === "string" && v !== "").join(" ");
+		}
+		case "design_render":
+			return [optString(a.layer_id) && `zoom ${optString(a.layer_id)}`, a.annotate === true && "annotated"].filter(Boolean).join(", ");
+		case "web_search":
+			return optString(a.query) || "";
+		case "generate_image":
+			return optString(a.subject) || "";
+		case "design_add_image":
+			return optString(a.name) || "";
+		case "code_read_file":
+		case "code_write_file":
+		case "code_edit_file":
+		case "code_delete_file":
+			return optString(a.path) || "";
+		case "site_screenshot": {
+			const widths = Array.isArray(a.widths) ? a.widths.filter((w): w is number => typeof w === "number") : [];
+			return [optString(a.route) || "/", widths.length ? `${widths.join(", ")} px` : ""].filter(Boolean).join(" · ");
+		}
+		case "site_check":
+			return Array.isArray(a.routes) ? a.routes.filter((r): r is string => typeof r === "string").join(", ") : "";
+		default:
+			return "";
+	}
+}
+
+const plural = (n: number, [one, many]: readonly [string, string]) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * One line for a group of steps, in the order the kinds first appear: "Read 5 files · Listed pages · Edited 2 files ·
+ * Checked the site". Countable kinds count distinct arguments (reading one file twice is one file); failed steps add
+ * "1 failed". Empty when there are no steps.
+ */
+export function activitySummary(steps: readonly StepInfo[]): string {
+	const kinds = new Map<string, { words: ToolWords; keys: Set<string>; calls: number }>();
+	let failed = 0;
+	for (const step of steps) {
+		if (step.status === "error") failed++;
+		const key = step.name || "";
+		let kind = kinds.get(key);
+		if (!kind) {
+			kind = { words: wordsOf(step.name), keys: new Set(), calls: 0 };
+			kinds.set(key, kind);
+		}
+		kind.calls++;
+		const arg = stepArg(step.name, step.args);
+		if (arg) kind.keys.add(arg);
+	}
+	const parts = [...kinds.values()].map(({ words, keys, calls }) =>
+		words.unit ? `${words.done} ${plural(keys.size || calls, words.unit)}` : words.done,
+	);
+	if (failed) parts.push(`${failed} failed`);
+	return parts.join(" · ");
+}
+
+/** "<0.1 s", "0.4 s", "12 s", "1 m 05 s"; the panel's durations. */
+export function formatDuration(ms: number): string {
+	const s = Math.max(0, ms) / 1000;
+	if (s < 0.1) return "<0.1 s";
+	if (s < 1) return `${s.toFixed(1)} s`;
+	if (s < 60) return `${Math.floor(s)} s`;
+	const m = Math.floor(s / 60);
+	return `${m} m ${String(Math.floor(s % 60)).padStart(2, "0")} s`;
+}
+
+/** Whole seconds for a live counter ("3 s"), so it doesn't flicker through tenths. */
+export const formatElapsed = (ms: number) => `${Math.floor(Math.max(0, ms) / 1000)} s`;
+
+/**
+ * "Thinking…" while streaming, "Thought for 12 s" once done. Without a duration (restored from a transcript, which
+ * keeps no timing) the length of the thought stands in: "Thought · 84 words".
+ */
+export function thinkingLabel(live: boolean, ms?: number, text = ""): string {
+	if (live) return "Thinking…";
+	if (ms !== undefined) return ms < 1000 ? "Thought for a moment" : `Thought for ${formatDuration(ms)}`;
+	const words = text.split(/\s+/).filter(Boolean).length;
+	return words ? `Thought · ${words} ${words === 1 ? "word" : "words"}` : "Thought";
+}
+
+/**
+ * A one-line preview of streaming text: the last sentence of its last non-empty line (with the one before while the
+ * newest is still short), whitespace-collapsed and cut to `max` characters; the panel fades its right edge.
+ */
+export function lastLine(text: string, max = 160): string {
+	const lines = text.split("\n");
+	for (let i = lines.length - 1; i >= 0; i--) {
+		const line = lines[i].replace(/\s+/g, " ").trim();
+		if (!line) continue;
+		const sentences = line.split(/(?<=[.!?])\s+/);
+		let preview = sentences[sentences.length - 1];
+		if (preview.length < 24 && sentences.length > 1) preview = `${sentences[sentences.length - 2]} ${preview}`;
+		return preview.slice(0, max);
+	}
+	return "";
+}
+
+/** Files a run's code tools changed (successful writes, edits and deletes), in first-change order. */
+export function changedFiles(steps: readonly StepInfo[]): string[] {
+	const files = new Set<string>();
+	for (const step of steps) {
+		if (step.status !== "done" || !step.name || !Object.hasOwn(FILE_CHANGES, step.name)) continue;
+		const path = stepArg(step.name, step.args);
+		if (path) files.add(path);
+	}
+	return [...files];
+}
+
+/** Successful design-changing tool calls of a canvas run. */
+export const designEdits = (steps: readonly StepInfo[]) =>
+	steps.filter((s) => s.status === "done" && !!s.name && Object.hasOwn(DESIGN_EDITS, s.name)).length;
+
+/** "$0.012" below ten cents, "$0.25" above; empty for no cost. */
+export const formatCost = (cost: number | undefined) => (cost ? `$${cost.toFixed(cost < 0.1 ? 3 : 2)}` : "");
+
+/** The last path segment, for compact file lists. */
+export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;

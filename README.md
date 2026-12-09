@@ -30,11 +30,22 @@ Your work lives in workspaces: folders on your computer (`~/Vermilion` by defaul
 
 ## Websites
 
-A website is a real Next.js + Tailwind CSS project in your workspace. Vermilion runs its dev server and shows it live at mobile, tablet and desktop widths; ask the agent to build or change it and it edits the code, screenshots the result at several widths, checks it and refines. Edit the files yourself in the code dock any time.
+A website is a real Next.js + Tailwind CSS project in your workspace. Vermilion runs its dev server and shows it live at mobile, tablet and desktop widths; ask the agent to build or change it and it edits the code, screenshots the result at several widths, checks it and refines.
 
-|                                                                   |                                                                    |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
-| ![Website editor](docs/screenshots/website/01-editor-desktop.png) | ![All three viewports](docs/screenshots/website/02-editor-all.png) |
+The editor follows the agent as it works. The agent sits on the left; switch the main area between **Preview** and **Code**. The file tree marks the file the agent is editing, new files slide in, the preview shows when it's rebuilding and catches errors with a link to the exact line and an "Ask the agent to fix it" button. Edit the files yourself in the Code view any time.
+
+|                                                                    |                                                                                     |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| ![Website editor](docs/screenshots/website/01-editor-desktop.png)  | ![Code view while the agent works](docs/screenshots/website/08-code-view.png)       |
+| ![All three viewports](docs/screenshots/website/02-editor-all.png) | ![A compile error with a fix button](docs/screenshots/website/06-compile-error.png) |
+
+## Web apps
+
+A web app is the same kind of real Next.js project, built to be used rather than read. Start from the **Dashboard** (overview with a chart, customers, orders, settings) or **CRM** (a drag-and-drop deal pipeline, contacts, deal notes) template. Both keep their data in local JSON files and save your changes in the browser, so they run with no backend. The **Screens** view (Alt+3) maps every screen and the links between them, read from the code; click a screen to open it.
+
+|                                                           |                                                      |
+| --------------------------------------------------------- | ---------------------------------------------------- |
+| ![CRM pipeline](docs/screenshots/apps/04-crm-preview.png) | ![Screens map](docs/screenshots/apps/03-screens.png) |
 
 ## First run
 

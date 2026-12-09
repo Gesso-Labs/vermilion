@@ -9,11 +9,11 @@ import { FORMAT_GROUPS, FORMATS, type Format } from "../onboarding/formats";
 import { focusRoving, rovingIndex } from "../ui/modal";
 import { LegacyImportCard } from "./LegacyImport";
 import { MenuButton, type MenuEntry } from "./Menu";
-import { websiteChoiceId } from "./NewDesignDialog";
+import { appChoiceId, websiteChoiceId } from "./NewDesignDialog";
 import { queuePrompt } from "./PendingPrompt";
 import { ProjectCard } from "./ProjectCard";
 import { EmptyCollage } from "./visuals/EmptyArt";
-import { FormatPreview, WEBSITE_TEMPLATES, WebsitePreview } from "./visuals/FormatPreview";
+import { APP_TEMPLATES, AppPreview, FormatPreview, WEBSITE_TEMPLATES, WebsitePreview } from "./visuals/FormatPreview";
 import { sizeDetail, TileBody } from "./visuals/Tile";
 import { errorMessage, useWorkspace } from "./WorkspaceContext";
 
@@ -117,28 +117,44 @@ export function HomePage() {
 			<section className="ws-section" aria-labelledby="ws-web-title">
 				<div className="ws-section-head">
 					<h2 id="ws-web-title" className="ws-section-title">
-						Websites
+						Websites and web apps
 					</h2>
+					<span className="ws-section-note">Real Next.js and Tailwind CSS projects your agent builds, previewed live</span>
 				</div>
-				<div className="ws-web-row">
-					{WEBSITE_TEMPLATES.map((t) => (
-						<button
-							key={t.template}
-							type="button"
-							className="vx-card"
-							data-wide=""
-							data-template={t.template}
-							onClick={() => openDialog({ kind: "new-design", formatId: websiteChoiceId(t.template) })}
-						>
-							<TileBody art={<WebsitePreview template={t.template} wellAspect={1.9} />} name={t.name} detail={t.description} />
-						</button>
-					))}
-					<div className="ws-web-note">
-						<p className="ws-web-note-title">Real sites, built by your agent</p>
-						<p className="vm-hint">
-							Each website is a Next.js and Tailwind CSS project in your workspace folder. Your agent writes the code, checks it at mobile
-							and desktop widths, and you watch it live.
-						</p>
+				<div className="ws-starter-groups">
+					<div className="ws-starter-group" style={{ flex: "1 1 240px" }}>
+						<h3 className="ws-group-label">Website</h3>
+						<div className="ws-web-row">
+							{WEBSITE_TEMPLATES.map((t) => (
+								<button
+									key={t.template}
+									type="button"
+									className="vx-card"
+									data-wide=""
+									data-template={t.template}
+									onClick={() => openDialog({ kind: "new-design", formatId: websiteChoiceId(t.template) })}
+								>
+									<TileBody art={<WebsitePreview template={t.template} wellAspect={1.6} />} name={t.name} detail={t.description} />
+								</button>
+							))}
+						</div>
+					</div>
+					<div className="ws-starter-group" style={{ flex: "1 1 240px" }}>
+						<h3 className="ws-group-label">Web app</h3>
+						<div className="ws-web-row">
+							{APP_TEMPLATES.map((t) => (
+								<button
+									key={t.template}
+									type="button"
+									className="vx-card"
+									data-wide=""
+									data-template={t.template}
+									onClick={() => openDialog({ kind: "new-design", formatId: appChoiceId(t.template) })}
+								>
+									<TileBody art={<AppPreview template={t.template} wellAspect={1.6} />} name={t.name} detail={t.description} />
+								</button>
+							))}
+						</div>
 					</div>
 				</div>
 			</section>

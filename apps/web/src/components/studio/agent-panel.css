@@ -1,0 +1,1031 @@
+/* Agent panel (AgentPanel.tsx + editor-engine agent/agent-panel.ts). Tokens from docs/DESIGN_SYSTEM.md.
+   Docked right in canvas projects and left in website projects: the hairline faces the main area (data-side). */
+
+#agentPanel {
+	grid-area: agent;
+	display: none;
+	flex-direction: column;
+	min-width: 0;
+	background: var(--panel);
+	border-left: 1px solid var(--border);
+	overflow: hidden;
+}
+#agentPanel[data-side="left"] {
+	border-left: 0;
+	border-right: 1px solid var(--border);
+}
+.studio.agent-open #agentPanel {
+	display: flex;
+	animation: fade-in var(--dur-2) var(--ease-out);
+}
+/* `hidden` wins over every display rule below. */
+#agentPanel [hidden] {
+	display: none;
+}
+
+/* ---------- Header ---------- */
+.agent-head {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 46px;
+	padding: 0 6px 0 14px;
+	border-bottom: 1px solid var(--border);
+	flex: none;
+}
+.agent-spacer {
+	flex: 1;
+}
+.conn-dot {
+	width: 8px;
+	height: 8px;
+	margin-right: 4px;
+	border-radius: 50%;
+	background: var(--gray-9);
+	flex: none;
+	transition: background-color var(--dur-2) var(--ease-out);
+}
+.conn-dot[data-state="online"] {
+	background: var(--ok);
+}
+.conn-dot[data-state="connecting"] {
+	background: var(--warn);
+	animation: agent-pulse 1.2s ease-in-out infinite;
+}
+.conn-dot[data-state="incompatible"] {
+	background: var(--danger);
+}
+#agentPanel[data-busy] .conn-dot[data-state="online"] {
+	background: var(--text);
+}
+.agent-model {
+	min-width: 0;
+}
+.ui .agent-model-btn {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	max-width: 100%;
+	height: 28px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: none;
+	color: var(--text);
+	font: 500 12px / 16px var(--font-ui);
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color var(--dur-1) var(--ease-out);
+}
+.ui .agent-model-btn:hover:not(:disabled),
+.ui .agent-model-btn[aria-expanded="true"] {
+	background: var(--hover);
+}
+.ui .agent-model-btn:disabled {
+	cursor: default;
+}
+.agent-model-agent {
+	flex: none;
+	font-weight: 600;
+}
+.agent-model-sep {
+	color: var(--faint);
+}
+.agent-model-name {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--muted);
+	text-overflow: ellipsis;
+}
+.agent-model-chevron {
+	flex: none;
+	color: var(--faint);
+}
+.agent-popover {
+	position: absolute;
+	top: calc(100% - 4px);
+	left: 8px;
+	right: 8px;
+	z-index: 30;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	max-width: 400px;
+	padding: var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--elevated);
+	box-shadow: var(--shadow-pop);
+	animation: agent-in var(--dur-2) var(--ease-out);
+}
+.agent-popover-label {
+	color: var(--faint);
+	font: 500 11px / 16px var(--font-ui);
+}
+.agent-popover-label + * + .agent-popover-label {
+	margin-top: var(--space-1);
+}
+/* The shared model and effort controls, at studio density. */
+.agent-popover .vm-search-input {
+	height: 28px;
+	font-size: 12px;
+}
+.agent-popover .vm-model-list {
+	max-height: min(300px, 45vh);
+	background: var(--panel);
+}
+.agent-popover .vm-model {
+	gap: var(--space-2);
+	padding: 6px var(--space-2);
+}
+.agent-popover .vm-model-name {
+	font-size: 12px;
+	line-height: 16px;
+}
+.agent-popover .vm-segmented {
+	background: var(--panel);
+}
+.agent-popover .vm-segment {
+	padding: 6px var(--space-1);
+}
+.agent-popover .vm-segment-label {
+	font-size: 12px;
+	line-height: 16px;
+}
+.agent-popover .vm-hint,
+.agent-popover .vm-inline-warn {
+	font-size: 11.5px;
+	line-height: 16px;
+}
+/* Only exceptions earn a tag at this width ("Text only"); effort hints stay in the settings dialog. */
+.agent-popover .vm-tag:not(.is-faint),
+.agent-popover .vm-segment-hint {
+	display: none;
+}
+
+/* ---------- Notices above the chat ---------- */
+.agent-warning {
+	margin: var(--space-2) var(--space-3) 0;
+	padding: var(--space-2) 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	color: var(--warn);
+	font-size: 11.5px;
+	line-height: 16px;
+	flex: none;
+}
+.agent-offline {
+	margin: var(--space-3) var(--space-3) 0;
+	padding: 10px var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--panel-2);
+	flex: none;
+	animation: fade-in var(--dur-2) var(--ease-out);
+}
+.agent-offline p {
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 18px;
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* ---------- Log ---------- */
+.agent-body {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	display: flex;
+}
+.agent-log {
+	flex: 1;
+	min-width: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	-webkit-user-select: text;
+	user-select: text;
+}
+.agent-feed {
+	display: flex;
+	flex-direction: column;
+	gap: 22px;
+	padding: var(--space-4) var(--space-4) var(--space-3);
+}
+.turn {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+.turn > *,
+.activity-body > .step,
+.agent-live,
+.shot,
+.agent-feed > .agent-empty {
+	animation: agent-in 160ms var(--ease-out) both;
+}
+/* Floats centred just above the composer, over the text if need be. */
+.ui .agent-jump {
+	position: absolute;
+	bottom: 12px;
+	left: 0;
+	right: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	width: max-content;
+	height: 28px;
+	margin-inline: auto;
+	padding: 0 10px 0 12px;
+	border: 1px solid var(--border-strong);
+	border-radius: 999px;
+	background: var(--gray-4);
+	box-shadow: var(--shadow-pop);
+	color: var(--text);
+	font: 500 12px / 16px var(--font-ui);
+	cursor: pointer;
+	animation: agent-in var(--dur-2) var(--ease-out);
+	transition:
+		background-color var(--dur-1) var(--ease-out),
+		border-color var(--dur-1) var(--ease-out);
+}
+.ui .agent-jump:hover {
+	border-color: var(--gray-8);
+	background: var(--gray-5);
+}
+
+/* Empty and no-agent states */
+.agent-empty {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: var(--space-4) 2px;
+}
+.agent-empty > .btn {
+	align-self: flex-start;
+	margin-top: var(--space-2);
+}
+.agent-empty-title {
+	color: var(--text);
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 20px;
+}
+.agent-empty-text {
+	color: var(--muted);
+	font-size: 12.5px;
+	line-height: 19px;
+}
+.agent-suggestions {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: var(--space-3);
+}
+.ui .suggestion {
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: none;
+	color: var(--muted);
+	font: 400 12px / 17px var(--font-ui);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color var(--dur-1) var(--ease-out),
+		background-color var(--dur-1) var(--ease-out),
+		color var(--dur-1) var(--ease-out);
+}
+.ui .suggestion:hover {
+	border-color: var(--border-strong);
+	background: var(--hover);
+	color: var(--text);
+}
+
+/* ---------- Messages ---------- */
+.msg {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.msg.user {
+	align-self: flex-end;
+	max-width: 86%;
+	padding: 7px 11px;
+	border: 1px solid var(--border);
+	border-radius: 10px 10px 4px 10px;
+	background: var(--panel-2);
+	color: var(--text);
+	font-size: 13px;
+	line-height: 20px;
+	white-space: pre-wrap;
+}
+.msg-images {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
+}
+.msg-images:not(:last-child) {
+	margin-bottom: 6px;
+}
+.ui .msg-thumb,
+.ui .shot,
+.ui .attachment-thumb {
+	display: block;
+	flex: none;
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-sm);
+	background: var(--panel-2);
+	cursor: zoom-in;
+	transition: border-color var(--dur-1) var(--ease-out);
+}
+.ui .msg-thumb:hover,
+.ui .shot:hover,
+.ui .attachment-thumb:hover {
+	border-color: var(--gray-8);
+}
+.msg-thumb img,
+.attachment-thumb img {
+	display: block;
+	width: 48px;
+	height: 48px;
+	object-fit: cover;
+}
+
+.msg.assistant {
+	max-width: 68ch;
+	color: var(--text);
+	font-size: 13px;
+	line-height: 1.6;
+}
+.msg.assistant p + *,
+.msg.assistant ul + *,
+.msg.assistant ol + *,
+.msg.assistant pre + * {
+	margin-top: 8px;
+}
+.msg.assistant ul,
+.msg.assistant ol {
+	padding-left: 18px;
+}
+.msg.assistant li + li {
+	margin-top: 2px;
+}
+.msg.assistant li::marker {
+	color: var(--faint);
+}
+.msg.assistant h4 {
+	margin: 12px 0 4px;
+	font-size: 13px;
+	font-weight: 600;
+}
+.msg.assistant strong {
+	font-weight: 600;
+}
+.msg.assistant code {
+	padding: 1px 4px;
+	border-radius: var(--radius-sm);
+	background: var(--panel-2);
+	font: 11.5px var(--font-mono);
+}
+.msg.assistant pre {
+	margin-top: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--code-bg);
+	overflow-x: auto;
+}
+.msg.assistant pre code {
+	padding: 0;
+	background: none;
+	color: var(--muted);
+	line-height: 1.55;
+}
+.msg.assistant a {
+	color: var(--text);
+	text-underline-offset: 2px;
+}
+.msg.notice {
+	align-self: center;
+	color: var(--faint);
+	font-size: 11.5px;
+	line-height: 16px;
+	text-align: center;
+}
+.msg.error {
+	padding: 8px 10px;
+	border: 1px solid rgba(242, 85, 90, 0.35);
+	border-radius: var(--radius-md);
+	color: var(--text);
+	font-size: 12px;
+	line-height: 18px;
+	white-space: pre-wrap;
+}
+
+/* ---------- Activity group ---------- */
+.activity {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 16px;
+}
+/* Rows sit flush with the assistant text: chevrons and marks start the column, and the hover fill hangs 6px into
+   the gutter on both sides so the content doesn't move. */
+.ui .activity-head,
+.ui .step-head,
+.ui .thought-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: calc(100% + 12px);
+	min-width: 0;
+	min-height: 24px;
+	margin-inline: -6px;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--muted);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color var(--dur-1) var(--ease-out),
+		color var(--dur-1) var(--ease-out);
+}
+.ui .activity-head:hover,
+.ui .step-head:hover,
+.ui .thought-head:hover {
+	background: var(--hover);
+	color: var(--text);
+}
+.activity-chevron,
+.step-chevron {
+	display: flex;
+	flex: none;
+	width: 12px;
+	justify-content: center;
+	color: var(--faint);
+	transition: transform var(--dur-2) var(--ease-out);
+}
+.activity.open > .activity-head .activity-chevron,
+.thought-head[aria-expanded="true"] .step-chevron {
+	transform: rotate(90deg);
+}
+/* The summary wraps rather than hiding what was done. */
+.activity-summary {
+	flex: 1;
+	min-width: 0;
+	padding-block: 2px;
+}
+.activity-head .activity-chevron {
+	align-self: flex-start;
+	margin-top: 4px;
+}
+.activity-head .activity-time {
+	align-self: flex-start;
+	margin-top: 2px;
+}
+.activity-time,
+.step-time,
+.live-time {
+	flex: none;
+	color: var(--faint);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+.activity-body {
+	display: flex;
+	flex-direction: column;
+}
+.activity.open > .activity-body {
+	padding-block: 2px;
+}
+/* Collapsed: only failed steps stay visible. */
+.activity:not(.open) > .activity-body > :not(.error),
+.activity:not(.open) > .activity-body > .settled {
+	display: none;
+}
+.step {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+/* Expanded rows read one step quieter than the group's summary. */
+.ui .step-head,
+.ui .thought-head {
+	color: var(--faint);
+}
+.step-verb,
+.thought-label {
+	flex: none;
+	white-space: nowrap;
+}
+.step-arg {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--faint);
+	font: 11px / 16px var(--font-mono);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.step-arg.is-intent {
+	font-family: var(--font-ui);
+	font-size: 12px;
+}
+.step.error .step-verb,
+.step.error .step-arg,
+.step-error {
+	color: color-mix(in srgb, var(--danger) 70%, var(--muted));
+}
+.step-error {
+	padding: 0 0 4px;
+	font-size: 11.5px;
+	line-height: 16px;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+.step-detail {
+	margin: 2px 0 6px;
+	animation: fade-in var(--dur-2) var(--ease-out);
+}
+.step-sub {
+	margin: 6px 0 4px;
+	color: var(--faint);
+	font-size: 10.5px;
+	font-weight: 500;
+}
+.step-detail pre {
+	max-height: 200px;
+	overflow: auto;
+	padding: 6px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--code-bg);
+	color: var(--muted);
+	font: 11px / 1.5 var(--font-mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+/* A group of thinking only: its header already says "Thought for 12 s", so the text shows without a second one. */
+.activity:not(:has(> .activity-body > .step:not(.thought))) .thought-head {
+	display: none;
+}
+.thought-text {
+	max-height: 200px;
+	margin: 2px 0 6px;
+	padding: 6px 10px;
+	overflow-y: auto;
+	border-radius: var(--radius-sm);
+	background: var(--panel-2);
+	color: var(--faint);
+	font-size: 12px;
+	line-height: 18px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	animation: fade-in var(--dur-2) var(--ease-out);
+}
+
+/* Status marks: a ring while running, a check when done, a cross on error. */
+.step-mark {
+	position: relative;
+	width: 12px;
+	height: 12px;
+	flex: none;
+}
+.step.running .step-mark::before,
+.agent-live .step-mark::before {
+	content: "";
+	position: absolute;
+	inset: 1.5px;
+	border: 1.5px solid var(--border-strong);
+	border-top-color: var(--muted);
+	border-radius: 50%;
+	animation: agent-spin 0.9s linear infinite;
+}
+.step.done .step-mark::after {
+	content: "";
+	position: absolute;
+	left: 4.25px;
+	top: 2px;
+	width: 3.5px;
+	height: 6.5px;
+	border: solid var(--faint);
+	border-width: 0 1.5px 1.5px 0;
+	transform: rotate(45deg);
+}
+.step.error .step-mark::before,
+.step.error .step-mark::after {
+	content: "";
+	position: absolute;
+	left: 5.25px;
+	top: 2.5px;
+	width: 1.5px;
+	height: 7px;
+	border-radius: 1px;
+	background: var(--danger);
+	transform: rotate(45deg);
+}
+.step.error .step-mark::after {
+	transform: rotate(-45deg);
+}
+
+/* The live line: what the agent is doing right now. */
+.agent-live {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	min-height: 24px;
+	padding: 2px 0;
+	color: var(--text);
+	font-size: 12px;
+	line-height: 16px;
+}
+/* An open group shows the running step as a row already. */
+.activity.open > .agent-live:not([data-kind="quiet"]) {
+	display: none;
+}
+.live-label {
+	flex: none;
+	white-space: nowrap;
+}
+/* The thinking preview fades out at the right edge instead of cutting with an ellipsis. */
+.live-arg {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--faint);
+	font: 11px / 16px var(--font-mono);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.agent-live[data-kind="thinking"] .live-arg {
+	font: 12px / 16px var(--font-ui);
+	text-overflow: clip;
+	-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+	mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+.agent-live[data-kind="quiet"] {
+	color: var(--muted);
+}
+
+/* Screenshots and renders */
+/* Up to three per row, tall enough to read; very tall captures (full mobile pages) show their top. */
+.activity-shots {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, max-content));
+	justify-content: start;
+	gap: 6px;
+	padding: 4px 0 2px;
+}
+.activity-shots:empty {
+	display: none;
+}
+.ui .shot {
+	min-width: 0;
+	max-width: 100%;
+}
+.shot img {
+	display: block;
+	height: 104px;
+	width: auto;
+	min-width: 72px;
+	max-width: 100%;
+	object-fit: cover;
+	object-position: top;
+	background: var(--panel-2);
+}
+
+/* Run footer */
+.run-footer {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	color: var(--faint);
+	font-size: 11px;
+	line-height: 16px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.run-sep {
+	color: var(--gray-8);
+}
+.run-files {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.run-files code {
+	color: var(--muted);
+	font: 11px var(--font-mono);
+}
+.ui .run-revert {
+	margin-left: auto;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--muted);
+	font: 500 11px / 16px var(--font-ui);
+	cursor: pointer;
+	transition:
+		background-color var(--dur-1) var(--ease-out),
+		color var(--dur-1) var(--ease-out);
+}
+.ui .run-revert:hover {
+	background: var(--hover);
+	color: var(--text);
+}
+.run-revert-done {
+	margin-left: auto;
+}
+
+/* ---------- Composer ---------- */
+.agent-composer {
+	flex: none;
+	padding: var(--space-2) var(--space-3) var(--space-3);
+}
+.agent-steer {
+	padding: 0 2px 6px;
+	color: var(--muted);
+	font-size: 11.5px;
+	line-height: 16px;
+	animation: agent-in var(--dur-2) var(--ease-out);
+}
+.agent-box {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-lg);
+	background: var(--panel-2);
+	transition:
+		border-color var(--dur-1) var(--ease-out),
+		box-shadow var(--dur-1) var(--ease-out);
+}
+.agent-box:hover {
+	border-color: var(--gray-8);
+}
+.agent-box:focus-within {
+	border-color: var(--gray-8);
+	box-shadow: var(--focus);
+}
+.agent-composer.drop .agent-box {
+	border-style: dashed;
+	border-color: var(--gray-11);
+}
+.agent-box:has(textarea:disabled) {
+	border-color: var(--border);
+}
+.ui .agent-box textarea {
+	display: block;
+	width: 100%;
+	min-height: 40px;
+	padding: 10px 12px 2px;
+	overflow-y: hidden;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	color: var(--text);
+	font: 400 13px / 20px var(--font-ui);
+	resize: none;
+}
+.ui .agent-box textarea:hover,
+.ui .agent-box textarea:focus,
+.ui .agent-box textarea:focus-visible {
+	border: 0;
+	box-shadow: none;
+}
+.ui .agent-box textarea::placeholder {
+	color: var(--placeholder);
+}
+.ui .agent-box textarea:disabled {
+	cursor: not-allowed;
+}
+.agent-attachments {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 10px 10px 0;
+}
+.agent-attachments:empty {
+	display: none;
+}
+.attachment {
+	position: relative;
+	animation: agent-in var(--dur-2) var(--ease-out);
+}
+.ui .attachment-remove {
+	position: absolute;
+	top: -6px;
+	right: -6px;
+	display: flex;
+	width: 18px;
+	height: 18px;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 2px solid var(--panel-2);
+	border-radius: 50%;
+	background: var(--gray-6);
+	color: var(--text);
+	cursor: pointer;
+}
+.ui .attachment-remove:hover {
+	background: var(--gray-8);
+}
+.agent-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	padding: 4px 6px 6px;
+}
+.agent-context {
+	display: flex;
+	min-width: 0;
+}
+.agent-context:empty {
+	display: none;
+}
+.ui .agent-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	max-width: 100%;
+	height: 22px;
+	padding: 0 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--text);
+	font: 400 11px / 16px var(--font-ui);
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color var(--dur-1) var(--ease-out),
+		color var(--dur-1) var(--ease-out);
+}
+.ui .agent-chip:hover {
+	background: var(--hover);
+}
+.ui .agent-chip.is-static {
+	cursor: default;
+	color: var(--muted);
+}
+.ui .agent-chip.is-static:hover {
+	background: none;
+}
+.ui .agent-chip[aria-pressed="false"] {
+	color: var(--faint);
+}
+.agent-chip-label {
+	flex: none;
+	color: var(--faint);
+}
+.agent-chip-value {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.agent-chip[aria-pressed="false"] .agent-chip-value {
+	text-decoration: line-through;
+}
+.ui .agent-send {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	flex: none;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: var(--accent);
+	color: var(--accent-fg);
+	cursor: pointer;
+	transition:
+		background-color var(--dur-1) var(--ease-out),
+		opacity var(--dur-1) var(--ease-out);
+}
+.ui .agent-send:hover:not(:disabled) {
+	background: #fff;
+}
+.ui .agent-send[data-mode="stop"] {
+	border-color: var(--border-strong);
+	background: var(--panel);
+	color: var(--text);
+}
+.ui .agent-send[data-mode="stop"]:hover:not(:disabled) {
+	background: var(--hover);
+}
+.ui .agent-send:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+/* ---------- Lightbox ---------- */
+.agent-lightbox {
+	position: fixed;
+	inset: 0;
+	z-index: 1000;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 48px;
+	background: rgba(0, 0, 0, 0.8);
+	cursor: zoom-out;
+	animation: fade-in var(--dur-2) var(--ease-out);
+}
+.agent-lightbox:focus {
+	outline: none;
+}
+.agent-lightbox-img {
+	max-width: 100%;
+	max-height: calc(100% - 30px);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--panel-2);
+	object-fit: contain;
+}
+.agent-lightbox-caption {
+	color: var(--muted);
+	font: 400 12px / 16px var(--font-ui);
+}
+.agent-lightbox-close {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: none;
+	color: var(--muted);
+	cursor: pointer;
+}
+.agent-lightbox-close:hover {
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--text);
+}
+
+/* ---------- Motion ---------- */
+@keyframes agent-in {
+	from {
+		opacity: 0;
+		transform: translateY(5px);
+	}
+}
+@keyframes agent-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@keyframes agent-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.turn > *,
+	.activity-body > .step,
+	.agent-live,
+	.shot,
+	.agent-feed > .agent-empty,
+	.agent-popover,
+	.agent-jump,
+	.agent-steer,
+	.attachment {
+		animation-name: fade-in;
+	}
+	.conn-dot[data-state="connecting"] {
+		animation: none;
+	}
+	.step.running .step-mark::before,
+	.agent-live .step-mark::before {
+		animation-duration: 2.4s;
+	}
+	.activity-chevron,
+	.step-chevron {
+		transition: none;
+	}
+}

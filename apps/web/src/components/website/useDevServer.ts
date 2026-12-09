@@ -4,6 +4,7 @@ import type { DevServer } from "@design-studio/workspace";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getDevServer, startDevServer, stopDevServer } from "@/lib/api";
 import { errorMessage } from "../workspace/WorkspaceContext";
+import type { DevEvent } from "./live";
 
 export interface DevServerView {
 	/** The latest state the local server reported; null until the first answer. */
@@ -13,16 +14,24 @@ export interface DevServerView {
 	start(): void;
 	/** Stops the dev server, then starts it again. */
 	restart(): void;
+	/** A live `dev` event: the new state. */
+	applyState(event: DevEvent): void;
+	/** A live `log` event: new output lines. */
+	appendLog(lines: readonly string[]): void;
 }
+
+/** Lines kept for the log drawer (the server's own ring buffer holds 200). */
+const LOG_LINES = 400;
 
 const busy = (server: DevServer | null) => server?.state === "installing" || server?.state === "starting";
 
 /**
- * The project's dev server: started when the editor opens (the local server installs dependencies first if needed),
- * then polled for its state and log: every second while it starts or while `watchLog` (the log drawer) is open,
- * every few seconds while it runs so a crash shows up.
+ * The project's dev server: started when the editor opens (the local server installs dependencies first if needed).
+ * While `live` (the agent connection is online), the server pushes its state and log as project events; otherwise
+ * it's polled: every second while it starts or while `watchLog` (the log drawer) is open, every few seconds while it
+ * runs so a crash shows up.
  */
-export function useDevServer(workspaceId: string, projectId: string, watchLog: boolean): DevServerView {
+export function useDevServer(workspaceId: string, projectId: string, watchLog: boolean, live: boolean): DevServerView {
 	const [server, setServer] = useState<DevServer | null>(null);
 	const [requestError, setRequestError] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
@@ -52,9 +61,10 @@ export function useDevServer(workspaceId: string, projectId: string, watchLog: b
 			setServer((s) => (s ? { ...s, state: "starting", url: null, error: null } : s));
 			try {
 				const next = await action();
-				if (alive.current) setServer(next);
+				// Keep the log lines that streamed in meanwhile when the answer has fewer.
+				if (alive.current) setServer((s) => (s && s.log.length > next.log.length ? { ...next, log: s.log } : next));
 			} catch (err) {
-				// The start request can break off while the server keeps installing: the next poll tells.
+				// The start request can break off while the server keeps installing: the next state tells.
 				if (alive.current) setRequestError(errorMessage(err));
 				await refresh();
 			} finally {
@@ -85,14 +95,34 @@ export function useDevServer(workspaceId: string, projectId: string, watchLog: b
 		};
 	}, [refresh, start]);
 
-	const fast = pending || busy(server) || watchLog;
-	const watching = fast || server?.state === "running";
+	// Back online after missing events: catch up once, and start it again if the local server restarted meanwhile.
+	/** null until the connection was first online (opening is handled above). */
+	const wasLive = useRef<boolean | null>(null);
 	useEffect(() => {
-		if (!watching) return;
+		if (live && wasLive.current === false) {
+			void refresh().then((current) => {
+				if (current?.state === "stopped") start();
+			});
+		}
+		if (live || wasLive.current !== null) wasLive.current = live;
+	}, [live, refresh, start]);
+
+	const fast = pending || busy(server) || watchLog;
+	const polling = !live && (fast || server?.state === "running");
+	useEffect(() => {
+		if (!polling) return;
 		const timer = window.setInterval(() => void refresh(), fast ? 1000 : 4000);
 		return () => window.clearInterval(timer);
-	}, [watching, fast, refresh]);
+	}, [polling, fast, refresh]);
+
+	const applyState = useCallback((event: DevEvent) => {
+		setServer((s) => ({ state: event.state, url: event.url, error: event.error, log: s?.log ?? [] }));
+	}, []);
+	const appendLog = useCallback((lines: readonly string[]) => {
+		if (lines.length === 0) return;
+		setServer((s) => (s ? { ...s, log: [...s.log, ...lines].slice(-LOG_LINES) } : s));
+	}, []);
 
 	const healthy = server?.state === "running" || busy(server) || pending;
-	return { server, requestError: healthy ? null : requestError, start, restart };
+	return { server, requestError: healthy ? null : requestError, start, restart, applyState, appendLog };
 }

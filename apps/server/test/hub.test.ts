@@ -9,7 +9,7 @@ import type {
 	SessionOptions,
 } from "@design-studio/agent-core";
 import type { OpenProject } from "@design-studio/design-tools/server";
-import { type ClientMessage, PROTOCOL_VERSION, type ServerMessage, StateMessage } from "@design-studio/protocol";
+import { type ClientMessage, PROTOCOL_VERSION, type ProjectEvent, type ServerMessage, StateMessage } from "@design-studio/protocol";
 import type { Project } from "@design-studio/workspace";
 import { createHub, NO_AGENT, type ProjectRef } from "../src/lib/hub.ts";
 import type { UserConfig, UserConfigStore } from "../src/lib/user-config.ts";
@@ -142,12 +142,25 @@ function memoryStore(initial: UserConfig = {}): MemoryStore {
 	return store;
 }
 
+/** A project watch the test drives: `emit` stands for a change on disk or in the dev server. */
+interface FakeWatch {
+	dir: string;
+	emit(event: ProjectEvent["event"]): void;
+	closed: boolean;
+}
+
+const RUNNING: ProjectEvent["event"] = { kind: "dev", state: "running", url: "http://127.0.0.1:4500", error: null };
+const COMPILED: ProjectEvent["event"] = { kind: "compile", state: "ok", message: null, file: null, line: null };
+
 async function setup(providers: FakeProvider[], options: { saved?: UserConfig; preferred?: string } = {}) {
 	const store = memoryStore(options.saved);
 	const sent: ServerMessage[] = [];
+	/** Messages sent to one tab, by tab. */
+	const direct = new Map<string, ServerMessage[]>();
 	const logs: string[] = [];
 	const active: string[] = [];
 	const opened: OpenProject[] = [];
+	const watches: FakeWatch[] = [];
 	let runsEnded = 0;
 	const hub = createHub<string>({
 		providers,
@@ -155,13 +168,26 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 		preferredAgent: options.preferred,
 		sessionOptions: () => ({ tools: [], execute: async () => ({ text: "" }), systemPrompt: "Design.", workDir: "/work" }),
 		broadcast: (msg) => sent.push(msg),
+		send: (client, msg) => direct.set(client, [...(direct.get(client) ?? []), msg]),
 		setActiveClient: (client) => active.push(client),
 		settleToolCall: () => {},
 		resolveProject: async (ref) => {
 			if (ref.projectId === "gone") throw new Error("Project not found.");
+			// Looking a project up is asynchronous, so a tab can move on meanwhile.
+			await Promise.resolve();
 			return { project: projectManifest(ref), dir: `/ws/${ref.workspaceId}/${ref.projectId}` };
 		},
 		projectOpened: (open) => opened.push(open),
+		watchProject: (open, emit) => {
+			const watch: FakeWatch = { dir: open.dir, emit, closed: false };
+			watches.push(watch);
+			return {
+				current: () => [RUNNING, COMPILED],
+				close: () => {
+					watch.closed = true;
+				},
+			};
+		},
 		runEnded: () => runsEnded++,
 		log: (line) => logs.push(line),
 	});
@@ -173,7 +199,10 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 		if (!last) throw new Error("No state was broadcast");
 		return last;
 	};
-	return { hub, store, sent, logs, active, opened, runsEnded: () => runsEnded, states, lastState };
+	/** The project events one tab received, in order. */
+	const eventsOf = (client: string) =>
+		(direct.get(client) ?? []).flatMap((m) => (m.type === "project_event" ? [{ project: m.project.projectId, event: m.event }] : []));
+	return { hub, store, sent, logs, active, opened, watches, eventsOf, runsEnded: () => runsEnded, states, lastState };
 }
 
 function projectManifest(ref: ProjectRef): Project {
@@ -532,5 +561,77 @@ describe("set_project", () => {
 		a.sessions[0]?.emit({ type: "run_start" });
 		a.sessions[0]?.emit({ type: "run_end", cost: 0, tokens: 10 });
 		expect(runsEnded()).toBe(1);
+	});
+});
+
+describe("project events", () => {
+	const site: ProjectRef = { workspaceId: "ws", projectId: "site", type: "website" };
+	const other: ProjectRef = { workspaceId: "ws", projectId: "other", type: "app" };
+	const poster: ProjectRef = { workspaceId: "ws", projectId: "poster", type: "canvas" };
+	const setProject = (project: ProjectRef | null): ClientMessage => ({ type: "set_project", project });
+	const changed: ProjectEvent["event"] = { kind: "files", added: [], changed: ["app/page.tsx"], removed: [], by: "agent" };
+
+	test("go only to the tabs that have the project open, after its current state", async () => {
+		const { hub, watches, eventsOf, sent } = await setup([fakeProvider("a", () => available())]);
+		await hub.handleMessage(setProject(site), "tab-1");
+		await hub.handleMessage(setProject(other), "tab-2");
+		await hub.handleMessage(setProject(poster), "tab-3");
+		await hub.handleMessage(setProject(site), "tab-4");
+		// One watch per code project (website or web app); canvas projects have none.
+		expect(watches.map((w) => w.dir)).toEqual(["/ws/ws/site", "/ws/ws/other"]);
+		watches[0]?.emit(changed);
+
+		expect(eventsOf("tab-1")).toEqual([
+			{ project: "site", event: RUNNING },
+			{ project: "site", event: COMPILED },
+			{ project: "site", event: changed },
+		]);
+		// A tab that opens a watched project gets its current state too.
+		expect(eventsOf("tab-4")).toEqual(eventsOf("tab-1"));
+		expect(eventsOf("tab-2")).toEqual([
+			{ project: "other", event: RUNNING },
+			{ project: "other", event: COMPILED },
+		]);
+		expect(eventsOf("tab-3")).toEqual([]);
+		expect(sent.some((m) => m.type === "project_event")).toBe(false);
+	});
+
+	test("stop when the last tab leaves the project, by switching or closing", async () => {
+		const { hub, watches, eventsOf } = await setup([fakeProvider("a", () => available())]);
+		await hub.handleMessage(setProject(site), "tab-1");
+		await hub.handleMessage(setProject(site), "tab-2");
+		await hub.handleMessage(setProject(other), "tab-1");
+		expect(watches.map((w) => w.closed)).toEqual([false, false]);
+		watches[0]?.emit(changed);
+		expect(eventsOf("tab-1").filter((e) => e.event.kind === "files")).toEqual([]);
+
+		hub.clientClosed("tab-2");
+		expect(watches[0]?.closed).toBe(true);
+		await hub.handleMessage(setProject(null), "tab-1");
+		expect(watches[1]?.closed).toBe(true);
+		// Announcing the same project again keeps its watch.
+		await hub.handleMessage(setProject(site), "tab-1");
+		await hub.handleMessage(setProject(site), "tab-1");
+		expect(watches.map((w) => w.closed)).toEqual([true, true, false]);
+	});
+
+	test("aren't started for a tab that moved on while the project was looked up", async () => {
+		const { hub, watches } = await setup([fakeProvider("a", () => available())]);
+		const first = hub.handleMessage(setProject(site), "tab");
+		const second = hub.handleMessage(setProject(other), "tab");
+		await Promise.all([first, second]);
+		expect(watches.map((w) => w.dir)).toEqual(["/ws/ws/other"]);
+
+		const closing = hub.handleMessage(setProject(site), "gone-tab");
+		hub.clientClosed("gone-tab");
+		await closing;
+		expect(watches).toHaveLength(1);
+	});
+
+	test("end with the hub", async () => {
+		const { hub, watches } = await setup([fakeProvider("a", () => available())]);
+		await hub.handleMessage(setProject(site), "tab");
+		await hub.dispose();
+		expect(watches[0]?.closed).toBe(true);
 	});
 });

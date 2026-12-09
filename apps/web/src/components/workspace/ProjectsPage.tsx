@@ -8,7 +8,7 @@ import { useWorkspace } from "./WorkspaceContext";
 
 type View = "grid" | "list";
 type Sort = "edited" | "name";
-type TypeFilter = "all" | "canvas" | "website";
+type TypeFilter = "all" | "canvas" | "website" | "app";
 
 const VIEW_KEY = "vermilion.projectsView";
 const VIEWS = [
@@ -23,6 +23,7 @@ const TYPES = [
 	{ value: "all", label: "All" },
 	{ value: "canvas", label: "Canvas" },
 	{ value: "website", label: "Website" },
+	{ value: "app", label: "Web app" },
 ] as const;
 
 const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -100,7 +101,11 @@ export function ProjectsPage() {
 					{q || type !== "all" ? <EmptyFrames /> : <EmptyCollage />}
 					<div className="ws-empty-text">
 						<p className="ws-empty-title">
-							{q ? `No projects match “${query.trim()}”` : type !== "all" ? `No ${type} projects yet` : "No projects yet"}
+							{q
+								? `No projects match “${query.trim()}”`
+								: type !== "all"
+									? `No ${TYPES.find((t) => t.value === type)?.label.toLowerCase()} projects yet`
+									: "No projects yet"}
 						</p>
 						<p className="vm-hint">{q ? "Try another name, or clear the search." : "Create one with New design."}</p>
 						{(q || type !== "all") && (

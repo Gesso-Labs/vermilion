@@ -97,10 +97,32 @@ export class WorkspaceApi {
 		);
 	}
 
-	/** A file of a website project, as on disk. */
+	/** Creates a web app project named `<prefix> <name>` from a template (Next.js; its dev server starts when opened). */
+	async createApp(name: string, template: "dashboard" | "crm"): Promise<TestProject> {
+		const ws = await this.currentWorkspace();
+		return this.json<TestProject>(
+			await this.request.post(`${this.serverUrl}/api/workspaces/${ws.id}/projects`, {
+				data: { name: `${this.prefix} ${name}`, type: "app", template },
+			}),
+		);
+	}
+
+	/** A file of a website or web app project, as on disk. */
 	async readFile(project: TestProject, path: string): Promise<string> {
 		const url = `${this.serverUrl}/api/workspaces/${project.workspaceId}/projects/${project.id}/files/content?path=${encodeURIComponent(path)}`;
 		return (await this.json<{ content: string }>(await this.request.get(url))).content;
+	}
+
+	/** Writes a text file of a website project, as the code panel would (no conflict check). */
+	async writeFile(project: TestProject, path: string, content: string): Promise<void> {
+		const url = `${this.serverUrl}/api/workspaces/${project.workspaceId}/projects/${project.id}/files/content`;
+		await this.json(await this.request.put(url, { data: { path, content, baseUpdatedAt: null } }));
+	}
+
+	/** The project's folder on disk (the server runs on this machine). */
+	async projectDir(project: TestProject): Promise<string> {
+		const workspace = await this.currentWorkspace();
+		return path.join(workspace.path, project.id);
 	}
 
 	async getProject(project: TestProject): Promise<TestProject> {
@@ -138,14 +160,17 @@ interface StudioFixtures {
 	firstRun: Page;
 }
 
-/** Blocks everything outside localhost and the agent socket, and points the studio at the test server. */
-export async function prepare(page: Page, serverUrl: string, onboardingDone: boolean) {
+/**
+ * Blocks everything outside localhost and, unless `agentSocket` (the website editor's live updates come over it), the
+ * agent socket; points the studio at the test server.
+ */
+export async function prepare(page: Page, serverUrl: string, onboardingDone: boolean, { agentSocket = false } = {}) {
 	await page.route(
 		(url) => !isLocal(url.href),
 		(route) => route.abort(),
 	);
 	// No agent in the tests; keep the studio from reaching one that happens to run.
-	await page.routeWebSocket(/\/ws$/, (ws) => ws.close());
+	if (!agentSocket) await page.routeWebSocket(/\/ws$/, (ws) => ws.close());
 	await page.addInitScript(
 		([url, done]) => {
 			sessionStorage.setItem("vermilion.serverUrl", url);

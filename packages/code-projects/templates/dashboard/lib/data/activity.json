@@ -1,0 +1,74 @@
+[
+  {
+    "id": "a-1",
+    "type": "order",
+    "customerId": "c-1007",
+    "orderId": "ORD-2039",
+    "at": "2026-12-03T12:39:00Z",
+    "text": "paid $4,037.52 for Scale plan (annual)"
+  },
+  {
+    "id": "a-2",
+    "type": "order",
+    "customerId": "c-1010",
+    "orderId": "ORD-2040",
+    "at": "2026-12-03T11:26:00Z",
+    "text": "paid $405.52 for Growth plan (annual)"
+  },
+  {
+    "id": "a-3",
+    "type": "order",
+    "customerId": "c-1013",
+    "orderId": "ORD-2041",
+    "at": "2026-12-03T10:13:00Z",
+    "text": "paid $96.27 for Starter plan"
+  },
+  {
+    "id": "a-4",
+    "type": "order",
+    "customerId": "c-1017",
+    "orderId": "ORD-2042",
+    "at": "2026-12-03T09:00:00Z",
+    "text": "placed order ORD-2042 (pending)"
+  },
+  {
+    "id": "a-5",
+    "type": "order",
+    "customerId": "c-1017",
+    "orderId": "ORD-2037",
+    "at": "2026-12-02T14:05:00Z",
+    "text": "paid $89.48 for Starter plan (annual)"
+  },
+  {
+    "id": "a-6",
+    "type": "order",
+    "customerId": "c-1020",
+    "orderId": "ORD-2038",
+    "at": "2026-12-02T13:52:00Z",
+    "text": "paid $128.15 for Starter plan"
+  },
+  {
+    "id": "a-7",
+    "type": "signup",
+    "customerId": "c-1009",
+    "orderId": null,
+    "at": "2026-11-29T15:20:00Z",
+    "text": "started a 14-day trial"
+  },
+  {
+    "id": "a-8",
+    "type": "signup",
+    "customerId": "c-1014",
+    "orderId": null,
+    "at": "2026-11-29T15:20:00Z",
+    "text": "started a 14-day trial"
+  },
+  {
+    "id": "a-9",
+    "type": "churn",
+    "customerId": "c-1005",
+    "orderId": null,
+    "at": "2026-11-27T11:05:00Z",
+    "text": "cancelled their subscription"
+  }
+]

@@ -1,0 +1,178 @@
+[
+  {
+    "id": "d-201",
+    "title": "Annual platform license",
+    "contactId": "p-101",
+    "company": "Fernway",
+    "value": 4800,
+    "stage": "lead",
+    "ownerId": "u-1",
+    "closeDate": "2026-12-07",
+    "createdAt": "2026-08-16"
+  },
+  {
+    "id": "d-202",
+    "title": "Warehouse rollout",
+    "contactId": "p-102",
+    "company": "Kestrel AI",
+    "value": 46000,
+    "stage": "qualified",
+    "ownerId": "u-2",
+    "closeDate": "2027-02-14",
+    "createdAt": "2026-08-19"
+  },
+  {
+    "id": "d-203",
+    "title": "Analytics add-on",
+    "contactId": "p-103",
+    "company": "Lumen Retail",
+    "value": 18500,
+    "stage": "proposal",
+    "ownerId": "u-3",
+    "closeDate": "2027-01-11",
+    "createdAt": "2026-08-10"
+  },
+  {
+    "id": "d-204",
+    "title": "Team expansion (40 seats)",
+    "contactId": "p-104",
+    "company": "Meridian Bank",
+    "value": 32000,
+    "stage": "negotiation",
+    "ownerId": "u-1",
+    "closeDate": "2026-12-14",
+    "createdAt": "2026-08-05"
+  },
+  {
+    "id": "d-205",
+    "title": "Pilot program",
+    "contactId": "p-105",
+    "company": "Halcyon Studio",
+    "value": 18500,
+    "stage": "won",
+    "ownerId": "u-2",
+    "closeDate": "2026-12-01",
+    "createdAt": "2026-08-15"
+  },
+  {
+    "id": "d-206",
+    "title": "Enterprise upgrade",
+    "contactId": "p-106",
+    "company": "Sable Logistics",
+    "value": 9600,
+    "stage": "lead",
+    "ownerId": "u-3",
+    "closeDate": "2026-12-22",
+    "createdAt": "2026-09-15"
+  },
+  {
+    "id": "d-207",
+    "title": "Multi-region support",
+    "contactId": "p-107",
+    "company": "Orchard & Co",
+    "value": 15400,
+    "stage": "qualified",
+    "ownerId": "u-1",
+    "closeDate": "2026-12-24",
+    "createdAt": "2026-09-14"
+  },
+  {
+    "id": "d-208",
+    "title": "Renewal 2027",
+    "contactId": "p-108",
+    "company": "Nimbus Games",
+    "value": 46000,
+    "stage": "proposal",
+    "ownerId": "u-2",
+    "closeDate": "2026-12-13",
+    "createdAt": "2026-11-07"
+  },
+  {
+    "id": "d-209",
+    "title": "Onboarding package",
+    "contactId": "p-109",
+    "company": "Willow Clinics",
+    "value": 4800,
+    "stage": "negotiation",
+    "ownerId": "u-3",
+    "closeDate": "2027-01-28",
+    "createdAt": "2026-10-01"
+  },
+  {
+    "id": "d-210",
+    "title": "Security review & SSO",
+    "contactId": "p-110",
+    "company": "Quarry Analytics",
+    "value": 18500,
+    "stage": "won",
+    "ownerId": "u-1",
+    "closeDate": "2026-12-13",
+    "createdAt": "2026-08-02"
+  },
+  {
+    "id": "d-211",
+    "title": "API usage tier",
+    "contactId": "p-111",
+    "company": "Beacon Media",
+    "value": 12000,
+    "stage": "lead",
+    "ownerId": "u-2",
+    "closeDate": "2026-12-15",
+    "createdAt": "2026-10-01"
+  },
+  {
+    "id": "d-212",
+    "title": "Data migration",
+    "contactId": "p-112",
+    "company": "Atlas Mobility",
+    "value": 58000,
+    "stage": "qualified",
+    "ownerId": "u-3",
+    "closeDate": "2027-01-27",
+    "createdAt": "2026-10-13"
+  },
+  {
+    "id": "d-213",
+    "title": "Annual platform license",
+    "contactId": "p-113",
+    "company": "Cedar Foods",
+    "value": 7200,
+    "stage": "proposal",
+    "ownerId": "u-1",
+    "closeDate": "2026-12-03",
+    "createdAt": "2026-09-19"
+  },
+  {
+    "id": "d-214",
+    "title": "Warehouse rollout",
+    "contactId": "p-114",
+    "company": "Delta Robotics",
+    "value": 18500,
+    "stage": "negotiation",
+    "ownerId": "u-2",
+    "closeDate": "2026-12-20",
+    "createdAt": "2026-10-12"
+  },
+  {
+    "id": "d-215",
+    "title": "Analytics add-on",
+    "contactId": "p-115",
+    "company": "Evergreen Homes",
+    "value": 58000,
+    "stage": "won",
+    "ownerId": "u-3",
+    "closeDate": "2027-02-05",
+    "createdAt": "2026-11-27"
+  },
+  {
+    "id": "d-216",
+    "title": "Team expansion (40 seats)",
+    "contactId": "p-116",
+    "company": "Tidewater Energy",
+    "value": 58000,
+    "stage": "proposal",
+    "ownerId": "u-1",
+    "closeDate": "2026-12-28",
+    "createdAt": "2026-11-06"
+  }
+]

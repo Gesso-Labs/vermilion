@@ -1,6 +1,6 @@
-# packages/code-projects: websites as real code
+# packages/code-projects: websites and web apps as real code
 
-`@design-studio/code-projects` is the server-side library behind website projects. A website project is a real Next.js (App Router) + Tailwind CSS v4 + TypeScript project in its workspace folder. `apps/server` uses this package for the `/api` code-project routes, and the agent's code tools use it too. The HTTP contract and schemas live in `@design-studio/workspace`.
+`@design-studio/code-projects` is the server-side library behind code projects: websites and web apps. A code project is a real Next.js (App Router) + Tailwind CSS v4 + TypeScript project in its workspace folder. `apps/server` uses this package for the `/api` code-project routes, and the agent's code tools use it too. The HTTP contract and schemas live in `@design-studio/workspace`.
 
 ```ts
 const code = createCodeProjects(); // options: portRange, installCommand, devCommand
@@ -9,6 +9,7 @@ await code.listFiles(dir); // FileList
 await code.readFile(dir, "app/page.tsx"); // FileContent (text, ≤ MAX_TEXT_FILE_BYTES)
 await code.writeFile(dir, { path, content, baseUpdatedAt }); // ConflictError on a stale base
 await code.listPages(dir); // PageList
+await code.listFlow(dir); // ScreenFlow: screens and the links between them
 await code.dev.ensure(dir); // the running dev server's URL
 ```
 
@@ -34,6 +35,20 @@ Templates live in `templates/<template>/` and are copied verbatim, so they're ex
 
 - **landing**: a neutral landing page made of the hero, features, testimonial, pricing, FAQ, call-to-action and footer sections in `components/`. It also has `app/pricing/page.tsx`, and the site's copy lives in `lib/site.ts`. It uses no external images or fonts.
 - **blank**: one minimal page.
+- **dashboard** (web app): a sidebar app shell with an overview (KPI cards, an SVG revenue chart, recent activity), a searchable and sortable customer table with pagination, customer detail with tabs, orders filtered by status, and settings saved to localStorage.
+- **crm** (web app): a pipeline board (native drag and drop, or ← / → on a card's handle), deal detail with an activity timeline and notes, contacts with filters, contact detail, and settings.
+
+The web app templates keep their seed data in `lib/data/*.json` behind typed accessors in `lib/data.ts`, and what the user changes in a small typed store (`lib/store.ts`) persisted to localStorage. They have loading, error and not-found states.
+
+## Screen flow
+
+`listFlow` reads the source, without building or rendering:
+
+- Every page is a screen. Its title is the page's `metadata.title` when that's a string, else the static text of its first `<h1>`.
+- Links come from static targets of `href="/x"` and `href={…}` expressions, `href: "/x"` in object literals (nav arrays, labeled by their `label`, `title` or `name`), `router.push`/`router.replace`, and `redirect`/`permanentRedirect`. The query and hash are dropped.
+- Template targets like `` `/customers/${id}` `` map to the dynamic route they fit (`/customers/[id]`) and are dropped when none fits. A static target without a page is kept, so a broken link still shows. File targets (`/logo.svg`) are dropped.
+- A link belongs to every screen that renders its file: the page file, the project files it imports (transitively, through relative imports and tsconfig `paths` aliases) and the layouts and templates above it. Links in comments don't count, and a screen's links to itself are left out.
+- Links between the same two screens are deduped. A labeled link wins over an unlabeled one, then one in the screen's own page file.
 
 ## Dev servers
 

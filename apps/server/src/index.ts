@@ -16,6 +16,7 @@ import { CODE_TOOLS, DESIGN_SYSTEM_PROMPT, DESIGN_TOOLS } from "@design-studio/d
 import { createToolExecutor } from "@design-studio/design-tools/server";
 import { ClientMessage, describeIssues, type ServerMessage } from "@design-studio/protocol";
 import { createRenderer } from "@design-studio/renderer";
+import { isCodeProjectType } from "@design-studio/workspace";
 import { createWorkspaceStore } from "@design-studio/workspace/server";
 import { config } from "./config.ts";
 import { createApiHandler, statusFromState } from "./lib/api.ts";
@@ -68,12 +69,15 @@ const hub = createHub<Client>({
 		};
 	},
 	broadcast,
+	send,
 	setActiveClient,
 	settleToolCall,
 	resolveProject: (ref) => workspaces.projectFolder(ref.workspaceId, ref.projectId),
 	projectOpened: (open) => {
-		if (open.project.type === "website") thumbnails.watch(open);
+		if (isCodeProjectType(open.project.type)) thumbnails.watch(open);
 	},
+	watchProject: (open, emit) =>
+		codeProjects.watch(open.dir, emit, (err) => console.log(`Stopped watching "${open.project.name}" for changes: ${errorText(err)}`)),
 	runEnded: () => thumbnails.runEnded(),
 	log: (line) => console.log(line),
 });

@@ -64,6 +64,7 @@ function fakeCode(initial: Record<string, string>, devUrl = "http://127.0.0.1:45
 				.filter((p) => /^app\/(.*\/)?page\.tsx$/.test(p))
 				.map((file) => ({ route: `/${file.slice(4, -"page.tsx".length).replace(/\/$/, "")}`, file })),
 		}),
+		listFlow: async () => ({ screens: [], links: [] }),
 		dev: {
 			status: () => server,
 			start: async () => server,
@@ -139,8 +140,8 @@ describe("CODE_TOOLS", () => {
 });
 
 describe("project routing", () => {
-	test("code tools need an open website project", async () => {
-		for (const type of [null, "canvas", "app"] as const) {
+	test("code tools need an open website or web app project", async () => {
+		for (const type of [null, "canvas"] as const) {
 			const { run, writes } = setup(type, { "app/page.tsx": PAGE });
 			await expect(run("code_read_file", { path: "app/page.tsx" })).rejects.toThrow(NO_WEBSITE);
 			await expect(run("code_write_file", { path: "a.ts", content: "" })).rejects.toThrow(NO_WEBSITE);
@@ -148,10 +149,21 @@ describe("project routing", () => {
 		}
 	});
 
-	test("design tools on a website project fail with a pointer to the code tools", async () => {
-		const { run, studio } = setup("website");
-		await expect(run("design_read")).rejects.toThrow(DESIGN_NEEDS_CANVAS);
-		expect(studio).toEqual([]);
+	test("code tools work on web app projects like on websites", async () => {
+		const { run, writes, changed } = setup("app", { "app/page.tsx": PAGE });
+		expect((await run("code_read_file", { path: "app/page.tsx" })).text).toContain("<h1>Hello</h1>");
+		await run("code_write_file", { path: "app/orders/page.tsx", content: PAGE });
+		expect(writes.map((w) => w.path)).toEqual(["app/orders/page.tsx"]);
+		expect(changed.map((o) => o.project.type)).toEqual(["app"]);
+		expect((await run("site_pages")).text).toContain("/orders");
+	});
+
+	test("design tools on a code project fail with a pointer to the code tools", async () => {
+		for (const type of ["website", "app"] as const) {
+			const { run, studio } = setup(type);
+			await expect(run("design_read")).rejects.toThrow(DESIGN_NEEDS_CANVAS);
+			expect(studio).toEqual([]);
+		}
 	});
 
 	test("design tools still reach the studio on a canvas project or when no project was announced", async () => {
@@ -241,6 +253,28 @@ describe("code_edit_file", () => {
 		// The user saves between the agent's read and write.
 		code.readFile = async (dir, path) => ({ ...(await readFile(dir, path)), updatedAt: "2025-01-01T00:00:00.000Z" });
 		await expect(run("code_edit_file", { path: "app/page.tsx", old_string: "<p>", new_string: "<p >" })).rejects.toThrow("stale");
+	});
+
+	test("parallel edits of one file all apply, each on what the previous one wrote", async () => {
+		const { run, files, writes } = setup("website", { "app/page.tsx": PAGE, "app/other.tsx": PAGE });
+		const outs = await Promise.all([
+			run("code_edit_file", { path: "app/page.tsx", old_string: "<h1>Hello</h1>", new_string: "<h1>One</h1>" }),
+			run("code_edit_file", { path: "app/page.tsx", old_string: "<p>Hello</p>", new_string: "<p>Two</p>" }),
+			run("code_edit_file", { path: "app/page.tsx", old_string: "<main>", new_string: '<main id="three">' }),
+			run("code_edit_file", { path: "app/other.tsx", old_string: "<h1>Hello</h1>", new_string: "<h1>Other</h1>" }),
+		]);
+		expect(outs.map((o) => o.text.split("\n")[0])).toEqual([
+			"Edited app/page.tsx: replaced 1 occurrence.",
+			"Edited app/page.tsx: replaced 1 occurrence.",
+			"Edited app/page.tsx: replaced 1 occurrence.",
+			"Edited app/other.tsx: replaced 1 occurrence.",
+		]);
+		expect(files.get("app/page.tsx")).toBe(
+			PAGE.replace("<h1>Hello</h1>", "<h1>One</h1>").replace("<p>Hello</p>", "<p>Two</p>").replace("<main>", '<main id="three">'),
+		);
+		expect(files.get("app/other.tsx")).toBe(PAGE.replace("<h1>Hello</h1>", "<h1>Other</h1>"));
+		// Each edit was checked against the version the previous one left.
+		expect(new Set(writes.filter((w) => w.path === "app/page.tsx").map((w) => w.baseUpdatedAt)).size).toBe(3);
 	});
 });
 
