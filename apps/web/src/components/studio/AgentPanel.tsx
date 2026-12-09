@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { EFFORTS, effortOf, shortModelName } from "../agent/agentModel";
 import { EffortControl, ModelPicker } from "../agent/ModelControls";
 import { useAgentSnapshot, useStudio } from "../engine/StudioEngine";
-import { ChevronDownIcon } from "../ui/icons";
+import { ChevronDownIcon, PlugIcon } from "../ui/icons";
 import "./agent-panel.css";
 
 interface AgentPanelProps {
@@ -25,6 +25,7 @@ export function AgentPanel({ side = "right", context }: AgentPanelProps) {
 				<span className="conn-dot" id="agentConn" />
 				<AgentModelMenu />
 				<span className="agent-spacer" />
+				<OutsideAgentsStatus />
 				<button type="button" className="icon-btn" id="agentNew" title="New chat" aria-label="New chat" />
 				<button type="button" className="icon-btn" id="agentSettings" title="Agent settings" aria-label="Agent settings" />
 				<button type="button" className="icon-btn" id="agentClose" title="Hide the agent (Ctrl+L)" aria-label="Hide the agent" />
@@ -68,6 +69,25 @@ export function AgentPanel({ side = "right", context }: AgentPanelProps) {
 				</div>
 			</div>
 		</aside>
+	);
+}
+
+/** "Claude Code connected": outside agents (over MCP) connected to this project, a quiet note in the header. */
+function OutsideAgentsStatus() {
+	const snapshot = useAgentSnapshot();
+	const names = [...new Set(snapshot?.outsideAgents.map((a) => a.client))];
+	if (!names.length) return null;
+	const label = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.length} outside agents`;
+	return (
+		<span
+			className="agent-outside"
+			role="status"
+			data-testid="outside-agent-status"
+			title={`${names.join(", ")} ${names.length === 1 ? "is" : "are"} connected to this project and can work in it`}
+		>
+			<PlugIcon size={13} />
+			<span className="agent-outside-label">{label} connected</span>
+		</span>
 	);
 }
 

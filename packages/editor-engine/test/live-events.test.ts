@@ -105,3 +105,56 @@ describe("project events", () => {
 		expect(projectEvents).toEqual([]);
 	});
 });
+
+describe("outside agents", () => {
+	const outside = (
+		phase: "start" | "end",
+		id: string,
+		overrides: Partial<{ session: string; project: typeof project; isError: boolean }> = {},
+	): ServerMessage => ({
+		type: "external_activity",
+		project,
+		session: "s1",
+		client: "Claude Code",
+		phase,
+		id,
+		name: "code_write_file",
+		args: phase === "start" ? { path: "app/about/page.tsx" } : null,
+		...overrides,
+	});
+
+	test("emits their calls as tool events with the client, keeping two sessions' ids apart", () => {
+		const { live, tools } = harness();
+		live.setProject(project);
+		live.handleMessage(outside("start", "1"));
+		live.handleMessage(outside("start", "1", { session: "s2" }));
+		live.handleMessage(outside("end", "1"));
+		expect(tools).toEqual([
+			{ phase: "start", id: "s1:1", name: "code_write_file", args: { path: "app/about/page.tsx" }, client: "Claude Code" },
+			{ phase: "start", id: "s2:1", name: "code_write_file", args: { path: "app/about/page.tsx" }, client: "Claude Code" },
+			{ phase: "end", id: "s1:1", name: "code_write_file", args: { path: "app/about/page.tsx" }, isError: false, client: "Claude Code" },
+		]);
+	});
+
+	test("ignores other projects' activity", () => {
+		const { live, tools } = harness();
+		live.setProject(project);
+		live.handleMessage(outside("start", "1", { project: { workspaceId: "ws", projectId: "other" } }));
+		expect(tools).toEqual([]);
+	});
+
+	test("the built-in agent going idle doesn't end them; their session leaving or a dropped connection does", () => {
+		const { live, tools } = harness();
+		live.setProject(project);
+		live.handleMessage(outside("start", "1"));
+		live.handleMessage(outside("start", "2", { session: "s2" }));
+		live.handleMessage({ type: "run_end", cost: 0, tokens: 0 });
+		expect(tools).toHaveLength(2);
+		live.handleMessage({ type: "external_session", project, session: "s1", client: "Claude Code", state: "disconnected" });
+		expect(tools.slice(2)).toEqual([
+			{ phase: "end", id: "s1:1", name: "code_write_file", args: { path: "app/about/page.tsx" }, isError: true, client: "Claude Code" },
+		]);
+		live.handleDisconnect();
+		expect(tools.slice(3).map((t) => `${t.phase} ${t.id} ${t.isError}`)).toEqual(["end s2:2 true"]);
+	});
+});

@@ -10,7 +10,7 @@ import type { AgentTool } from "@design-studio/agent-core";
 import { z } from "zod";
 
 export { CODE_TOOLS } from "./code-tools.ts";
-export { DESIGN_SYSTEM_PROMPT } from "./prompt.ts";
+export { DESIGN_SYSTEM_PROMPT, systemPromptFor } from "./prompt.ts";
 
 const ARRANGE_ACTIONS = [
 	"front",

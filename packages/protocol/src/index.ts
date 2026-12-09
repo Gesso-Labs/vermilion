@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 export const ImageData = z.object({
 	/** Base64 without the `data:` prefix. */
@@ -181,6 +181,45 @@ export const ProjectEvent = z.object({
 });
 export type ProjectEvent = z.infer<typeof ProjectEvent>;
 
+/** Longest `text` an `external_activity` end carries; the server cuts longer tool results. */
+export const EXTERNAL_TEXT_LIMIT = 2000;
+
+/**
+ * A tool call by an outside agent (Claude Code, Cursor, Codex, … connected over MCP) in a project; sent only to the
+ * tabs that have that project open. `client` is the agent's display name ("Claude Code"; "An outside agent" when unknown).
+ */
+export const ExternalActivity = z.object({
+	type: z.literal("external_activity"),
+	project: ProjectRefShape,
+	/** The outside agent's MCP session (opaque); two sessions of the same agent have different ids. */
+	session: z.string(),
+	client: z.string(),
+	phase: z.enum(["start", "end"]),
+	/** The same id on a call's start and end. */
+	id: z.string(),
+	/** Tool name, e.g. "code_write_file". */
+	name: z.string(),
+	args: z.unknown(),
+	/** End only: the call failed. */
+	isError: z.boolean().optional(),
+	/** End only: the tool's result or error, at most EXTERNAL_TEXT_LIMIT characters. */
+	text: z.string().max(EXTERNAL_TEXT_LIMIT).optional(),
+	/** End only: images the tool returned (renders, screenshots). */
+	images: z.array(ImageData).optional(),
+});
+export type ExternalActivity = z.infer<typeof ExternalActivity>;
+
+/** An outside agent's MCP session opened (or left) a project; sent only to the tabs that have that project open. */
+export const ExternalSession = z.object({
+	type: z.literal("external_session"),
+	project: ProjectRefShape,
+	/** The MCP session (opaque), so a tab can track several sessions of the same agent. */
+	session: z.string(),
+	client: z.string(),
+	state: z.enum(["connected", "disconnected"]),
+});
+export type ExternalSession = z.infer<typeof ExternalSession>;
+
 export const ServerMessage = z.discriminatedUnion("type", [
 	StateMessage,
 	/** Asks the studio to run a design tool; answered with a `tool_result`. */
@@ -209,6 +248,10 @@ export const ServerMessage = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("error"), message: z.string() }),
 	/** Live changes in the project the tab has open (see `set_project`); sent only to tabs that have it open. */
 	ProjectEvent,
+	/** An outside agent's tool call in the tab's project. */
+	ExternalActivity,
+	/** An outside agent connected to (or left) the tab's project. */
+	ExternalSession,
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
 

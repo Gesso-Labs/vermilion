@@ -7,6 +7,7 @@ import { CloseIcon } from "../ui/icons";
 import { focusOnMount, useModal } from "../ui/modal";
 import { AgentPicker } from "./AgentPicker";
 import { defaultAgentId, shortModelName } from "./agentModel";
+import { McpSetup } from "./McpSetup";
 import { EffortControl, ModelPicker } from "./ModelControls";
 import "./agent.css";
 
@@ -27,6 +28,7 @@ export function AgentSettingsDialog({ studio, snapshot, onClose, onRunSetup }: P
 	const agentsId = useId();
 	const modelId = useId();
 	const effortId = useId();
+	const mcpId = useId();
 	const [selectedId, setSelectedId] = useState<string | null>(() => defaultAgentId(snapshot));
 
 	// Agents arrive after connecting; follow the running agent when it changes (e.g. after "Switch to").
@@ -122,6 +124,12 @@ export function AgentSettingsDialog({ studio, snapshot, onClose, onRunSetup }: P
 							</section>
 						</>
 					)}
+					<section className="vm-section" aria-labelledby={mcpId}>
+						<h3 id={mcpId} className="vm-section-title">
+							Use Vermilion from your coding agent
+						</h3>
+						<McpSetup snapshot={snapshot} />
+					</section>
 				</div>
 				<footer className="vm-dialog-foot">
 					{onRunSetup ? (

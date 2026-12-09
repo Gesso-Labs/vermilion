@@ -18,6 +18,16 @@ export interface AgentToolEvent {
 	args: unknown;
 	/** Set on "end". */
 	isError?: boolean;
+	/** Set when an outside agent (connected over MCP) made the call: its display name, e.g. "Claude Code". */
+	client?: string;
+}
+
+/** An outside agent's MCP session working in the open project. */
+export interface OutsideAgent {
+	/** The MCP session (opaque); one agent can have several. */
+	session: string;
+	/** Display name, e.g. "Claude Code". */
+	client: string;
 }
 
 export type AgentConnection =
@@ -46,6 +56,8 @@ export interface AgentSnapshot {
 	pending: "agent" | "api_key" | null;
 	/** The latest error the server reported, cleared by the next successful state change. */
 	error: string | null;
+	/** Outside agents (Claude Code, Cursor, … over MCP) connected to the open project, in connection order. */
+	outsideAgents: OutsideAgent[];
 }
 
 export interface BrandKit {

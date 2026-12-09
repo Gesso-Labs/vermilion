@@ -1,0 +1,32 @@
+{
+	"name": "@design-studio/mcp-server",
+	"version": "0.1.0",
+	"description": "Use Vermilion from your coding agent: a stdio MCP server that forwards to the Vermilion server's /mcp endpoint.",
+	"license": "MIT",
+	"type": "module",
+	"bin": {
+		"vermilion-mcp": "./src/index.ts"
+	},
+	"files": [
+		"src"
+	],
+	"exports": {
+		".": "./src/bridge.ts"
+	},
+	"scripts": {
+		"start": "bun src/index.ts",
+		"typecheck": "tsc --noEmit"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.2"
+	},
+	"devDependencies": {
+		"@design-studio/config": "workspace:*",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0",
+		"zod": "^4.1.0"
+	}
+}

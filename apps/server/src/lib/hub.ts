@@ -39,6 +39,9 @@ export const NO_AGENT = "Choose an agent first (Agent settings).";
 /** A project a studio tab has open, as announced with `set_project`. */
 export type ProjectRef = NonNullable<Extract<ClientMessage, { type: "set_project" }>["project"]>;
 
+/** Which project, without its type. */
+export type ProjectId = Pick<ProjectRef, "workspaceId" | "projectId">;
+
 /** Live changes of one open code project (website or web app), while any tab has it open. */
 export interface ProjectWatch {
 	/** The state a tab that just opened the project needs first (dev server, compiler). */
@@ -66,6 +69,8 @@ export interface HubOptions<Client> {
 	resolveProject(ref: ProjectRef): Promise<OpenProject>;
 	/** A tab opened this project. */
 	projectOpened?(open: OpenProject): void;
+	/** This tab has just opened (and still has) the project: e.g. to tell it which outside agents work on it. */
+	tabOpenedProject?(client: Client, ref: ProjectRef): void;
 	/** Starts watching a code project (website or web app) that a first tab opened; closed when the last tab leaves it. */
 	watchProject?(open: OpenProject, emit: (event: ProjectEvent["event"]) => void): ProjectWatch;
 	/** Saves a prompt's images into a code project (`.vermilion/attachments/`); resolves with their project paths. */
@@ -96,6 +101,10 @@ export interface Hub<Client> {
 	clientClosed(client: Client): void;
 	/** The project open in the active tab, resolved to its folder; null when that tab has none. */
 	activeProject(): Promise<OpenProject | null>;
+	/** The tabs that have this project open, the most recently active (latest message) first. */
+	tabsWith(project: ProjectId): Client[];
+	/** Whether the built-in agent is in a run on this project (the project of the tab that sent the prompt). */
+	agentBusyOn(project: ProjectId): boolean;
 	dispose(): Promise<void>;
 }
 
@@ -118,7 +127,10 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 	let active: Client | null = null;
 	/** One watch per open code project ("workspace/project"). */
 	const watches = new Map<string, ProjectWatch>();
-	const projectKey = (ref: ProjectRef) => `${ref.workspaceId}/${ref.projectId}`;
+	const projectKey = (ref: ProjectId) => `${ref.workspaceId}/${ref.projectId}`;
+	/** When each tab last sent a message (a counter, not a clock), for picking the most recently active tab. */
+	const lastSeen = new Map<Client, number>();
+	let seen = 0;
 
 	function sendProjectEvent(to: Client, ref: ProjectRef, event: ProjectEvent["event"]): void {
 		options.send(to, { type: "project_event", project: { workspaceId: ref.workspaceId, projectId: ref.projectId }, event });
@@ -372,6 +384,7 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 	}
 
 	async function handleMessage(msg: ClientMessage, from: Client): Promise<void> {
+		lastSeen.set(from, ++seen);
 		switch (msg.type) {
 			case "tool_result":
 				options.settleToolCall(msg.id, msg.result, msg.error === undefined ? undefined : msg.error || "The studio reported an error.");
@@ -407,6 +420,7 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 				options.projectOpened?.(open);
 				// The tab may have moved on (or closed) while the project was looked up.
 				watchOpened(from, ref, open);
+				if (projects.get(from) === ref) options.tabOpenedProject?.(from, ref);
 				return;
 			}
 			case "abort":
@@ -453,6 +467,7 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 	function clientClosed(client: Client): void {
 		const before = projects.get(client);
 		projects.delete(client);
+		lastSeen.delete(client);
 		released(before);
 		if (active === client) active = [...projects.keys()].at(-1) ?? null;
 	}
@@ -462,5 +477,18 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		return ref ? options.resolveProject(ref) : null;
 	}
 
-	return { start, running: () => current, state, handleMessage, clientClosed, activeProject, dispose };
+	function tabsWith(project: ProjectId): Client[] {
+		const key = projectKey(project);
+		const tabs: Client[] = [];
+		for (const [client, open] of projects) if (open && projectKey(open) === key) tabs.push(client);
+		return tabs.sort((a, b) => (lastSeen.get(b) ?? 0) - (lastSeen.get(a) ?? 0));
+	}
+
+	function agentBusyOn(project: ProjectId): boolean {
+		if (!current?.session.state().busy || active === null) return false;
+		const open = projects.get(active);
+		return !!open && projectKey(open) === projectKey(project);
+	}
+
+	return { start, running: () => current, state, handleMessage, clientClosed, activeProject, tabsWith, agentBusyOn, dispose };
 }
