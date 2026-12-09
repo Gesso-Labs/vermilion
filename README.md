@@ -83,6 +83,23 @@ On first launch Vermilion sets you up in five steps: pick your agent, its model 
 
 ## Made with the agent
 
+### Websites
+
+Each site below was built by Vermilion's agent in a website project: it wrote the Next.js code, saved the images into the site, installed what it needed, screenshotted its work at several widths and refined it. Click a clip for the full video; the complete, runnable source of each site is in [`examples/websites`](examples/websites).
+
+**MONS**: a one-screen techwear product hero recreated from a [detailed brief](examples/websites/mons/BRIEF.md). Moving the cursor paints a WebGL "unmask" trail that reveals the face under the visor, edged in cherry red; everything else drifts away from the cursor; it opens with a pixel loader and a slice-glitch wipe, and kit pieces open spec cards.
+
+[![MONS: unmask trail, parallax and spec cards](docs/showcase/mons.gif)](apps/web/public/showcase/mons.mp4)
+
+Claude Opus 5.5 · thinking high · 54 tool calls · 15 min · $3.85 · [source](examples/websites/mons)
+
+| Blendy: smoothie brand with a pinned scroll story                                                                           | Vermilion's own landing page                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [![Blendy](docs/showcase/blendy.gif)](apps/web/public/showcase/blendy.mp4)                                                  | [![Vermilion landing](docs/showcase/vermilion-landing.gif)](apps/web/public/showcase/vermilion-landing.mp4) |
+| Claude Sonnet 5.5 · thinking medium · 85 tool calls over two prompts · $0.69 · [source](examples/websites/blendy-smoothies) | Claude Sonnet 5.5 · thinking medium · 39 tool calls · 2 min · [source](examples/websites/vermilion-landing) |
+
+### Ads on the canvas
+
 Each design below was generated from a single prompt. The agent found the real product photo on the web (`web_search` → `find_product_images` → `design_add_image`), built the ad on the canvas, rendered it, critiqued it and refined it on its own. The editable project files are in [`examples/designs`](examples/designs) (open them with **File › Open project**).
 
 | Nike React Gato (1080×1350 feed)                               | adidas Samba OG (1080×1080 feed)                               |
