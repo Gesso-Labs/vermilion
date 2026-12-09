@@ -100,3 +100,17 @@ export const PlugIcon = (p: IconProps) => (
 		<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
 	</Icon>
 );
+
+/** Lucide "play". */
+export const PlayIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M6 3l14 9-14 9V3Z" />
+	</Icon>
+);
+
+/** Links that leave the studio (Lucide "external-link"). */
+export const ExternalLinkIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+	</Icon>
+);

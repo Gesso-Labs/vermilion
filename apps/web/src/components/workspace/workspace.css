@@ -707,6 +707,262 @@
 	text-overflow: ellipsis;
 }
 
+/* ---------- Showcase: websites the agent built, as recordings (Home) ---------- */
+.sc-section {
+	gap: var(--space-5);
+}
+.sc-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.sc-item {
+	display: flex;
+	min-width: 0;
+}
+.sc-card {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--panel-2);
+	color: var(--text);
+	text-align: left;
+	cursor: pointer;
+	transition: border-color var(--dur-1) var(--ease-out);
+}
+.sc-card:hover {
+	border-color: var(--gray-8);
+}
+.sc-card:focus-visible {
+	outline: none;
+	box-shadow: var(--focus);
+}
+.sc-media {
+	position: relative;
+	display: block;
+	aspect-ratio: 16 / 10;
+	overflow: hidden;
+	border-bottom: 1px solid var(--border);
+	background: var(--panel);
+}
+.sc-frame {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transition:
+		transform var(--dur-3) var(--ease-out),
+		opacity var(--dur-3) var(--ease-out);
+}
+/* The poster stays underneath until the recording has its first frame. */
+.sc-video {
+	opacity: 0;
+}
+.sc-video[data-playing] {
+	opacity: 1;
+}
+.sc-card:hover .sc-frame {
+	transform: scale(1.03);
+}
+.sc-play {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	margin: -20px 0 0 -20px;
+	border: 1px solid var(--border-strong);
+	border-radius: 50%;
+	background: var(--panel);
+	color: var(--text);
+	transition: border-color var(--dur-1) var(--ease-out);
+}
+.sc-card:hover .sc-play {
+	border-color: var(--gray-8);
+}
+/* Model and run numbers, revealed on hover and keyboard focus. */
+.sc-chip {
+	position: absolute;
+	bottom: var(--space-2);
+	left: var(--space-2);
+	max-width: calc(100% - 2 * var(--space-2));
+	padding: 2px var(--space-2);
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--panel);
+	color: var(--muted);
+	font: 500 11px / 16px var(--font-ui);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 0;
+	transform: translateY(4px);
+	transition:
+		opacity var(--dur-2) var(--ease-out),
+		transform var(--dur-2) var(--ease-out);
+}
+.sc-card:hover .sc-chip,
+.sc-card:focus-visible .sc-chip {
+	opacity: 1;
+	transform: none;
+}
+@media (hover: none) {
+	.sc-chip {
+		opacity: 1;
+		transform: none;
+	}
+}
+.sc-meta {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: var(--space-3) var(--space-4) var(--space-4);
+}
+.sc-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-2);
+}
+.sc-title {
+	font: 600 14px / 20px var(--font-ui);
+}
+.sc-kind {
+	color: var(--faint);
+	font: 500 11px / 16px var(--font-ui);
+}
+.sc-desc {
+	color: var(--muted);
+	font: 400 12px / 18px var(--font-ui);
+}
+
+/* The showcase dialog: the recording beside its story. Its surface, media and text animate separately. */
+.sc-layer[data-closing] {
+	pointer-events: none;
+}
+.sc-dialog {
+	--sc-info: 340px;
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) var(--sc-info);
+	width: min(1180px, 100%, calc((100vh - 48px - 2px) * 1.6 + var(--sc-info) + 2px));
+	max-height: calc(100vh - 48px);
+	padding: 1px;
+}
+.sc-surface {
+	position: absolute;
+	inset: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--panel);
+	box-shadow: var(--shadow-pop);
+	pointer-events: none;
+}
+.sc-dialog-media {
+	position: relative;
+	aspect-ratio: 16 / 10;
+	overflow: hidden;
+	border-radius: calc(var(--radius-xl) - 1px) 0 0 calc(var(--radius-xl) - 1px);
+	background: var(--gray-1);
+	transform-origin: 0 0;
+}
+.sc-dialog-video {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.sc-info {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+	padding: var(--space-5) var(--space-5) var(--space-5) var(--space-6);
+	overflow-y: auto;
+	border-left: 1px solid var(--border);
+	scrollbar-width: thin;
+	scrollbar-color: var(--border-strong) transparent;
+	/* As tall as the recording; longer text scrolls. */
+	contain: size;
+}
+.sc-info-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+.sc-info-head .vm-icon-btn {
+	margin: -4px -4px 0 0;
+}
+.sc-info-desc {
+	color: var(--muted);
+	font: 400 13px / 20px var(--font-ui);
+}
+.sc-info-block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.sc-ask {
+	padding-left: var(--space-3);
+	border-left: 2px solid var(--border-strong);
+	color: var(--text);
+	font: 400 13px / 20px var(--font-ui);
+}
+.sc-stats {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: var(--space-1) var(--space-4);
+	margin: 0;
+	font: 400 12px / 18px var(--font-ui);
+}
+.sc-stat {
+	display: contents;
+}
+.sc-stat dt {
+	color: var(--faint);
+}
+.sc-stat dd {
+	margin: 0;
+	color: var(--text);
+}
+.sc-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-top: auto;
+}
+.sc-actions a.vm-btn {
+	text-decoration: none;
+}
+@media (max-width: 900px) {
+	.sc-dialog {
+		grid-template-columns: minmax(0, 1fr);
+		width: min(640px, 100%);
+		overflow-y: auto;
+	}
+	.sc-dialog-media {
+		border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0;
+	}
+	.sc-info {
+		border-top: 1px solid var(--border);
+		border-left: 0;
+		overflow-y: visible;
+		contain: none;
+	}
+}
+
 /* ---------- Project cards ---------- */
 .ws-grid {
 	display: grid;
@@ -1266,7 +1522,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.vx-card:hover .vx-art {
+	.vx-card:hover .vx-art,
+	.sc-card:hover .sc-frame,
+	.sc-chip {
 		transform: none;
 	}
 }

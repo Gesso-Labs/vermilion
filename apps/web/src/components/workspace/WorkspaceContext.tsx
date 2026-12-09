@@ -15,7 +15,8 @@ export type LoadState =
 
 /** Dialogs the shell hosts above its pages. */
 export type ShellDialog =
-	| { kind: "new-design"; formatId: string | null }
+	/** `prompt` prefills the first prompt of a website or web app. */
+	| { kind: "new-design"; formatId: string | null; prompt?: string }
 	| { kind: "rename-project"; project: Project }
 	| { kind: "delete-project"; project: Project }
 	| { kind: "new-workspace" }
