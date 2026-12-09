@@ -246,4 +246,3 @@ export const ScreenFlow = z.object({
 	links: z.array(ScreenLink),
 });
 export type ScreenFlow = z.infer<typeof ScreenFlow>;
-
