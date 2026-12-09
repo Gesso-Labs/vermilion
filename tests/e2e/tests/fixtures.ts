@@ -97,7 +97,17 @@ export class WorkspaceApi {
 		);
 	}
 
-	/** A file of a website project, as on disk. */
+	/** Creates a web app project named `<prefix> <name>` from a template (Next.js; its dev server starts when opened). */
+	async createApp(name: string, template: "dashboard" | "crm"): Promise<TestProject> {
+		const ws = await this.currentWorkspace();
+		return this.json<TestProject>(
+			await this.request.post(`${this.serverUrl}/api/workspaces/${ws.id}/projects`, {
+				data: { name: `${this.prefix} ${name}`, type: "app", template },
+			}),
+		);
+	}
+
+	/** A file of a website or web app project, as on disk. */
 	async readFile(project: TestProject, path: string): Promise<string> {
 		const url = `${this.serverUrl}/api/workspaces/${project.workspaceId}/projects/${project.id}/files/content?path=${encodeURIComponent(path)}`;
 		return (await this.json<{ content: string }>(await this.request.get(url))).content;

@@ -1,7 +1,7 @@
 "use client";
 
 import type { StartOptions } from "@design-studio/editor-engine";
-import { Id, type Project } from "@design-studio/workspace";
+import { Id, isCodeProjectType, type Project } from "@design-studio/workspace";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiRequestError, agentUrlForServerOverride, getProject, openWorkspace } from "@/lib/api";
@@ -19,7 +19,7 @@ import "./workspace.css";
 type EditorState =
 	| { kind: "loading" }
 	| { kind: "canvas"; options: StartOptions }
-	| { kind: "website"; project: Project }
+	| { kind: "code"; project: Project }
 	| { kind: "not_found" }
 	| { kind: "offline" }
 	| { kind: "error"; message: string };
@@ -30,7 +30,7 @@ function failure(err: unknown): EditorState {
 	return { kind: "error", message: errorMessage(err) };
 }
 
-/** The editor for one project: loads it from the local server, then starts the canvas studio or the website editor on it. */
+/** The editor for one project: loads it from the local server, then starts the canvas studio or the code editor (websites and web apps) on it. */
 export function ProjectEditor({ workspaceId, projectId }: { workspaceId: string; projectId: string }) {
 	const [state, setState] = useState<EditorState>({ kind: "loading" });
 
@@ -43,13 +43,12 @@ export function ProjectEditor({ workspaceId, projectId }: { workspaceId: string;
 		try {
 			const project = await getProject(workspaceId, projectId);
 			const projectRef = { workspaceId: project.workspaceId, projectId: project.id, type: project.type };
-			if (project.type === "website") setState({ kind: "website", project });
-			else if (project.type === "canvas")
+			if (isCodeProjectType(project.type)) setState({ kind: "code", project });
+			else
 				setState({
 					kind: "canvas",
 					options: { project: createProjectBackend(project), projectRef, agentUrl: agentUrlForServerOverride() },
 				});
-			else setState({ kind: "error", message: "App projects need a newer version of Vermilion." });
 		} catch (err) {
 			setState(failure(err));
 		}
@@ -72,7 +71,7 @@ export function ProjectEditor({ workspaceId, projectId }: { workspaceId: string;
 					<PendingPrompt projectId={projectId} />
 				</Studio>
 			);
-		case "website":
+		case "code":
 			return <WebsiteEditor project={state.project} onStartError={onStartError} />;
 		case "not_found":
 			return (

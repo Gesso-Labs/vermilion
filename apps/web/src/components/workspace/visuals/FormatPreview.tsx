@@ -1,6 +1,6 @@
 "use client";
 
-import type { WebsiteTemplate } from "@design-studio/workspace";
+import type { AppTemplate, WebsiteTemplate } from "@design-studio/workspace";
 import { type CSSProperties, type ReactNode, useId } from "react";
 
 /**
@@ -482,4 +482,110 @@ function blankArt(): ReactNode {
 export const WEBSITE_TEMPLATES: readonly { template: WebsiteTemplate; name: string; description: string }[] = [
 	{ template: "landing", name: "Landing page", description: "Hero, features, pricing and FAQ, ready to restyle." },
 	{ template: "blank", name: "Blank site", description: "An empty Next.js page for your agent to build on." },
+];
+
+/** Web app templates: a browser window with the app's shell (sidebar) and its first screen. */
+export function AppPreview({ template, wellAspect = 4 / 3 }: { template: AppTemplate; wellAspect?: number }) {
+	const id = useArtId();
+	const [w, h] = [120, 80];
+	return (
+		<svg
+			className="vx-art"
+			viewBox={`0 0 ${w} ${h}`}
+			style={fit(w / h, wellAspect)}
+			aria-hidden="true"
+			focusable="false"
+			data-art={`app-${template}`}
+		>
+			<clipPath id={`${id}clip`}>
+				<rect width={w} height={h} rx="3" />
+			</clipPath>
+			<g clipPath={`url(#${id}clip)`}>
+				<rect width="120" height="80" fill="#FAFAF8" />
+				<BrowserChrome w={120} tone="light" />
+				<rect y="7.5" width="24" height="72.5" fill="#F1F0EC" />
+				<rect x="24" y="7.5" width="0.4" height="72.5" fill="#18181B" opacity="0.1" />
+				<circle cx="6" cy="13.5" r="1.8" fill="#18181B" />
+				<Bar x={9} y={12.4} w={10} h={2.2} fill="#18181B" opacity={0.8} />
+				{[0, 1, 2, 3].map((i) => (
+					<g key={i}>
+						{i === 0 && <rect x="3" y={19.5} width="18" height="5" rx="1.4" fill="#18181B" opacity="0.08" />}
+						<rect x="5" y={21.2 + i * 7} width="1.8" height="1.8" rx="0.5" fill="#18181B" opacity={i === 0 ? 0.8 : 0.35} />
+						<Bar x={8.5} y={21.4 + i * 7} w={[9, 11, 8, 10][i]} h={1.5} fill="#18181B" opacity={i === 0 ? 0.8 : 0.35} />
+					</g>
+				))}
+				{template === "dashboard" ? dashboardArt(id) : crmArt()}
+			</g>
+		</svg>
+	);
+}
+
+function dashboardArt(id: string): ReactNode {
+	return (
+		<>
+			<Bar x={29} y={12.5} w={18} h={2.6} fill="#18181B" opacity={0.85} />
+			{[0, 1, 2].map((i) => (
+				<g key={i} transform={`translate(${29 + i * 29.7} 19)`}>
+					<rect width="27.3" height="14" rx="1.6" fill="#FFFFFF" stroke="#18181B" strokeOpacity="0.1" strokeWidth="0.4" />
+					<Bar x={2.5} y={3} w={11} h={1.4} fill="#18181B" opacity={0.35} />
+					<Bar x={2.5} y={7.2} w={14} h={3} fill="#18181B" opacity={0.85} />
+				</g>
+			))}
+			<defs>
+				<linearGradient id={`${id}fill`} x1="0" y1="0" x2="0" y2="1">
+					<stop offset="0" stopColor="#18181B" stopOpacity="0.14" />
+					<stop offset="1" stopColor="#18181B" stopOpacity="0" />
+				</linearGradient>
+			</defs>
+			<rect x="29" y="36.5" width="56" height="38" rx="1.6" fill="#FFFFFF" stroke="#18181B" strokeOpacity="0.1" strokeWidth="0.4" />
+			<path d="M32 66 L39 61 L46 63 L53 55 L60 57 L67 49 L74 51 L82 44 L82 71 L32 71 Z" fill={`url(#${id}fill)`} />
+			<path
+				d="M32 66 L39 61 L46 63 L53 55 L60 57 L67 49 L74 51 L82 44"
+				fill="none"
+				stroke="#18181B"
+				strokeWidth="0.9"
+				strokeLinejoin="round"
+			/>
+			<rect x="88" y="36.5" width="26.5" height="38" rx="1.6" fill="#FFFFFF" stroke="#18181B" strokeOpacity="0.1" strokeWidth="0.4" />
+			{[0, 1, 2, 3, 4].map((i) => (
+				<g key={i}>
+					<circle cx="91.5" cy={42 + i * 6.6} r="1.4" fill="#18181B" opacity="0.2" />
+					<Bar x={94.5} y={41.3 + i * 6.6} w={[15, 12, 16, 11, 14][i]} h={1.4} fill="#18181B" opacity={0.4} />
+				</g>
+			))}
+		</>
+	);
+}
+
+function crmArt(): ReactNode {
+	const columns = [
+		{ col: 0, cards: [0, 1, 2] },
+		{ col: 1, cards: [0, 1] },
+		{ col: 2, cards: [0, 1, 2] },
+		{ col: 3, cards: [0] },
+	];
+	return (
+		<>
+			<Bar x={29} y={12.5} w={16} h={2.6} fill="#18181B" opacity={0.85} />
+			<rect x="100" y="11.2" width="14" height="5" rx="1.5" fill="#18181B" />
+			{columns.map(({ col, cards }) => (
+				<g key={col} transform={`translate(${29 + col * 22.2} 20)`}>
+					<rect width="20.6" height="56" rx="1.6" fill="#F1F0EC" />
+					<Bar x={2} y={2.6} w={9} h={1.5} fill="#18181B" opacity={0.55} />
+					{cards.map((j) => (
+						<g key={j} transform={`translate(1.6 ${7 + j * 12.5})`}>
+							<rect width="17.4" height="11" rx="1.2" fill="#FFFFFF" stroke="#18181B" strokeOpacity="0.1" strokeWidth="0.4" />
+							<Bar x={2} y={2.4} w={11} h={1.5} fill="#18181B" opacity={0.75} />
+							<Bar x={2} y={6.2} w={7} h={1.3} fill="#18181B" opacity={0.3} />
+						</g>
+					))}
+				</g>
+			))}
+		</>
+	);
+}
+
+export const APP_TEMPLATES: readonly { template: AppTemplate; name: string; description: string }[] = [
+	{ template: "dashboard", name: "Dashboard", description: "Overview, customers, orders and settings, with local data." },
+	{ template: "crm", name: "CRM", description: "A deals pipeline, contacts and deal detail, with local data." },
 ];

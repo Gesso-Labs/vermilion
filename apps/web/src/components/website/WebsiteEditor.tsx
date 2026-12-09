@@ -22,12 +22,14 @@ import { AgentPanel } from "../studio/AgentPanel";
 import { HomeLink, ProjectNameField } from "../studio/ProjectTitle";
 import { RefreshIcon } from "../ui/icons";
 import { CommandPalette, type PaletteAction, type PaletteGroup, useCommandPaletteShortcut } from "../workspace/CommandPalette";
+import { PendingPrompt } from "../workspace/PendingPrompt";
 import { Segmented } from "../workspace/Segmented";
 import { AgentActivityStrip, ChangedFilesChip } from "./AgentActivityStrip";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
 import { CompileBar, CompileErrorOverlay, DevServerPill, LogDrawer, StageMessage } from "./DevServerViews";
 import { type CompileState, type FileEntry, isConfigFile, type LiveEvent, type SitePage } from "./live";
 import { PreviewStage } from "./PreviewStage";
+import { ScreensView } from "./ScreensView";
 import { FilesPanel, isDynamicRoute, ProjectPanel } from "./SitePanels";
 import { useAgentActivity } from "./useAgentActivity";
 import { useDevServer } from "./useDevServer";
@@ -43,6 +45,7 @@ interface PromptState {
 	viewport: Viewport;
 	pageFile: string | null;
 	openPath: string | null;
+	view: View;
 }
 
 /**
@@ -51,20 +54,27 @@ interface PromptState {
  * structure, files and an editor (Code).
  */
 export function WebsiteEditor({ project, onStartError }: { project: Project; onStartError(err: unknown): void }) {
-	const promptState = useRef<PromptState>({ route: "/", viewport: "desktop", pageFile: null, openPath: null });
+	const promptState = useRef<PromptState>({ route: "/", viewport: "desktop", pageFile: null, openPath: null, view: "preview" });
 	const options = useMemo<StartOptions>(
 		() => ({
 			mode: "agent-only",
-			projectRef: { workspaceId: project.workspaceId, projectId: project.id, type: "website" },
+			projectRef: { workspaceId: project.workspaceId, projectId: project.id, type: project.type },
 			agentUrl: agentUrlForServerOverride(),
 			promptContext: () => {
-				const { route, viewport, pageFile, openPath } = promptState.current;
+				const { route, viewport, pageFile, openPath, view } = promptState.current;
 				const page = pageFile ? `${route} (${pageFile})` : route;
+				const kind =
+					project.type === "app"
+						? "a web app (Next.js App Router, Tailwind CSS, TypeScript; local JSON data and a small localStorage store, no backend)"
+						: "a website (Next.js App Router, Tailwind CSS, TypeScript)";
+				if (view === "screens") {
+					return `The open project is ${kind}. The user is looking at the map of its screens and the links between them; the preview shows ${page}.`;
+				}
 				const code = openPath ? ` ${openPath} is open in the code view.` : "";
-				return `The open project is a website (Next.js App Router, Tailwind CSS, TypeScript). The user is looking at the page ${page} in the preview at ${describeViewport(viewport)}.${code}`;
+				return `The open project is ${kind}. The user is looking at the page ${page} in the preview at ${describeViewport(viewport)}.${code}`;
 			},
 		}),
-		[project.workspaceId, project.id],
+		[project.workspaceId, project.id, project.type],
 	);
 	return (
 		<StudioEngineProvider options={options} onStartError={onStartError}>
@@ -80,11 +90,12 @@ const AgentPanelIsland = memo(AgentPanel);
 
 const PREFS_KEY = "vermilion.website";
 
-/** The main area shows the site in device frames, or the project's code. */
-type View = "preview" | "code";
+/** The main area shows the site in device frames, the project's code, or the map of its screens. */
+type View = "preview" | "code" | "screens";
 const VIEW_OPTIONS: readonly { value: View; label: string }[] = [
 	{ value: "preview", label: "Preview" },
 	{ value: "code", label: "Code" },
+	{ value: "screens", label: "Screens" },
 ];
 
 const AGENT_WIDTH = { min: 360, max: 480, initial: 400 };
@@ -101,7 +112,8 @@ function readPrefs(): Prefs {
 		const saved: unknown = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null");
 		if (typeof saved !== "object" || saved === null) return prefs;
 		if ("viewport" in saved && isViewport(saved.viewport)) prefs.viewport = saved.viewport;
-		if ("view" in saved && (saved.view === "preview" || saved.view === "code")) prefs.view = saved.view;
+		const savedView = "view" in saved ? VIEW_OPTIONS.find((o) => o.value === saved.view) : undefined;
+		if (savedView) prefs.view = savedView.value;
 		if ("agentWidth" in saved && typeof saved.agentWidth === "number" && Number.isFinite(saved.agentWidth)) {
 			prefs.agentWidth = Math.min(AGENT_WIDTH.max, Math.max(AGENT_WIDTH.min, saved.agentWidth));
 		}
@@ -216,6 +228,8 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	const [compile, setCompile] = useState<CompileState>(IDLE_COMPILE);
 	/** Files the agent changed lately, for the preview's chip (newest last). */
 	const [agentChanges, setAgentChanges] = useState<string[]>([]);
+	/** Bumped by changes that can move the screen map (pages, files). */
+	const [flowKey, setFlowKey] = useState(0);
 	// Online, the server pushes the project's changes; otherwise the editor falls back to asking.
 	const live = snapshot?.connection === "online";
 	const site = useSiteFiles(workspaceId, projectId);
@@ -237,7 +251,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 
 	const pageFile = pages?.find((p) => p.route === route)?.file ?? null;
 	useEffect(() => {
-		promptState.current = { route, viewport, pageFile, openPath: view === "code" ? openPath : null };
+		promptState.current = { route, viewport, pageFile, openPath: view === "code" ? openPath : null, view };
 	}, [promptState, route, viewport, pageFile, openPath, view]);
 
 	// The previewed page was deleted: go back to the home page.
@@ -292,6 +306,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 		switch (event.kind) {
 			case "files": {
 				site.applyFiles(event);
+				setFlowKey((k) => k + 1);
 				const touched = [...event.added, ...event.changed, ...event.removed];
 				if (openPath && touched.includes(openPath)) void codeRef.current?.diskChanged(openPath);
 				if (event.by === "agent") {
@@ -316,6 +331,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 			}
 			case "pages":
 				site.setPages(event.pages);
+				setFlowKey((k) => k + 1);
 				break;
 			case "dev":
 				dev.applyState(event);
@@ -344,6 +360,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	const wasLive = useRef<boolean | null>(null);
 	const catchUp = useEffectEvent(() => {
 		void site.refresh();
+		setFlowKey((k) => k + 1);
 		if (openPath) void codeRef.current?.diskChanged(openPath);
 	});
 	useEffect(() => {
@@ -364,9 +381,9 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 			if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyL") {
 				e.preventDefault();
 				document.getElementById("agentToggle")?.click();
-			} else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.code === "Digit1" || e.code === "Digit2")) {
+			} else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Digit[123]$/.test(e.code)) {
 				e.preventDefault();
-				setView(e.code === "Digit1" ? "preview" : "code");
+				setView(VIEW_OPTIONS[Number(e.code.slice(5)) - 1].value);
 			}
 		};
 		window.addEventListener("keydown", onKeyDown);
@@ -407,8 +424,10 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	const routes = (pages ?? []).filter((p) => !isDynamicRoute(p.route)).map((p) => p.route);
 	if (!routes.includes(route)) routes.unshift(route);
 	const viewportLabel = VIEWPORT_OPTIONS.find((o) => o.value === viewport)?.label ?? "";
-	const agentContext = view === "code" && openPath ? openPath : `${route} · ${viewportLabel}`;
+	const agentContext = view === "code" && openPath ? openPath : view === "screens" ? `Screens · ${route}` : `${route} · ${viewportLabel}`;
 	const preview = view === "preview";
+	const code = view === "code";
+	const screens = view === "screens";
 
 	// Dialogs render next to the editor, not inside it: a modal makes the editor inert.
 	return (
@@ -434,7 +453,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 						</div>
 					</div>
 					<div className="site-toolbar">
-						<span className="site-view-switch" title="Preview (Alt+1) · Code (Alt+2)">
+						<span className="site-view-switch" title="Preview (Alt+1) · Code (Alt+2) · Screens (Alt+3)">
 							<Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={setView} />
 						</span>
 						<AnimatePresence initial={false}>
@@ -512,8 +531,8 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 						</section>
 						<section
 							className="site-view site-code-view"
-							data-active={!preview || undefined}
-							inert={preview}
+							data-active={code || undefined}
+							inert={!code}
 							aria-label="Code"
 							data-testid="code-view"
 						>
@@ -529,7 +548,28 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 									onRetry={() => void site.refresh()}
 								/>
 							</aside>
-							<CodeEditor ref={codeRef} workspaceId={workspaceId} projectId={projectId} path={openPath} active={!preview} />
+							<CodeEditor ref={codeRef} workspaceId={workspaceId} projectId={projectId} path={openPath} active={code} />
+						</section>
+						<section
+							className="site-view site-screens-view"
+							data-active={screens || undefined}
+							inert={!screens}
+							aria-label="Screens"
+							data-testid="screens-view"
+						>
+							<ScreensView
+								workspaceId={workspaceId}
+								projectId={projectId}
+								active={screens}
+								refreshKey={flowKey}
+								devUrl={running}
+								route={route}
+								onOpenRoute={(next) => {
+									setRoute(next);
+									setView("preview");
+								}}
+								onOpenCode={showCode}
+							/>
 						</section>
 						<AnimatePresence>
 							{logOpen && <LogDrawer key="log" server={dev.server} onClose={() => setLogOpen(false)} onRestart={dev.restart} />}
@@ -538,6 +578,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 				</main>
 			</div>
 
+			<PendingPrompt projectId={projectId} />
 			<WebsitePalette
 				workspaceId={workspaceId}
 				pages={pages}
@@ -614,6 +655,7 @@ function WebsitePalette({ workspaceId, pages, files, leave, onRoute, onOpenFile,
 			{ id: "projects", label: "All projects", keywords: "list browse", run: () => leave("/projects") },
 			{ id: "show-preview", label: "Show the preview", keywords: "site frames view", run: () => onShowView("preview") },
 			{ id: "show-code", label: "Show the code", keywords: "editor files view", run: () => onShowView("code") },
+			{ id: "show-screens", label: "Show the screens", keywords: "map flow links pages view", run: () => onShowView("screens") },
 			{ id: "reload-preview", label: "Reload preview", keywords: "refresh", run: onReload },
 			{ id: "restart-dev", label: "Restart dev server", keywords: "next server log", run: onRestart },
 			{ id: "agent-settings", label: "Agent settings", keywords: "model key claude", run: openSettings },
