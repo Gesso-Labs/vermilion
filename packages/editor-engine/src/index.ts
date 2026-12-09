@@ -27,6 +27,7 @@ export type {
 	AgentToolEvent,
 	ArtboardSpec,
 	BrandKit,
+	OutsideAgent,
 	ProjectBackend,
 	ProjectSnapshot,
 	SaveState,

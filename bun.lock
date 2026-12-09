@@ -25,6 +25,7 @@
         "@design-studio/protocol": "workspace:*",
         "@design-studio/renderer": "workspace:*",
         "@design-studio/workspace": "workspace:*",
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "zod": "^4.1.0",
       },
       "devDependencies": {
@@ -164,6 +165,22 @@
         "typescript": "^5.9.0",
       },
     },
+    "packages/mcp-server": {
+      "name": "@design-studio/mcp-server",
+      "version": "0.1.0",
+      "bin": {
+        "vermilion-mcp": "./src/index.ts",
+      },
+      "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.32.2",
+      },
+      "devDependencies": {
+        "@design-studio/config": "workspace:*",
+        "@types/bun": "latest",
+        "typescript": "^5.9.0",
+        "zod": "^4.1.0",
+      },
+    },
     "packages/protocol": {
       "name": "@design-studio/protocol",
       "version": "0.1.0",
@@ -206,6 +223,7 @@
       "version": "0.1.0",
       "devDependencies": {
         "@design-studio/config": "workspace:*",
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "@playwright/test": "^1.56.0",
         "@types/bun": "latest",
         "typescript": "^5.9.0",
@@ -274,6 +292,8 @@
     "@design-studio/e2e": ["@design-studio/e2e@workspace:tests/e2e"],
 
     "@design-studio/editor-engine": ["@design-studio/editor-engine@workspace:packages/editor-engine"],
+
+    "@design-studio/mcp-server": ["@design-studio/mcp-server@workspace:packages/mcp-server"],
 
     "@design-studio/protocol": ["@design-studio/protocol@workspace:packages/protocol"],
 

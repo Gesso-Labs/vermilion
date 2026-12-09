@@ -103,6 +103,28 @@
 	flex: none;
 	color: var(--faint);
 }
+/* "Claude Code connected": an outside agent (MCP) on this project. Quiet; gives way to the model menu. */
+.agent-outside {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	margin-right: 4px;
+	color: var(--muted);
+	font-size: 11px;
+	line-height: 16px;
+	white-space: nowrap;
+	animation: fade-in var(--dur-2) var(--ease-out);
+}
+.agent-outside svg {
+	flex: none;
+	color: var(--ok);
+}
+.agent-outside-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
 .agent-popover {
 	position: absolute;
 	top: calc(100% - 4px);
@@ -719,6 +741,45 @@
 	line-height: 16px;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
+}
+
+/* An outside agent's turn: its name over the same activity group the built-in agent gets. */
+.outside-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 16px;
+	white-space: nowrap;
+}
+.outside-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	color: var(--muted);
+}
+.outside-turn[data-state="working"] .outside-icon {
+	color: var(--text);
+}
+.outside-name {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--text);
+	font-weight: 600;
+	text-overflow: ellipsis;
+}
+.outside-time {
+	margin-left: auto;
+	color: var(--faint);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
 }
 .run-sep {
 	color: var(--gray-8);

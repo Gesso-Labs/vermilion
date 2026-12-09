@@ -2,17 +2,18 @@
  * Runs the code tools (../code-tools.ts) on a code project's folder (website or web app) through
  * `@design-studio/code-projects`, which keeps every path inside the project, and renders pages with
  * `@design-studio/renderer`. The only process started here is the project's own TypeScript compiler (site_check), with
- * a fixed command line and a timeout.
+ * a fixed command line and a timeout; code_add_package has code-projects run the package manager.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { CodeProjects } from "@design-studio/code-projects";
 import type { ToolOutput } from "@design-studio/protocol";
 import type { Renderer } from "@design-studio/renderer";
-import type { FileList, Project } from "@design-studio/workspace";
+import type { FileList, MediaFile, Project } from "@design-studio/workspace";
 import sharp from "sharp";
 import type { z } from "zod";
 import { CODE_TOOL_INPUTS, type CodeToolName, READ_LIMIT, SCREENSHOT_WIDTHS } from "../code-tools.ts";
+import { loadMedia } from "./images.ts";
 
 /** A project open in the studio, with its folder on disk. */
 export interface OpenProject {
@@ -252,6 +253,25 @@ async function routeStatus(base: string, route: string, signal: AbortSignal | un
 	}
 }
 
+// ---------- Media ----------
+
+/** Attachment paths named in the studio context; they live in the project's private folder. */
+const ATTACHMENT_SOURCE = /^(?:\.[\\/])?\.vermilion[\\/]attachments[\\/]/;
+
+function describeMedia(m: MediaFile): string {
+	const size = m.width && m.height ? `, ${m.width}×${m.height}` : "";
+	return `${m.url} (${m.path}; ${m.type}${size}, ${formatSize(m.bytes)})`;
+}
+
+/** How to put the file on a page. */
+function mediaSnippet(m: MediaFile): string {
+	if (m.kind === "video") {
+		return `<video autoPlay muted loop playsInline preload="metadata" poster="…"><source src="${m.url}" type="${m.type}" /></video>\nGive it a poster image and show the poster instead when the user prefers reduced motion.`;
+	}
+	if (!m.width || !m.height) return `<img src="${m.url}" alt="…" />`;
+	return `import Image from "next/image";\n<Image src="${m.url}" width={${m.width}} height={${m.height}} alt="…" />\nWrite a meaningful alt; add priority for the hero image and sizes when it isn't full width.`;
+}
+
 // ---------- Handlers ----------
 
 const I = CODE_TOOL_INPUTS;
@@ -342,5 +362,37 @@ export const CODE_HANDLERS: Record<CodeToolName, Run> = {
 					: "Dev server: no recent errors.";
 		const pagesText = pages.length ? `Pages:\n${pages.join("\n")}` : "Pages: none to load.";
 		return { text: [types, pagesText, devText].join("\n\n") };
+	}),
+
+	code_add_media: handler("code_add_media", I.code_add_media, async ({ source, name }, { code, open, changed, signal }) => {
+		const src = source.trim();
+		const loaded = ATTACHMENT_SOURCE.test(src)
+			? { ...(await code.readAttachment(open.dir, src)), name: "" }
+			: await loadMedia(src, { videos: true, signal });
+		const kind = loaded.type.startsWith("video/") ? "video" : "image";
+		const media = await code.saveMedia(open.dir, name ?? (loaded.name || kind), loaded.bytes, loaded.type, "agent");
+		changed();
+		return { text: `Saved ${describeMedia(media)}. Use it like this:\n${mediaSnippet(media)}`, details: media };
+	}),
+
+	code_list_media: handler("code_list_media", I.code_list_media, async (_args, { code, open }) => {
+		const media = await code.listMedia(open.dir);
+		if (!media.length) return { text: "The site has no images or videos in public/ yet. Add them with code_add_media.", details: media };
+		const lines = media.map((m) => `- ${describeMedia(m)}`);
+		return { text: `${media.length} file${media.length === 1 ? "" : "s"} (public/ is served at /):\n${lines.join("\n")}`, details: media };
+	}),
+
+	code_add_package: handler("code_add_package", I.code_add_package, async ({ packages, dev = false }, { code, open, changed }) => {
+		const versions = await code.addPackages(open.dir, packages, { dev }, "agent");
+		changed();
+		const added = Object.entries(versions).map(([name, version]) => `${name}@${version}`);
+		const server = code.dev.status(open.dir);
+		const after =
+			server.state === "running"
+				? " The dev server restarted."
+				: server.state === "failed"
+					? ` The dev server failed to restart: ${server.error}`
+					: "";
+		return { text: `Added ${added.join(", ")}${dev ? " as devDependencies" : ""}.${after}` };
 	}),
 };

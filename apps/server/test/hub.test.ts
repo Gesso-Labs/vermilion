@@ -17,6 +17,7 @@ import type { UserConfig, UserConfigStore } from "../src/lib/user-config.ts";
 class FakeSession implements AgentSession {
 	aborted = 0;
 	disposed = false;
+	busy = false;
 	prompts: string[] = [];
 	private listeners = new Set<(event: AgentEvent) => void>();
 
@@ -34,7 +35,7 @@ class FakeSession implements AgentSession {
 			thinkingLevels: ["low", "medium", "high"],
 			imageGen: false,
 			tools: ["design_read"],
-			busy: false,
+			busy: this.busy,
 		};
 	}
 	transcript() {
@@ -161,6 +162,10 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 	const active: string[] = [];
 	const opened: OpenProject[] = [];
 	const watches: FakeWatch[] = [];
+	/** Images saved per project folder by `saveAttachments`; the project "broken" fails to save. */
+	const attachments: { dir: string; count: number }[] = [];
+	/** Tabs told that they opened a project (for outside agents' presence). */
+	const tabOpened: string[] = [];
 	let runsEnded = 0;
 	const hub = createHub<string>({
 		providers,
@@ -178,6 +183,7 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 			return { project: projectManifest(ref), dir: `/ws/${ref.workspaceId}/${ref.projectId}` };
 		},
 		projectOpened: (open) => opened.push(open),
+		tabOpenedProject: (client, ref) => tabOpened.push(`${client} ${ref.projectId}`),
 		watchProject: (open, emit) => {
 			const watch: FakeWatch = { dir: open.dir, emit, closed: false };
 			watches.push(watch);
@@ -189,6 +195,11 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 			};
 		},
 		runEnded: () => runsEnded++,
+		saveAttachments: async (open, images) => {
+			if (open.project.id === "broken") throw new Error("disk full");
+			attachments.push({ dir: open.dir, count: images.length });
+			return images.map((_, i) => `.vermilion/attachments/${i + 1}.png`);
+		},
 		log: (line) => logs.push(line),
 	});
 	await hub.start();
@@ -202,7 +213,21 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 	/** The project events one tab received, in order. */
 	const eventsOf = (client: string) =>
 		(direct.get(client) ?? []).flatMap((m) => (m.type === "project_event" ? [{ project: m.project.projectId, event: m.event }] : []));
-	return { hub, store, sent, logs, active, opened, watches, eventsOf, runsEnded: () => runsEnded, states, lastState };
+	return {
+		hub,
+		store,
+		sent,
+		logs,
+		active,
+		opened,
+		watches,
+		attachments,
+		tabOpened,
+		eventsOf,
+		runsEnded: () => runsEnded,
+		states,
+		lastState,
+	};
 }
 
 function projectManifest(ref: ProjectRef): Project {
@@ -535,6 +560,31 @@ describe("set_project", () => {
 		expect(a.sessions[0]?.prompts[0]).toContain("<studio_context>\nOpen project: a website project.\nRoute: /pricing\n</studio_context>");
 	});
 
+	test("saves the images of a prompt into an open code project and names them in the context", async () => {
+		const a = fakeProvider("a", () => available());
+		const { hub, attachments, logs } = await setup([a]);
+		const images = [
+			{ data: "iVBORw0KGgo=", mimeType: "image/png" },
+			{ data: "iVBORw0KGgo=", mimeType: "image/png" },
+		];
+		await hub.handleMessage(setProject(site), "tab");
+		await hub.handleMessage({ ...prompt, images, context: "Route: /" }, "tab");
+		expect(attachments).toEqual([{ dir: "/ws/ws/site", count: 2 }]);
+		expect(a.sessions[0]?.prompts[0]).toContain(
+			"Open project: a website project.\nAttached images saved in the project: .vermilion/attachments/1.png, .vermilion/attachments/2.png (place them with code_add_media).\nRoute: /",
+		);
+
+		// Canvas projects keep images in the prompt only; a failed save still sends the prompt.
+		await hub.handleMessage(setProject(poster), "tab");
+		await hub.handleMessage({ ...prompt, images }, "tab");
+		await hub.handleMessage(setProject({ workspaceId: "ws", projectId: "broken", type: "app" }), "tab");
+		await hub.handleMessage({ ...prompt, images }, "tab");
+		expect(attachments).toHaveLength(1);
+		expect(a.sessions[0]?.prompts.slice(1).some((p) => p.includes("Attached images"))).toBe(false);
+		expect(a.sessions[0]?.prompts).toHaveLength(3);
+		expect(logs).toContain("Couldn't save the attached images: disk full");
+	});
+
 	test("when the active tab closes, the tab that announced a project last takes over", async () => {
 		const { hub } = await setup([fakeProvider("a", () => available())]);
 		await hub.handleMessage(setProject(site), "tab-1");
@@ -561,6 +611,43 @@ describe("set_project", () => {
 		a.sessions[0]?.emit({ type: "run_start" });
 		a.sessions[0]?.emit({ type: "run_end", cost: 0, tokens: 10 });
 		expect(runsEnded()).toBe(1);
+	});
+});
+
+describe("tabs for outside agents", () => {
+	const poster: ProjectRef = { workspaceId: "ws", projectId: "poster", type: "canvas" };
+	const site: ProjectRef = { workspaceId: "ws", projectId: "site", type: "website" };
+	const setProject = (project: ProjectRef | null): ClientMessage => ({ type: "set_project", project });
+	const ids = { workspaceId: "ws", projectId: "poster" };
+
+	test("lists the tabs with a project open, the most recently active first", async () => {
+		const { hub, tabOpened } = await setup([fakeProvider("a", () => available())]);
+		await hub.handleMessage(setProject(poster), "tab-1");
+		await hub.handleMessage(setProject(poster), "tab-2");
+		await hub.handleMessage(setProject(site), "tab-3");
+		expect(tabOpened).toEqual(["tab-1 poster", "tab-2 poster", "tab-3 site"]);
+		expect(hub.tabsWith(ids)).toEqual(["tab-2", "tab-1"]);
+		// Any message counts as activity, a tool result too.
+		await hub.handleMessage({ type: "tool_result", id: "x", result: { text: "ok" } }, "tab-1");
+		expect(hub.tabsWith(ids)).toEqual(["tab-1", "tab-2"]);
+		hub.clientClosed("tab-1");
+		expect(hub.tabsWith(ids)).toEqual(["tab-2"]);
+		await hub.handleMessage(setProject(null), "tab-2");
+		expect(hub.tabsWith(ids)).toEqual([]);
+	});
+
+	test("knows when the built-in agent is in a run on a project", async () => {
+		const a = fakeProvider("a", () => available());
+		const { hub } = await setup([a]);
+		await hub.handleMessage(setProject(poster), "tab-1");
+		await hub.handleMessage(setProject(site), "tab-2");
+		await hub.handleMessage({ type: "prompt", text: "Hi", images: [] }, "tab-1");
+		expect(hub.agentBusyOn(ids)).toBe(false);
+		const session = a.sessions[0];
+		if (!session) throw new Error("no session");
+		session.busy = true;
+		expect(hub.agentBusyOn(ids)).toBe(true);
+		expect(hub.agentBusyOn({ workspaceId: "ws", projectId: "site" })).toBe(false);
 	});
 });
 

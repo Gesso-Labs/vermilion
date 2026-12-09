@@ -5,6 +5,9 @@
  * (its hash is kept in `.vermilion/dev.json`), then spawns the server and waits until it answers HTTP on `/`. Commands
  * are argument arrays, never shell strings. Stopping kills the whole process tree (`taskkill /T /F` on Windows, the
  * process group elsewhere); a server that exits on its own becomes "failed" with its last error line.
+ *
+ * `addPackages` runs the add command (`bun add`) with the server stopped, records the new package.json as installed
+ * (so the next start doesn't install again) and restarts the server when it was running.
  */
 import { createHash } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -47,6 +50,8 @@ export interface DevRunnerOptions {
 	portRange: [number, number];
 	installCommand: string[];
 	devCommand: (port: number) => string[];
+	/** Adds npm packages (`bun add [--dev] <packages>`); run in the project folder. */
+	addCommand: (packages: string[], dev: boolean) => string[];
 	/** How long a started server may take to answer on `/`. Default 3 minutes. */
 	readyTimeoutMs?: number;
 	/** How long a source change shows "compiling" when the server reports nothing. Default 5 s. */
@@ -68,6 +73,11 @@ export interface DevRunner {
 	events(dir: string, listener: (change: DevChange) => void): () => void;
 	/** A source file of the project changed: its running server is about to rebuild. */
 	sourceChanged(dir: string): void;
+	/**
+	 * Adds npm packages while the state is "installing" (output in the log), then starts the server again when it was
+	 * running or starting, or was asked to start meanwhile. Rejects with the add command's last error line.
+	 */
+	addPackages(dir: string, packages: string[], dev: boolean): Promise<void>;
 }
 
 type Proc = Subprocess<"ignore", "pipe", "pipe">;
@@ -93,6 +103,8 @@ interface Entry {
 	flushTimer: Timer | undefined;
 	/** While a source change shows "compiling": the state to go back to when the server reports nothing. */
 	hint: { before: CompileStatus; timer: Timer } | null;
+	/** The packages being added; `restart`: start the server once they are. */
+	adding: { restart: boolean; done: Promise<void> } | null;
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching terminal escape sequences is the point
@@ -187,6 +199,12 @@ async function installedHash(dir: string): Promise<string | null> {
 	}
 }
 
+/** Records the package.json the project's dependencies were installed for. */
+async function markInstalled(dir: string, hash: string): Promise<void> {
+	await mkdir(path.join(dir, ".vermilion"), { recursive: true });
+	await writeFile(path.join(dir, STATE_FILE), `${JSON.stringify({ packageJson: hash }, null, "\t")}\n`);
+}
+
 async function hasNodeModules(dir: string): Promise<boolean> {
 	try {
 		return (await stat(path.join(dir, "node_modules"))).isDirectory();
@@ -235,6 +253,7 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 				sentCompile: COMPILE_OK,
 				flushTimer: undefined,
 				hint: null,
+				adding: null,
 			};
 			entries.set(key, found);
 		}
@@ -399,8 +418,7 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 			trackExit();
 			if (stale()) return snapshot(e);
 			if (code !== 0) return fail(`Installing dependencies failed: ${lastErrorLine(e.log)}`);
-			await mkdir(path.join(e.dir, ".vermilion"), { recursive: true });
-			await writeFile(path.join(e.dir, STATE_FILE), `${JSON.stringify({ packageJson: hash }, null, "\t")}\n`);
+			await markInstalled(e.dir, hash);
 		}
 
 		if (stale()) return snapshot(e);
@@ -452,6 +470,8 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 	function start(dir: string): Promise<DevServer> {
 		const e = entry(dir);
 		if (e.state === "running") return Promise.resolve(snapshot(e));
+		// Packages are being added: the add starts the server once they are (its promise is `starting`).
+		if (e.adding) e.adding.restart = true;
 		if (!e.starting) {
 			const starting = run(e)
 				.catch((err: unknown) => set(e, { state: "failed", url: null, error: err instanceof Error ? err.message : String(err) }))
@@ -461,6 +481,60 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 			e.starting = starting;
 		}
 		return e.starting;
+	}
+
+	/** The add command's error, or null once the packages are added and package.json is recorded as installed. */
+	async function runAdd(e: Entry, packages: string[], dev: boolean, stale: () => boolean): Promise<string | null> {
+		const before = e.proc;
+		if (before) {
+			await killTree(before);
+			if (e.proc === before) e.proc = null;
+			trackExit();
+		}
+		if (stale()) return null;
+		set(e, { state: "installing", url: null, error: null });
+		setCompile(e, COMPILE_OK);
+		const cmd = options.addCommand(packages, dev);
+		addLine(e, `$ ${cmd.join(" ")}`, false);
+		const proc = spawn(e, cmd, null);
+		const code = await proc.exited;
+		if (e.proc === proc) e.proc = null;
+		trackExit();
+		if (stale()) return null;
+		if (code !== 0) return `Adding ${packages.join(", ")} failed: ${lastErrorLine(e.log)}`;
+		const hash = await packageHash(e.dir);
+		if (hash !== null) await markInstalled(e.dir, hash);
+		return null;
+	}
+
+	async function addPackages(dir: string, packages: string[], dev: boolean): Promise<void> {
+		const e = entry(dir);
+		while (e.adding) await e.adding.done;
+		// Supersedes a start in flight (it backs off); a stop from here on interrupts the add.
+		const generation = ++e.generation;
+		const stale = () => e.generation !== generation;
+		const job = { restart: e.state === "running" || e.starting !== null, done: Promise.resolve() };
+		e.adding = job;
+		const work = (async () => {
+			const error = await runAdd(e, packages, dev, stale);
+			if (stale()) throw new Error(`Adding ${packages.join(", ")} was interrupted: the dev server was stopped.`);
+			if (job.restart) await run(e);
+			else set(e, { state: "stopped", url: null, error: null });
+			if (error) throw new Error(error);
+		})();
+		job.done = work.then(
+			() => {},
+			() => {},
+		);
+		// Starts asked for meanwhile wait for the add and the restart.
+		const starting = job.done.then(() => snapshot(e));
+		e.starting = starting;
+		try {
+			await work;
+		} finally {
+			if (e.adding === job) e.adding = null;
+			if (e.starting === starting) e.starting = null;
+		}
 	}
 
 	return {
@@ -498,5 +572,6 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 			};
 		},
 		sourceChanged,
+		addPackages,
 	};
 }

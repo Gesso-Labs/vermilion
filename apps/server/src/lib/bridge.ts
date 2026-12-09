@@ -1,11 +1,13 @@
 /**
- * The bridge between the agent and the studio tab(s): design tool calls go to the tab that sent the
- * latest prompt over its WebSocket and resolve when that tab answers. Transcript events go to every tab.
+ * The bridge between the agents and the studio tab(s): the built-in agent's design tool calls go to the tab that sent
+ * the latest prompt over its WebSocket, an outside agent's (MCP) to a tab it picks; each call resolves when that tab
+ * answers. Transcript events go to every tab.
  */
 import type { ServerMessage, ToolOutput } from "@design-studio/protocol";
 import type { ServerWebSocket } from "bun";
 
-export type Client = ServerWebSocket<{ id: number }>;
+/** A studio tab; `origin` is the studio's origin it connected from (checked against the allowed origins). */
+export type Client = ServerWebSocket<{ id: number; origin: string }>;
 
 interface PendingCall {
 	resolve: (result: ToolOutput) => void;
@@ -46,10 +48,19 @@ export function removeClient(client: Client) {
 	}
 }
 
-/** Runs a design tool in the studio and resolves with its result. */
+/** The newest connected tab, or null when no studio tab is open. */
+export function newestClient(): Client | null {
+	return [...clients].at(-1) ?? null;
+}
+
+/** Runs a design tool in the active studio tab (the built-in agent's) and resolves with its result. */
 export function callStudio(name: string, args: unknown, signal?: AbortSignal): Promise<ToolOutput> {
-	const client = active;
-	if (!client) throw new Error("The Design Studio isn't open. Ask the user to open the studio in the browser and keep that tab open.");
+	if (!active) throw new Error("The Design Studio isn't open. Ask the user to open the studio in the browser and keep that tab open.");
+	return callClient(active, name, args, signal);
+}
+
+/** Runs a design tool in this studio tab and resolves with its result. */
+export function callClient(client: Client, name: string, args: unknown, signal?: AbortSignal): Promise<ToolOutput> {
 	const id = crypto.randomUUID();
 	const { promise, resolve, reject } = Promise.withResolvers<ToolOutput>();
 	const timer = setTimeout(() => {

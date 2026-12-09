@@ -1210,6 +1210,280 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Media: uploads, the drop overlay and the viewer ---------- */
+.site-panel-head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding-right: 2px;
+}
+.site-panel-head .site-panel-title {
+	flex: 1;
+	min-width: 0;
+}
+.site-panel-action,
+.site-files-filter-clear,
+.site-upload-use {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-1);
+	height: 22px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--muted);
+	font: 500 11px / 16px var(--font-ui);
+	cursor: pointer;
+	transition:
+		background-color var(--dur-1) var(--ease-out),
+		color var(--dur-1) var(--ease-out);
+}
+.site-panel-action:hover,
+.site-files-filter-clear:hover,
+.site-upload-use:hover {
+	background: var(--hover);
+	color: var(--text);
+}
+.site-panel-action:focus-visible,
+.site-files-filter-clear:focus-visible,
+.site-upload-use:focus-visible,
+.site-upload-dismiss:focus-visible,
+.site-upload-name.is-link:focus-visible,
+.site-summary-button:focus-visible {
+	outline: none;
+	box-shadow: var(--focus);
+}
+
+/* The summary's "Media": the whole row toggles the media-only tree. */
+.site-summary-item.is-action {
+	position: relative;
+	margin: 0 -6px;
+	padding: 0 6px;
+	border-radius: var(--radius-sm);
+	transition: background-color var(--dur-1) var(--ease-out);
+}
+.site-summary-item.is-action:hover {
+	background: var(--hover);
+}
+.site-summary-item.is-action:has([aria-pressed="true"]) {
+	background: var(--active);
+}
+.site-summary-item.is-action:has([aria-pressed="true"]) dt {
+	color: var(--text);
+}
+.site-summary-button {
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.site-summary-button::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+
+.site-files-filter {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	margin: 0 0 var(--space-1);
+	padding: 2px 2px 2px var(--space-2);
+	border-left: 2px solid var(--gray-8);
+	color: var(--faint);
+	font: 400 11px / 16px var(--font-ui);
+}
+
+.site-uploads {
+	display: flex;
+	flex-direction: column;
+	margin: 0 0 var(--space-2);
+	padding: 0;
+	list-style: none;
+}
+.site-uploads.is-floating {
+	position: absolute;
+	bottom: var(--space-4);
+	left: var(--space-4);
+	z-index: 4;
+	width: 300px;
+	max-height: 50%;
+	margin: 0;
+	padding: var(--space-1);
+	overflow: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--elevated);
+	box-shadow: var(--shadow-pop);
+}
+.site-upload-body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 4px var(--space-2);
+	border-radius: var(--radius-sm);
+}
+.site-upload[data-state="error"] .site-upload-body {
+	border-left: 2px solid var(--danger);
+	border-radius: 0;
+}
+.site-upload-line {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	height: 20px;
+}
+.site-upload-name {
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text);
+	font: 400 11.5px / 16px var(--font-mono);
+	text-align: left;
+}
+.site-upload-name.is-link {
+	cursor: pointer;
+	text-decoration: underline;
+	text-decoration-color: transparent;
+	text-underline-offset: 3px;
+	transition: text-decoration-color var(--dur-1) var(--ease-out);
+}
+.site-upload-name.is-link:hover {
+	text-decoration-color: var(--gray-8);
+}
+.site-upload-meta {
+	flex: none;
+	color: var(--faint);
+	font: 400 11px / 16px var(--font-ui);
+	font-variant-numeric: tabular-nums;
+}
+.site-upload-dismiss {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--faint);
+	cursor: pointer;
+	transition:
+		background-color var(--dur-1) var(--ease-out),
+		color var(--dur-1) var(--ease-out);
+}
+.site-upload-dismiss:hover {
+	background: var(--hover);
+	color: var(--text);
+}
+.site-upload-bar {
+	height: 2px;
+	overflow: hidden;
+	border-radius: 1px;
+	background: var(--border);
+}
+.site-upload-bar > span {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+	transform-origin: left;
+	transition: transform var(--dur-2) var(--ease-out);
+}
+.site-upload-error {
+	margin: 0;
+	color: var(--danger);
+	font: 400 11px / 16px var(--font-ui);
+}
+.site-upload-use {
+	align-self: flex-start;
+	margin-left: -6px;
+	color: var(--text);
+}
+
+/* Files dragged over the Preview or Code view. */
+.site-drop {
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	display: grid;
+	place-items: center;
+	padding: var(--space-4);
+	background: rgba(10, 10, 11, 0.86);
+}
+.site-drop::before {
+	content: "";
+	position: absolute;
+	inset: var(--space-3);
+	border: 1px dashed var(--gray-8);
+	border-radius: var(--radius-lg);
+	pointer-events: none;
+}
+.site-drop-text {
+	margin: 0;
+	color: var(--text);
+	font: 500 13px / 20px var(--font-ui);
+	pointer-events: none;
+}
+
+/* An image or video open in the Code view. */
+.site-media {
+	position: absolute;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	background: var(--code-bg);
+}
+.site-media-stage {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+	min-height: 0;
+	padding: var(--space-6);
+}
+.site-media-item {
+	display: block;
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--panel-2);
+}
+.site-media-note {
+	margin: 0;
+	color: var(--faint);
+	font: 400 12px / 16px var(--font-ui);
+}
+.site-media-facts {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-4);
+	height: 36px;
+	margin: 0;
+	border-top: 1px solid var(--border);
+	color: var(--muted);
+	font: 400 12px / 16px var(--font-ui);
+	font-variant-numeric: tabular-nums;
+}
+.site-media-kind {
+	color: var(--faint);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.site-pill[data-state] .site-pill-dot {
 		animation: none;
@@ -1223,6 +1497,9 @@
 	.scr-edge-line,
 	.scr-card,
 	.scr-thumb-frame {
+		transition: none;
+	}
+	.site-upload-bar > span {
 		transition: none;
 	}
 	/* Progress without movement: the full line, dimmed. */

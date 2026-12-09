@@ -35,7 +35,7 @@ export function AgentActivityStrip({ activity, show, onOpenFile }: AgentActivity
 					transition={{ duration: 0.16, ease: EASE }}
 				>
 					<span className="site-activity-dot" aria-hidden="true" />
-					<span className="site-activity-label">Agent</span>
+					<span className="site-activity-label">{activity.client ?? "Agent"}</span>
 					<span className="site-activity-step">
 						<AnimatePresence mode="popLayout" initial={false}>
 							<motion.span

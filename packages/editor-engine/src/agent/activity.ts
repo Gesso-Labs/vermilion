@@ -48,6 +48,13 @@ const TOOL_WORDS: Record<string, ToolWords> = {
 	site_pages: { active: "Listing pages", done: "Listed pages" },
 	site_screenshot: { active: "Looking at the site", done: "Looked at the site" },
 	site_check: { active: "Checking the site", done: "Checked the site" },
+	code_add_media: { active: "Adding media", done: "Added", unit: ["image or video", "images and videos"] },
+	code_list_media: { active: "Looking at your media", done: "Looked at your media" },
+	code_add_package: { active: "Installing", done: "Installed packages" },
+	vermilion_list_projects: { active: "Listing projects", done: "Listed projects" },
+	vermilion_create_project: { active: "Creating a project", done: "Created a project" },
+	vermilion_open_project: { active: "Opening the project", done: "Opened the project" },
+	vermilion_guide: { active: "Reading the guide", done: "Read the guide" },
 };
 
 /** Tools that change the canvas design (counted as edits in a canvas run's footer). */
@@ -97,6 +104,10 @@ export function stepArg(name: string | undefined, args: unknown): string {
 			return optString(a.subject) || "";
 		case "design_add_image":
 			return optString(a.name) || "";
+		case "code_add_media":
+			return optString(a.name) || optString(a.source)?.split(/[?#]/)[0]?.split("/").at(-1) || "";
+		case "code_add_package":
+			return Array.isArray(a.packages) ? a.packages.filter((p): p is string => typeof p === "string").join(", ") : "";
 		case "code_read_file":
 		case "code_write_file":
 		case "code_edit_file":

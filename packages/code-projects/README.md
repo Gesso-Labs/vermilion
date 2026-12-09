@@ -3,13 +3,16 @@
 `@design-studio/code-projects` is the server-side library behind code projects: websites and web apps. A code project is a real Next.js (App Router) + Tailwind CSS v4 + TypeScript project in its workspace folder. `apps/server` uses this package for the `/api` code-project routes, and the agent's code tools use it too. The HTTP contract and schemas live in `@design-studio/workspace`.
 
 ```ts
-const code = createCodeProjects(); // options: portRange, installCommand, devCommand
+const code = createCodeProjects(); // options: portRange, installCommand, devCommand, addCommand
 await code.scaffold(dir, "landing", "My site");
 await code.listFiles(dir); // FileList
 await code.readFile(dir, "app/page.tsx"); // FileContent (text, ≤ MAX_TEXT_FILE_BYTES)
 await code.writeFile(dir, { path, content, baseUpdatedAt }); // ConflictError on a stale base
 await code.listPages(dir); // PageList
 await code.listFlow(dir); // ScreenFlow: screens and the links between them
+await code.saveMedia(dir, "Hero.webp", bytes, "image/webp"); // MediaFile in public/images/
+await code.listMedia(dir); // MediaFile[]: every image and video under public/
+await code.addPackages(dir, ["motion"]); // { motion: "^12.23.0" }
 await code.dev.ensure(dir); // the running dev server's URL
 ```
 
@@ -19,6 +22,26 @@ await code.dev.ensure(dir); // the running dev server's URL
 - `.git/` and `.vermilion/` can't be read or written. `node_modules/` and `.next/` can be read but not written. The workspace store's `project.json` and `thumbnail.png` at the root aren't part of the site's code.
 - Listings skip `node_modules`, `.next`, `.git`, `.vermilion` (at any depth) and symlinks, and stop at 5000 files. A file counts as text when its extension says so, or else when its first bytes contain no NUL and decode as UTF-8.
 - `updatedAt` is the file's modification time in milliseconds. A non-null `baseUpdatedAt` must match it, and every write moves it strictly forward. Writes to one file run one at a time.
+
+## Media
+
+Images and videos live in `public/images/` and `public/videos/`, so the site serves them at `/images/<name>` and `/videos/<name>`.
+
+- `saveMedia` takes the types in `IMAGE_TYPES` and `VIDEO_TYPES` only, and the file's first bytes must show that type. Images are capped at `MAX_IMAGE_BYTES`, videos at `MAX_VIDEO_BYTES`.
+- The name loses its folders and extension, becomes lowercase ASCII letters, digits and dashes (at most 60 characters), and gets the type's extension (`Hero Shot.JPEG` → `hero-shot.jpg`). A taken name gets `-2`, `-3`…; files are created exclusively, so concurrent saves never overwrite each other.
+- `listMedia` finds every image and video under `public/` by extension. The width and height of PNG, JPEG, WebP, GIF and AVIF files come from their headers; SVGs and videos have none.
+- `rawFile` returns any readable project file up to `MAX_VIDEO_BYTES` with its Content-Type, for the server's `raw` route.
+- Writes passed an author (`agent` or `user`) are reported as theirs by the file watcher, like `writeFile`.
+- `saveAttachments` saves the images of a prompt as `.vermilion/attachments/<n>.<ext>`, numbered on from the highest number there and typed by their content; other files are skipped. `readAttachment` reads one back by that path only.
+
+## Packages
+
+`addPackages(dir, packages, { dev })` adds at most 8 registry packages, each a name with an optional version or tag (`PACKAGE_SPEC`: `gsap`, `motion@^12`, `@react-three/fiber@latest`). URLs, git and file specs and options are refused.
+
+- It runs `bun add [--dev] <packages>`. Bun runs no lifecycle scripts of dependencies it doesn't trust.
+- While it runs, the dev server is stopped and its state is `installing`, with the output in its log. Afterwards the server starts again if it was running or starting, or if a start was asked for meanwhile.
+- The new `package.json` is recorded as installed, so the next start doesn't install again.
+- It resolves with the version ranges `package.json` now has for the packages, and rejects with the last error line when `bun add` fails.
 
 ## Pages
 

@@ -79,6 +79,9 @@ test("a website project runs its dev server, previews in device frames, hot-relo
 	expect(tabletBox.width).toBeLessThan(desktopBox.width);
 	await page.getByRole("radio", { name: "Desktop" }).click();
 	await expect(frames).toHaveCount(1);
+	// Back to one frame: it loads the page again. Let it finish before editing, or the hot reload races its hydration.
+	await expect(desktop.getByRole("heading", { level: 1 })).toHaveText(project.name, { timeout: 60_000 });
+	await page.waitForLoadState("networkidle");
 
 	// The Code view: the project's structure and files, and an editor. Edit app/page.tsx: saved to disk, and the dev
 	// server hot-reloads the preview.

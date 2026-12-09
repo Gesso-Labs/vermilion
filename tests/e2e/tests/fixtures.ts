@@ -190,7 +190,9 @@ export const test = base.extend<StudioFixtures & StudioOptions>({
 	serverUrl: [process.env.E2E_SERVER_URL || "http://localhost:4317", { option: true }],
 	api: async ({ playwright, serverUrl, baseURL }, use, testInfo) => {
 		const origin = new URL(baseURL ?? "http://localhost:3100").origin;
-		const request = await playwright.request.newContext({ extraHTTPHeaders: { Origin: origin } });
+		// A fresh connection per call: long tests leave a kept-alive socket idle past the server's idle timeout, and the next
+		// call on it fails with ECONNRESET.
+		const request = await playwright.request.newContext({ extraHTTPHeaders: { Origin: origin, Connection: "close" } });
 		const api = new WorkspaceApi(request, serverUrl, `e2e-${testInfo.workerIndex}-${Date.now().toString(36)}`);
 		await use(api);
 		await api.cleanUp();

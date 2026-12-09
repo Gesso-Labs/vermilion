@@ -15,11 +15,12 @@
 		"@design-studio/agent-omp": "workspace:*",
 		"@design-studio/code-projects": "workspace:*",
 		"@design-studio/design-tools": "workspace:*",
+		"@design-studio/document": "workspace:*",
 		"@design-studio/protocol": "workspace:*",
 		"@design-studio/renderer": "workspace:*",
-		"zod": "^4.1.0",
-		"@design-studio/document": "workspace:*",
-		"@design-studio/workspace": "workspace:*"
+		"@design-studio/workspace": "workspace:*",
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"zod": "^4.1.0"
 	},
 	"devDependencies": {
 		"@design-studio/config": "workspace:*",

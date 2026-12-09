@@ -47,6 +47,29 @@ A web app is the same kind of real Next.js project, built to be used rather than
 | --------------------------------------------------------- | ---------------------------------------------------- |
 | ![CRM pipeline](docs/screenshots/apps/04-crm-preview.png) | ![Screens map](docs/screenshots/apps/03-screens.png) |
 
+## Images, video and motion
+
+Websites and web apps can carry real imagery. The agent finds real product photos on the web, generates images when your agent has an image model (otherwise it uses free stock photos), and saves them into the site as files it uses with `next/image`. Add your own images and videos with **Add media** or by dropping them onto the editor, then click **Use in the site**; images you attach to a prompt are saved for the agent too. It installs what it needs while the site keeps running (GSAP, Motion, React Three Fiber) and follows short guides for scroll-driven motion, 3D and art direction.
+
+|                                                                            |                                                                         |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| ![Blendy hero with real photos](docs/screenshots/media/02-blendy-hero.png) | ![A pinned scroll section](docs/screenshots/media/03-blendy-scroll.png) |
+| ![Your media in the Code view](docs/screenshots/media/01-media.png)        |                                                                         |
+
+## Use it from Claude Code, Cursor or Codex
+
+Vermilion is also an MCP server, so the coding agent you already use can design and build in it, including on a Claude subscription. Connect once, for example in Claude Code:
+
+```sh
+claude mcp add --transport http vermilion http://localhost:4317/mcp
+```
+
+The agent gets the same tools as the built-in agents (create and open projects, design on the canvas, build websites and apps, screenshot and check its work), and you watch it work live in the studio: its own turn in the agent panel, files lighting up in the tree, the preview updating. **Agent settings → Use Vermilion from your coding agent** has the setup for Claude Code, Cursor, Codex and any stdio client; see [`packages/mcp-server`](packages/mcp-server) for details.
+
+|                                                                                      |                                                               |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| ![Claude Code working in a website](docs/screenshots/mcp/01-claude-code-working.png) | ![Setup in Agent settings](docs/screenshots/mcp/02-setup.png) |
+
 ## First run
 
 On first launch Vermilion sets you up in five steps: pick your agent, its model and effort, what you're making, your brand, then describe your first design. The preview on the right follows every choice.
@@ -185,7 +208,7 @@ packages/
 ├─ agent-omp/              omp adapter
 ├─ agent-claude/           Claude Agent adapter (Claude Agent SDK, your own API key)
 ├─ config/                 Shared tsconfig presets
-├─ mcp-server/             (planned) Design tools over MCP for Claude Code, Cursor, Codex
+├─ mcp-server/             Stdio bridge to the local server's MCP endpoint (Claude Code, Cursor, Codex)
 ├─ code-projects/          (planned) Real Next.js/React/Tailwind projects for websites and apps
 ├─ renderer/               (planned) Headless rendering: thumbnails, CI, exports
 ├─ exporters/              (planned) PDF, print (bleed, CMYK), React components

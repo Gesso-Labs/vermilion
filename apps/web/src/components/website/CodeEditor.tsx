@@ -3,10 +3,12 @@
 import type { Editor, LineHandle } from "codemirror";
 import { AnimatePresence, motion } from "motion/react";
 import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { ApiRequestError, readFile, writeFile } from "@/lib/api";
+import { ApiRequestError, rawFileUrl, readFile, writeFile } from "@/lib/api";
 import { errorMessage } from "../workspace/WorkspaceContext";
 import { modeFor } from "./languages";
 import { changedLines } from "./live";
+import { MediaViewer } from "./MediaViewer";
+import { type MediaKind, mediaKindOf } from "./media";
 
 export interface CodeEditorHandle {
 	/** Saves pending edits now (e.g. before leaving the page). */
@@ -24,8 +26,10 @@ interface CodeEditorProps {
 	ref: Ref<CodeEditorHandle>;
 	workspaceId: string;
 	projectId: string;
-	/** The file to edit; null: none chosen yet. */
+	/** The file to edit (or, for an image or video, to show); null: none chosen yet. */
 	path: string | null;
+	/** The open file's size on disk, when known (shown for images and videos). */
+	bytes: number | null;
 	/** The Code view is showing (CodeMirror measures itself again when it is shown). */
 	active: boolean;
 }
@@ -39,7 +43,9 @@ type Status =
 	| { kind: "saving" }
 	| { kind: "error"; message: string }
 	| { kind: "conflict" }
-	| { kind: "unavailable"; message: string };
+	| { kind: "unavailable"; message: string }
+	/** An image or video, shown instead of the editor; `version` reloads it after it changed on disk. */
+	| { kind: "media"; path: string; media: MediaKind; version: number };
 
 /** The open file as this tab last saw it on disk. */
 interface OpenFile {
@@ -102,7 +108,7 @@ function statusText(status: Status): string {
  * (optimistic concurrency with `baseUpdatedAt`); when the file changed on disk meanwhile (the agent, another editor)
  * the user chooses which version to keep. The project's dev server hot-reloads the preview.
  */
-export function CodeEditor({ ref, workspaceId, projectId, path, active }: CodeEditorProps) {
+export function CodeEditor({ ref, workspaceId, projectId, path, bytes, active }: CodeEditorProps) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const [cm, setCm] = useState<Editor | null>(null);
 	const [status, setStatus] = useState<Status>({ kind: "idle" });
@@ -197,6 +203,10 @@ export function CodeEditor({ ref, workspaceId, projectId, path, active }: CodeEd
 
 	const diskChanged = useCallback(
 		async (path: string) => {
+			if (mediaKindOf(path)) {
+				setStatus((s) => (s.kind === "media" && s.path === path ? { ...s, version: s.version + 1 } : s));
+				return;
+			}
 			if (saving.current) await saving.current;
 			const f = file.current;
 			if (!cm || !f || f.path !== path || f.editor !== cm || f.blocked) return;
@@ -315,14 +325,22 @@ export function CodeEditor({ ref, workspaceId, projectId, path, active }: CodeEd
 		};
 	}, [cm, save]);
 
-	// Another file: save this one first, then open it.
+	// Another file: save this one first, then open it (an image or video shows in the viewer instead).
 	useEffect(() => {
 		if (!cm) return;
 		if (!path) {
 			setStatus({ kind: "idle" });
 			return;
 		}
-		void save().then(() => load(path, false));
+		const media = mediaKindOf(path);
+		void save().then(() => {
+			if (!media) return load(path, false);
+			loadSeq.current++;
+			file.current = null;
+			cm.setOption("readOnly", "nocursor");
+			replaceText(cm, "", false);
+			setStatus({ kind: "media", path, media, version: 0 });
+		});
 	}, [cm, path, save, load]);
 
 	// Shown again: let CodeMirror measure itself (the window may have been resized meanwhile).
@@ -407,6 +425,15 @@ export function CodeEditor({ ref, workspaceId, projectId, path, active }: CodeEd
 			<div className="dock-body site-code-body" ref={hostRef}>
 				{(status.kind === "idle" || status.kind === "unavailable") && (
 					<p className="site-code-empty">{status.kind === "idle" ? "Choose a file in the tree to edit it." : status.message}</p>
+				)}
+				{status.kind === "media" && status.path === path && (
+					<MediaViewer
+						key={`${path}#${status.version}`}
+						src={`${rawFileUrl(workspaceId, projectId, path)}${status.version > 0 ? `&v=${status.version}` : ""}`}
+						kind={status.media}
+						path={path}
+						bytes={bytes}
+					/>
 				)}
 			</div>
 		</section>
