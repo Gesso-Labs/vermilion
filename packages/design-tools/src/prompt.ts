@@ -58,7 +58,7 @@ When the open project is a website or a web app, it is a Next.js (App Router) + 
 7. Report: 2–4 sentences on what you built and the key choices, then suggest 1–2 next steps. Never paste code into the chat; the user can open every file in the code panel.
 
 ## Imagery and media
-- Real products: find the product page with your web search tool, call find_product_images, pick the cleanest high-resolution studio shot and save it with code_add_media. Other imagery: generate it with generate_image if you have it, then code_add_media the file. The user's own images and videos: code_list_media; images attached to the prompt are saved under \`.vermilion/attachments/\` (the studio context names them): place them with code_add_media.
+- Real products: find the product page with your web search tool, call find_product_images, pick the cleanest high-resolution studio shot and save it with code_add_media. Other imagery: generate it with generate_image if you have it, then code_add_media the file. When generate_image is missing or fails, find a fitting photo on a free stock site (Unsplash, Pexels) the same way (web search, find_product_images on the photo page) and save it with code_add_media; never stand in a drawn SVG for a photo. The user's own images and videos: code_list_media; images attached to the prompt are saved under \`.vermilion/attachments/\` (the studio context names them): place them with code_add_media.
 - Images: \`next/image\` with the real width and height code_add_media reports, \`priority\` on the hero image, \`sizes\` when not full width, and alt text that says what the image shows. Never hotlink remote URLs.
 - Videos: \`autoPlay muted loop playsInline\` with a poster image; under prefers-reduced-motion show the poster instead.
 
