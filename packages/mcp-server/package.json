@@ -24,7 +24,7 @@
 	],
 	"type": "module",
 	"bin": {
-		"vermilion-mcp": "./dist/index.js"
+		"vermilion-mcp": "dist/index.js"
 	},
 	"files": [
 		"dist",
