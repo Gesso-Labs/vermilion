@@ -52,4 +52,4 @@ Not in Phase 2, on purpose:
 - **Untrusted input is validated.** Protocol messages, project files and agent tool arguments go through schemas.
 - **Local first.** Everything runs on your machine; credentials stay there.
 
-Ideas and feedback are welcome in [issues](https://github.com/el-noir/studio/issues).
+Ideas and feedback are welcome in [issues](https://github.com/Gesso-Labs/vermilion/issues).

@@ -13,6 +13,8 @@ import { errorMessage } from "./WorkspaceContext";
 interface NewDesignDialogProps {
 	/** Preselected choice: a format id, "custom", `website-<template>` or `app-<template>` (Home shortcuts); else the first format. */
 	formatId: string | null;
+	/** Prefilled first prompt (websites and web apps), e.g. from a showcase project. */
+	prompt?: string;
 	onCreate(body: CreateProject): Promise<Project>;
 	onClose(): void;
 }
@@ -63,7 +65,7 @@ function verticalNeighbour(radios: HTMLElement[], index: number, down: boolean):
 }
 
 /** "New design": a category list, visual format and website template cards, and a name. Creates the project and opens it. */
-export function NewDesignDialog({ formatId: initial, onCreate, onClose }: NewDesignDialogProps) {
+export function NewDesignDialog({ formatId: initial, prompt: initialPrompt = "", onCreate, onClose }: NewDesignDialogProps) {
 	const nameId = useId();
 	const formatsId = useId();
 	const widthId = useId();
@@ -73,7 +75,7 @@ export function NewDesignDialog({ formatId: initial, onCreate, onClose }: NewDes
 	const [section, setSection] = useState(() => sectionOf(choice).id);
 	const [custom, setCustom] = useState({ width: "1080", height: "1080" });
 	const [name, setName] = useState("");
-	const [prompt, setPrompt] = useState("");
+	const [prompt, setPrompt] = useState(initialPrompt);
 	const promptId = useId();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);

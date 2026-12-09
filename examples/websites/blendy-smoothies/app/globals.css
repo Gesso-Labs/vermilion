@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: var(--font-display), Impact, sans-serif;
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --color-berry: #e11d48;
+  --color-deep: #3a0a16;
+  --color-blush: #fff1f3;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

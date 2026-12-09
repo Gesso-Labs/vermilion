@@ -27,7 +27,10 @@ body:
         - Canvas / editing
         - Layers or properties panel
         - Code panel
+        - Workspaces and projects (Home, All projects, saving)
+        - Websites (preview, dev server, pages, files)
         - Design agent
+        - Agent setup (omp, Claude Agent, API key)
         - Import / export / files
         - Setup / install
         - Other
