@@ -127,7 +127,7 @@ function WorkspaceSwitcher() {
 
 type StatusState = { kind: "loading" } | { kind: "offline" } | { kind: "ok"; status: ServerStatus };
 
-/** The agent the local server runs (dot, name, model), refreshed every 10 s while the page is visible. */
+/** A notice at the foot of the sidebar when the local server is offline or no agent is set up; nothing when all is well. */
 function AgentStatus() {
 	const [state, setState] = useState<StatusState>({ kind: "loading" });
 
@@ -157,21 +157,11 @@ function AgentStatus() {
 		};
 	}, []);
 
-	let dot: string;
-	let name: string;
-	let detail: string;
-	let tooltip: string;
-	if (state.kind === "loading") {
-		[dot, name, detail, tooltip] = ["connecting", "Agent", "Connecting…", "Connecting to Vermilion's local server"];
-	} else if (state.kind === "offline") {
-		[dot, name, detail, tooltip] = ["offline", "Server offline", "", "Start Vermilion's local server: bun run dev"];
-	} else if (!state.status.agent) {
-		[dot, name, detail, tooltip] = ["idle", "No agent", "Set up in a project", "Choose an agent in a project's agent settings"];
-	} else {
-		const { agent, model, busy, harness } = state.status;
-		[dot, name, detail] = [busy ? "busy" : "online", agent.name, model ?? ""];
-		tooltip = [harness || agent.name, model, busy ? "working" : "ready"].filter(Boolean).join(" · ");
-	}
+	if (state.kind === "loading" || (state.kind === "ok" && state.status.agent)) return null;
+	const [dot, name, detail, tooltip] =
+		state.kind === "offline"
+			? ["offline", "Server offline", "", "Start Vermilion's local server: bun run dev"]
+			: ["idle", "No agent", "Set up in a project", "Choose an agent in a project's agent settings"];
 
 	return (
 		<div className="ws-status" data-state={dot} title={tooltip} data-testid="agent-status">

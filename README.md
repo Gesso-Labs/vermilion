@@ -92,12 +92,12 @@ Each site below was built by Vermilion's agent in a website project: it wrote th
 
 [![MONS: unmask trail, parallax and spec cards](docs/showcase/mons.gif)](apps/web/public/showcase/mons.mp4)
 
-Claude Opus 5.5 · thinking high · 54 tool calls · 15 min · $3.85 · [source](examples/websites/mons)
+[Source](examples/websites/mons)
 
-| Blendy: smoothie brand with a pinned scroll story                                                                           | Vermilion's own landing page                                                                                |
-| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [![Blendy](docs/showcase/blendy.gif)](apps/web/public/showcase/blendy.mp4)                                                  | [![Vermilion landing](docs/showcase/vermilion-landing.gif)](apps/web/public/showcase/vermilion-landing.mp4) |
-| Claude Sonnet 5.5 · thinking medium · 85 tool calls over two prompts · $0.69 · [source](examples/websites/blendy-smoothies) | Claude Sonnet 5.5 · thinking medium · 39 tool calls · 2 min · [source](examples/websites/vermilion-landing) |
+| Blendy: smoothie brand with a pinned scroll story                          | Vermilion's own landing page                                                                                |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [![Blendy](docs/showcase/blendy.gif)](apps/web/public/showcase/blendy.mp4) | [![Vermilion landing](docs/showcase/vermilion-landing.gif)](apps/web/public/showcase/vermilion-landing.mp4) |
+| [Source](examples/websites/blendy-smoothies)                               | [Source](examples/websites/vermilion-landing)                                                               |
 
 ### Ads on the canvas
 
@@ -106,22 +106,18 @@ Each design below was generated from a single prompt. The agent found the real p
 | Nike React Gato (1080×1350 feed)                               | adidas Samba OG (1080×1080 feed)                               |
 | -------------------------------------------------------------- | -------------------------------------------------------------- |
 | ![Nike React Gato ad](docs/screenshots/01-nike-react-gato.png) | ![adidas Samba OG ad](docs/screenshots/02-adidas-samba-og.png) |
-| Claude Opus 5.5 · thinking high · 64 tool calls · $1.56        | Claude Opus 5.5 · thinking high · 36 tool calls · $1.29        |
 
 | The North Face 1996 Retro Nuptse (1080×1920 Story)                          | New Balance 990v6 (1080×1350 feed)                                 |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | ![The North Face Nuptse Story ad](docs/screenshots/03-tnf-nuptse-story.png) | ![New Balance 990v6 ad](docs/screenshots/04-new-balance-990v6.png) |
-| Claude Opus 5.5 · thinking high · 36 tool calls · $1.12                     | Claude Opus 5.5 · thinking high · 29 tool calls · $0.61            |
 
 | Salomon XT-6 (1080×1350 feed)                                           | Air Jordan 1 High OG "Chicago" (1080×1920 Story)                                   |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | ![Salomon XT-6 topographic poster](docs/screenshots/05-salomon-xt6.png) | ![Air Jordan 1 museum exhibit Story](docs/screenshots/06-air-jordan-1-exhibit.png) |
-| Claude Opus 5.5 · thinking high · 78 tool calls · $4.02                 | Claude Opus 5.5 · thinking high · 56 tool calls · $1.88                            |
 
-| Arc'teryx "The Whole Kit" bundle (1080×1350 feed)                                                                                |
-| -------------------------------------------------------------------------------------------------------------------------------- |
-| ![Arc'teryx complete-the-kit bundle ad](docs/screenshots/07-arcteryx-kit.png)                                                    |
-| Claude Opus 5.5 · thinking high · 35 tool calls · $1.05 · three real product photos, prices checked against Arc'teryx US and REI |
+| Arc'teryx "The Whole Kit" bundle (1080×1350 feed)                             |
+| ----------------------------------------------------------------------------- |
+| ![Arc'teryx complete-the-kit bundle ad](docs/screenshots/07-arcteryx-kit.png) |
 
 <details>
 <summary>Prompts</summary>
