@@ -791,38 +791,6 @@
 .sc-card:hover .sc-play {
 	border-color: var(--gray-8);
 }
-/* Model and run numbers, revealed on hover and keyboard focus. */
-.sc-chip {
-	position: absolute;
-	bottom: var(--space-2);
-	left: var(--space-2);
-	max-width: calc(100% - 2 * var(--space-2));
-	padding: 2px var(--space-2);
-	overflow: hidden;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-sm);
-	background: var(--panel);
-	color: var(--muted);
-	font: 500 11px / 16px var(--font-ui);
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	opacity: 0;
-	transform: translateY(4px);
-	transition:
-		opacity var(--dur-2) var(--ease-out),
-		transform var(--dur-2) var(--ease-out);
-}
-.sc-card:hover .sc-chip,
-.sc-card:focus-visible .sc-chip {
-	opacity: 1;
-	transform: none;
-}
-@media (hover: none) {
-	.sc-chip {
-		opacity: 1;
-		transform: none;
-	}
-}
 .sc-meta {
 	display: flex;
 	flex-direction: column;
@@ -919,23 +887,6 @@
 	border-left: 2px solid var(--border-strong);
 	color: var(--text);
 	font: 400 13px / 20px var(--font-ui);
-}
-.sc-stats {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	gap: var(--space-1) var(--space-4);
-	margin: 0;
-	font: 400 12px / 18px var(--font-ui);
-}
-.sc-stat {
-	display: contents;
-}
-.sc-stat dt {
-	color: var(--faint);
-}
-.sc-stat dd {
-	margin: 0;
-	color: var(--text);
 }
 .sc-actions {
 	display: flex;
@@ -1523,8 +1474,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.vx-card:hover .vx-art,
-	.sc-card:hover .sc-frame,
-	.sc-chip {
+	.sc-card:hover .sc-frame {
 		transform: none;
 	}
 }
