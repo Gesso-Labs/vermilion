@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { SHOWCASE, type ShowcaseEntry, statLine, statRows } from "@/lib/showcase";
+import { SHOWCASE, type ShowcaseEntry } from "@/lib/showcase";
 import { CloseIcon, ExternalLinkIcon, PlayIcon } from "../ui/icons";
 import { focusOnMount, useModal } from "../ui/modal";
 import { websiteChoiceId } from "./NewDesignDialog";
@@ -201,9 +201,6 @@ function ShowcaseCard({ entry, reduce, paused, mediaRef, onOpen }: CardProps) {
 						<PlayIcon size={16} />
 					</span>
 				)}
-				<span className="sc-chip" aria-hidden="true">
-					{statLine(entry)}
-				</span>
 			</span>
 			<span className="sc-meta">
 				<span className="sc-head">
@@ -305,8 +302,6 @@ function ShowcaseDialog({ entry, startAt, frame, reduce, closing, origin, onClos
 		Promise.all(animate("out").map((a) => a.finished)).then(onClosed, onClosed);
 	}, [closing, animate, origin, onClosed]);
 
-	const rows = statRows(entry);
-
 	return (
 		<div className="vm-dialog-layer sc-layer" data-closing={closing ? "" : undefined}>
 			<button
@@ -370,14 +365,6 @@ function ShowcaseDialog({ entry, startAt, frame, reduce, closing, origin, onClos
 						<h3 className="ws-group-label">{entry.ask.label}</h3>
 						<p className="sc-ask">{entry.ask.text}</p>
 					</section>
-					<dl className="sc-stats">
-						{rows.map((r) => (
-							<div key={r.label} className="sc-stat">
-								<dt>{r.label}</dt>
-								<dd>{r.value}</dd>
-							</div>
-						))}
-					</dl>
 					<div className="sc-actions">
 						<a className="vm-btn" href={entry.source} target="_blank" rel="noreferrer">
 							<ExternalLinkIcon size={14} />
