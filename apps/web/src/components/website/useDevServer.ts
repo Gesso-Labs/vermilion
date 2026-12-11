@@ -18,12 +18,25 @@ export interface DevServerView {
 	applyState(event: DevEvent): void;
 	/** A live `log` event: new output lines. */
 	appendLog(lines: readonly string[]): void;
+	/** The preview ran before in this tab (or went back to installing): the stage says "Restarting the preview". */
+	restarting: boolean;
 }
 
 /** Lines kept for the log drawer (the server's own ring buffer holds 200). */
 const LOG_LINES = 400;
 
 const busy = (server: DevServer | null) => server?.state === "installing" || server?.state === "starting";
+
+/**
+ * The log to keep when the dev server moves to `next`: a new start (or a step back to installing, when packages are
+ * added) begins a new log, so the stage never shows the output of an earlier start under the current step.
+ */
+export function logAfter(server: DevServer, next: DevServer["state"]): string[] {
+	if (next === server.state) return server.log;
+	if (next === "installing") return [];
+	if (next === "starting" && !busy(server)) return [];
+	return server.log;
+}
 
 /**
  * The project's dev server: started when the editor opens (the local server installs dependencies first if needed).
@@ -58,7 +71,7 @@ export function useDevServer(workspaceId: string, projectId: string, watchLog: b
 		async (action: () => Promise<DevServer>) => {
 			setPending(true);
 			setRequestError(null);
-			setServer((s) => (s ? { ...s, state: "starting", url: null, error: null } : s));
+			setServer((s) => (s ? { ...s, state: "starting", url: null, error: null, log: logAfter(s, "starting") } : s));
 			try {
 				const next = await action();
 				// Keep the log lines that streamed in meanwhile when the answer has fewer.
@@ -116,13 +129,22 @@ export function useDevServer(workspaceId: string, projectId: string, watchLog: b
 	}, [polling, fast, refresh]);
 
 	const applyState = useCallback((event: DevEvent) => {
-		setServer((s) => ({ state: event.state, url: event.url, error: event.error, log: s?.log ?? [] }));
+		setServer((s) => ({ state: event.state, url: event.url, error: event.error, log: s ? logAfter(s, event.state) : [] }));
 	}, []);
 	const appendLog = useCallback((lines: readonly string[]) => {
 		if (lines.length === 0) return;
 		setServer((s) => (s ? { ...s, log: [...s.log, ...lines].slice(-LOG_LINES) } : s));
 	}, []);
 
+	// Once the preview ran (or a start went back to installing), a new start is a restart.
+	const [restarting, setRestarting] = useState(false);
+	const state = server?.state;
+	const previous = useRef(state);
+	useEffect(() => {
+		if (state === "running" || (state === "installing" && previous.current === "starting")) setRestarting(true);
+		previous.current = state;
+	}, [state]);
+
 	const healthy = server?.state === "running" || busy(server) || pending;
-	return { server, requestError: healthy ? null : requestError, start, restart, applyState, appendLog };
+	return { server, requestError: healthy ? null : requestError, start, restart, applyState, appendLog, restarting };
 }

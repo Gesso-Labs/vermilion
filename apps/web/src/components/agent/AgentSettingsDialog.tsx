@@ -5,6 +5,9 @@ import { motion, useIsPresent } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CloseIcon } from "../ui/icons";
 import { focusOnMount, useModal } from "../ui/modal";
+import { PublishSettings } from "../website/PublishSettings";
+import { PreviewBrowser } from "../workspace/PreviewBrowser";
+import { useServerStatus } from "../workspace/useServerStatus";
 import { AgentPicker } from "./AgentPicker";
 import { defaultAgentId, shortModelName } from "./agentModel";
 import { McpSetup } from "./McpSetup";
@@ -29,6 +32,7 @@ export function AgentSettingsDialog({ studio, snapshot, onClose, onRunSetup }: P
 	const modelId = useId();
 	const effortId = useId();
 	const mcpId = useId();
+	const publishId = useId();
 	const [selectedId, setSelectedId] = useState<string | null>(() => defaultAgentId(snapshot));
 
 	// Agents arrive after connecting; follow the running agent when it changes (e.g. after "Switch to").
@@ -130,6 +134,13 @@ export function AgentSettingsDialog({ studio, snapshot, onClose, onRunSetup }: P
 						</h3>
 						<McpSetup snapshot={snapshot} />
 					</section>
+					<section className="vm-section" aria-labelledby={publishId}>
+						<h3 id={publishId} className="vm-section-title">
+							Publishing
+						</h3>
+						<PublishSettings />
+					</section>
+					<PreviewBrowserSection />
 				</div>
 				<footer className="vm-dialog-foot">
 					{onRunSetup ? (
@@ -145,5 +156,20 @@ export function AgentSettingsDialog({ studio, snapshot, onClose, onRunSetup }: P
 				</footer>
 			</motion.div>
 		</motion.div>
+	);
+}
+
+/** "Preview browser": whether the agent can take screenshots of the sites it builds, with "Install now" when it can't. */
+function PreviewBrowserSection() {
+	const titleId = useId();
+	const { state, refresh } = useServerStatus();
+	if (state.kind !== "ok") return null;
+	return (
+		<section className="vm-section" aria-labelledby={titleId} data-testid="settings-preview-browser">
+			<h3 id={titleId} className="vm-section-title">
+				Preview browser
+			</h3>
+			<PreviewBrowser renderer={state.status.renderer} onChange={refresh} variant="row" />
+		</section>
 	);
 }

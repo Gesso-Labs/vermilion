@@ -6,9 +6,11 @@
 import type { AgentTool } from "@design-studio/agent-core";
 import { MAX_PACKAGES, PACKAGE_SPEC } from "@design-studio/code-projects";
 import { z } from "zod";
+import { SKILL_CATEGORIES } from "./skill-meta.ts";
 
 const path = z.string().min(1).max(400).describe('File path relative to the project root, e.g. "app/page.tsx" or "components/Hero.tsx".');
 const route = z.string().max(400).regex(/^\//, "Routes start with /");
+const skillId = z.string().min(1).max(48).describe('A skill id from skill_list, e.g. "pinned-scroll-story".');
 
 export const SCREENSHOT_WIDTHS = { min: 320, max: 2560, count: 4, default: [1440, 390] } as const;
 export const READ_LIMIT = 2000;
@@ -60,6 +62,24 @@ export const CODE_TOOL_INPUTS = {
 			.max(MAX_PACKAGES)
 			.describe('npm packages, optionally with a version: ["motion"], ["gsap", "@gsap/react"], ["three", "@react-three/fiber@^9"].'),
 		dev: z.boolean().optional().describe("Add them as devDependencies, e.g. @types/three (default false)."),
+	}),
+	skill_list: z.object({
+		category: z.enum(SKILL_CATEGORIES).optional().describe("Only this category."),
+		query: z.string().max(100).optional().describe('Words every result must match, e.g. "pinned product" or "carousel".'),
+	}),
+	skill_read: z.object({ id: skillId }),
+	skill_add: z.object({
+		id: skillId,
+		files: z
+			.array(z.string().min(1).max(100))
+			.min(1)
+			.max(20)
+			.optional()
+			.describe("Only these reference files, by name (default: all of the skill's files)."),
+		overwrite: z
+			.boolean()
+			.optional()
+			.describe("Replace files of the same name that already differ in the project (default false: they are kept)."),
 	}),
 } as const;
 
@@ -139,5 +159,26 @@ export const CODE_TOOLS: AgentTool[] = [
 		label: "Add packages",
 		description: `Add npm packages to the project (bun add; at most ${MAX_PACKAGES} at a time). The dev server stops while they install and restarts afterwards. Returns the versions now in package.json.`,
 		input: CODE_TOOL_INPUTS.code_add_package,
+	},
+	{
+		name: "skill_list",
+		label: "List skills",
+		description:
+			"List the skill library: tested motion, scroll, 3D and media components (smooth scroll, pinned scroll stories, split text, marquees, carousels, WebGL reveals, a 3D product stage…) and art-direction guides, as a compact index of ids, one-line summaries and packages. Check it before writing motion, scroll or 3D code.",
+		input: CODE_TOOL_INPUTS.skill_list,
+	},
+	{
+		name: "skill_read",
+		label: "Read skill",
+		description:
+			"Read one skill: when to use it, how it works, the pitfalls in Next.js App Router and React 19, how to adapt it, and its reference code. Read a skill before adding or adapting it; art-direction skills are guides to read before designing.",
+		input: CODE_TOOL_INPUTS.skill_read,
+	},
+	{
+		name: "skill_add",
+		label: "Add skill",
+		description:
+			"Copy a skill's reference components into the project (components/motion/ unless the skill says otherwise) and install the packages it needs that the project doesn't have yet. Returns the files written and how to import and use them. Then adapt the copies to the site: they are the project's own code.",
+		input: CODE_TOOL_INPUTS.skill_add,
 	},
 ];

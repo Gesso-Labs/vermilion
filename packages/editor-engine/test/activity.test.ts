@@ -4,8 +4,10 @@ import {
 	activitySummary,
 	changedFiles,
 	designEdits,
+	formatClock,
 	formatDuration,
-	lastLine,
+	latestSentence,
+	openFailures,
 	type StepInfo,
 	stepArg,
 	stepVerb,
@@ -31,7 +33,12 @@ describe("activitySummary", () => {
 
 	test("singular units, running steps and failures", () => {
 		expect(activitySummary([read("a.ts", "running")])).toBe("Read 1 file");
-		expect(activitySummary([edit("a.ts", "error"), edit("b.ts")])).toBe("Edited 2 files · 1 failed");
+		expect(activitySummary([edit("a.ts", "error"), edit("b.ts")])).toBe("Edited 2 files");
+	});
+
+	test("openFailures keeps failures that no retry of the same call superseded", () => {
+		const failedB = edit("b.ts", "error");
+		expect(openFailures([edit("a.ts", "error"), failedB, edit("a.ts"), read("c.ts")])).toEqual([failedB]);
 	});
 
 	test("counts calls when there is no argument to tell them apart", () => {
@@ -112,13 +119,18 @@ describe("durations and thinking", () => {
 		expect(thinkingLabel(false, 2000, "ignored when timed")).toBe("Thought for 2 s");
 	});
 
-	test("lastLine previews the newest sentence of streamed thinking", () => {
-		expect(lastLine("First idea.\n\n  Then   the hero \n\n")).toBe("Then the hero");
-		expect(lastLine("The hero needs work. Its headline is too small at 390 px, so I'll scale it")).toBe(
-			"Its headline is too small at 390 px, so I'll scale it",
-		);
-		expect(lastLine("Make the padding 1.5 rem. Then check")).toBe("Make the padding 1.5 rem. Then check");
-		expect(lastLine("")).toBe("");
-		expect(lastLine("abcdefghij", 5)).toBe("abcde");
+	test("formatClock", () => {
+		expect(formatClock(42_400)).toBe("0:42");
+		expect(formatClock(252_000)).toBe("4:12");
+		expect(formatClock(3_723_000)).toBe("1:02:03");
+	});
+
+	test("latestSentence shows the newest finished sentence and never cuts mid-word", () => {
+		expect(latestSentence("First idea.\n\n  Then   the hero \n\n")).toBe("First idea.");
+		expect(latestSentence("The hero needs work. Its headline is too small at 390 px.")).toBe("Its headline is too small at 390 px.");
+		expect(latestSentence("Still writing the intro and asset prep: I'm sna")).toBe("Still writing the intro and asset prep:");
+		expect(latestSentence("Still writing the intro and I'm sna")).toBe("Still writing the intro and I'm…");
+		expect(latestSentence("")).toBe("");
+		expect(latestSentence("alpha beta gamma delta.", 12)).toBe("alpha beta…");
 	});
 });

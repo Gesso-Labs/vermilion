@@ -118,8 +118,8 @@ describe("ServerMessage", () => {
 		transcript: [],
 	};
 
-	test("is protocol version 5", () => {
-		expect(PROTOCOL_VERSION).toBe(5);
+	test("is protocol version 6", () => {
+		expect(PROTOCOL_VERSION).toBe(6);
 	});
 
 	test("accepts a state without a running agent", () => {

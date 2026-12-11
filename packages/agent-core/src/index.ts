@@ -29,6 +29,11 @@ export type AgentEvent =
 	| { type: "thinking_delta"; delta: string }
 	| { type: "assistant_end" }
 	| { type: "tool_start"; id: string; name: string; args: unknown; intent?: string }
+	/**
+	 * The model is still writing this tool call (its arguments stream in); repeated as it grows, then `tool_start`.
+	 * `args` are the arguments so far (compacted), `lines` the line count of the longest text argument.
+	 */
+	| { type: "tool_draft"; id: string; name: string; args: unknown; lines: number }
 	| { type: "tool_end"; id: string; name: string; isError: boolean; text: string; images: ImageData[] }
 	| { type: "notice"; text: string }
 	| { type: "error"; message: string }
@@ -81,6 +86,11 @@ export interface SessionOptions {
 	systemPrompt: string;
 	/** An empty working directory for the session, so no project context leaks into the agent. */
 	workDir: string;
+	/**
+	 * Where this conversation is kept across server restarts (the project's `.vermilion/chat` folder): the adapter
+	 * stores the session there and resumes it, so the model keeps its context. Without it the session lives in memory.
+	 */
+	chatDir?: string;
 	/** The user's saved secrets. */
 	context: ProviderContext;
 	/** Model selector (adapter-specific pattern or id). */
@@ -134,5 +144,21 @@ export function compactArgs(args: unknown): unknown {
 export function summarizeOutput(text: string, images: ImageData[]): { text: string; images: ImageData[] } {
 	return { text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text, images: images.slice(0, 4) };
 }
+
+/** Lines of the longest string in a tool call's arguments (the file being written), for "Writing Hero.tsx · 214 lines". */
+export function draftLines(args: unknown): number {
+	let most = 0;
+	const visit = (v: unknown): void => {
+		if (typeof v === "string") {
+			if (v.length) most = Math.max(most, v.split("\n").length);
+		} else if (Array.isArray(v)) v.forEach(visit);
+		else if (v && typeof v === "object") Object.values(v).forEach(visit);
+	};
+	visit(args);
+	return most;
+}
+
+/** How often an adapter forwards a growing tool call (`tool_draft`). */
+export const DRAFT_INTERVAL_MS = 250;
 
 export const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));

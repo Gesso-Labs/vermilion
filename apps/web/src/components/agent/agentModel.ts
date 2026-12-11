@@ -81,8 +81,11 @@ export function agentStatus(info: AgentInfo): AgentStatus {
 
 export function agentStatusText(info: AgentInfo): string {
 	switch (agentStatus(info)) {
-		case "ready":
-			return info.detail ? `Ready · ${info.detail}` : "Ready";
+		case "ready": {
+			// "19.4.9 from C:\Users\…": the version only (the card's tooltip has the whole detail).
+			const version = info.detail.split(" from ")[0]?.trim();
+			return version ? `Ready · ${version}` : "Ready";
+		}
 		case "needs-key":
 			return "Needs an API key";
 		case "key-rejected":

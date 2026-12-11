@@ -4,6 +4,7 @@
  *   serve        spawns a child process that serves HTTP on the port (like `bun x next` → node), then waits
  *   crash        prints an error and exits at once
  *   crash-later  serves, then exits with an error a moment after the first request
+ *   taken-once   the first time (no "taken" file yet) fails like a port already in use, then serves
  *   child        (internal) the serving child
  * While serving, `POST /print` prints each line of the body (lines starting with "!" go to stderr), standing in for
  * the compiler's output.
@@ -29,6 +30,12 @@ function serve() {
 	console.log(`ready on ${port}`);
 }
 
+if (mode === "taken-once" && !(await Bun.file("taken").exists())) {
+	await Bun.write("taken", String(port));
+	console.error(`Error: listen EADDRINUSE: address already in use 127.0.0.1:${port}`);
+	process.exit(1);
+}
+
 if (mode === "crash") {
 	console.error("Error: Cannot find module 'next'");
 	process.exit(3);
@@ -46,7 +53,7 @@ if (mode === "crash") {
 	});
 } else if (mode === "child") {
 	serve();
-} else {
+} else if (mode === "taken-once" || mode === "serve") {
 	const child = Bun.spawn([process.execPath, import.meta.path, String(port), "child"], { stdout: "inherit", stderr: "inherit" });
 	console.log(`started child ${child.pid}`);
 	await child.exited;

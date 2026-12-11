@@ -1,8 +1,9 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useMemo } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { VermilionMark } from "../brand/VermilionMark";
 import { CloseIcon } from "../ui/icons";
 import { CommandPalette, type PaletteAction, useCommandPaletteShortcut } from "./CommandPalette";
 import { ConfirmDeleteDialog, NameDialog } from "./NameDialog";
@@ -47,10 +48,30 @@ function ShellFrame({ children }: { children: ReactNode }) {
 	else if (load.state === "loading") content = <div className="ws-page" aria-busy="true" />;
 	else content = children;
 
+	// Phones: the sidebar is a drawer behind a menu button; it closes on navigation.
+	const [navOpen, setNavOpen] = useState(false);
+	const pathname = usePathname();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `pathname` is the trigger (a page change closes it).
+	useEffect(() => setNavOpen(false), [pathname]);
+
 	return (
 		<>
-			<div className="ws-shell ui">
+			<div className="ws-shell ui" data-nav-open={navOpen ? "" : undefined}>
+				<header className="ws-mobilebar">
+					<button
+						type="button"
+						className="vm-icon-btn ws-menu-btn"
+						aria-label={navOpen ? "Close the menu" : "Open the menu"}
+						aria-expanded={navOpen}
+						onClick={() => setNavOpen((v) => !v)}
+					>
+						<span className="ws-menu-icon" aria-hidden="true" />
+					</button>
+					<VermilionMark className="brand-mark" size={18} tone="mono" />
+					<span className="ws-mobilebar-name">Vermilion</span>
+				</header>
 				<Sidebar />
+				<button type="button" className="ws-scrim" aria-label="Close the menu" tabIndex={-1} onClick={() => setNavOpen(false)} />
 				<main className="ws-main">{content}</main>
 			</div>
 			<ShellLayers />

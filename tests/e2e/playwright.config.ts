@@ -13,6 +13,8 @@ const SERVER_PORT = Number(process.env.E2E_SERVER_PORT || 4410);
 const ownServer = !process.env.E2E_SERVER_URL;
 process.env.E2E_SERVER_URL ||= `http://localhost:${SERVER_PORT}`;
 const serverHome = path.join(tmpdir(), "vermilion-e2e");
+// The test server publishes to a fake Vercel API (packages/deploy/scripts/fake-vercel.ts) on this port.
+const FAKE_VERCEL_PORT = Number(process.env.E2E_FAKE_VERCEL_PORT || 4411);
 
 export default defineConfig({
 	testDir: "./tests",
@@ -56,9 +58,19 @@ export default defineConfig({
 							AGENT_PORT: String(SERVER_PORT),
 							VERMILION_HOME: path.join(serverHome, "home"),
 							VERMILION_CONFIG: path.join(serverHome, "config.json"),
+							VERCEL_API_URL: `http://localhost:${FAKE_VERCEL_PORT}`,
 						},
 						reuseExistingServer: !process.env.CI,
 						timeout: 60_000,
+						stdout: "ignore" as const,
+						stderr: "pipe" as const,
+					},
+					{
+						command: `bun scripts/fake-vercel.ts --port ${FAKE_VERCEL_PORT}`,
+						cwd: "../../packages/deploy",
+						url: `http://localhost:${FAKE_VERCEL_PORT}/health`,
+						reuseExistingServer: !process.env.CI,
+						timeout: 30_000,
 						stdout: "ignore" as const,
 						stderr: "pipe" as const,
 					},

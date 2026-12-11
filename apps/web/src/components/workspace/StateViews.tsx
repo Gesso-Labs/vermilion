@@ -1,22 +1,54 @@
 "use client";
 
-import { useState } from "react";
-import { serverUrl } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { getStatus, serverUrl } from "@/lib/api";
 import { CommandLine } from "../ui/CopyButton";
 import "../agent/agent.css";
 import "./workspace.css";
 
-/** The local server can't be reached: how to start it, and a retry. */
-export function OfflineState({ onRetry }: { onRetry(): Promise<void> }) {
+/** While the local server is offline it is asked again this often; the page comes back by itself once it answers. */
+const OFFLINE_RETRY_MS = 2000;
+
+/**
+ * The local server can't be reached: the page waits for it (asking every 2 s) and comes back on its own; meanwhile it
+ * says how to start it. `homeLink`: inside a project, a way back to Home.
+ */
+export function OfflineState({ onRetry, homeLink = false }: { onRetry(): Promise<void>; homeLink?: boolean }) {
 	const [retrying, setRetrying] = useState(false);
+	const retry = useRef(onRetry);
+	retry.current = onRetry;
+
+	useEffect(() => {
+		let alive = true;
+		let timer: number | undefined;
+		const check = async () => {
+			try {
+				await getStatus();
+			} catch {
+				if (alive) timer = window.setTimeout(() => void check(), OFFLINE_RETRY_MS);
+				return;
+			}
+			if (alive) await retry.current();
+		};
+		timer = window.setTimeout(() => void check(), OFFLINE_RETRY_MS);
+		return () => {
+			alive = false;
+			window.clearTimeout(timer);
+		};
+	}, []);
+
 	return (
 		<section className="ws-state" data-testid="offline-state" aria-labelledby="ws-offline-title">
+			<p className="ws-state-waiting" role="status">
+				<span className="ws-building-spinner" aria-hidden="true" />
+				Waiting for the local server…
+			</p>
 			<h1 id="ws-offline-title" className="ws-state-title">
-				Start Vermilion&apos;s local server
+				Vermilion&apos;s local server isn&apos;t running
 			</h1>
 			<p className="ws-state-body">
-				Your workspaces and projects live in folders on this computer. The studio reads and saves them through the local server at{" "}
-				<code>{serverUrl()}</code>, which isn&apos;t running. Start it from the repository root:
+				Your projects live in folders on this computer, and the studio opens them through a small server on it (<code>{serverUrl()}</code>).
+				Start it and this page comes back by itself. From the Vermilion folder, run:
 			</p>
 			<CommandLine command="bun run dev" />
 			<div className="ws-state-actions">
@@ -29,8 +61,13 @@ export function OfflineState({ onRetry }: { onRetry(): Promise<void> }) {
 						onRetry().finally(() => setRetrying(false));
 					}}
 				>
-					{retrying ? "Retrying…" : "Retry"}
+					{retrying ? "Checking…" : "Check now"}
 				</button>
+				{homeLink && (
+					<a className="vm-btn" href="/">
+						Go to Home
+					</a>
+				)}
 			</div>
 		</section>
 	);

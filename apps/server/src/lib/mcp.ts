@@ -13,10 +13,10 @@
  * must come from an allowed studio origin, and the Host header must name the loopback, against DNS rebinding.
  */
 import { errorText, type ToolExecutor } from "@design-studio/agent-core";
-import { CODE_TOOLS, DESIGN_SYSTEM_PROMPT, DESIGN_TOOLS, systemPromptFor } from "@design-studio/design-tools";
+import { CODE_TOOLS, DESIGN_SYSTEM_PROMPT, DESIGN_TOOLS, libraryContext, systemPromptFor } from "@design-studio/design-tools";
 import type { OpenProject, StudioCall } from "@design-studio/design-tools/server";
 import { EXTERNAL_TEXT_LIMIT, type ServerMessage, type ToolOutput } from "@design-studio/protocol";
-import { AppTemplate, CreateProject, type Project, WebsiteTemplate } from "@design-studio/workspace";
+import { AppTemplate, CreateProject, isCodeProjectType, type Project, WebsiteTemplate } from "@design-studio/workspace";
 import type { WorkspaceStore } from "@design-studio/workspace/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -44,6 +44,8 @@ export interface McpEndpointOptions<Client> {
 	studioUrl(): string;
 	isAllowedOrigin(origin: string): boolean;
 	version: string;
+	/** Whether the agent uses the skill library on its own (the studio's setting; default true). */
+	useLibrary?(): boolean;
 	log(line: string): void;
 	/** A session without requests or an open stream for this long counts as gone (`external_session` disconnected). */
 	idleMs?: number;
@@ -266,6 +268,7 @@ export function createMcpEndpoint<Client>(options: McpEndpointOptions<Client>): 
 			`# Vermilion guide: the ${project.type} project "${project.name}"`,
 			`This session's open project is ${ref.workspaceId}/${ref.projectId} (a ${project.type} project); the user watches at ${projectUrl(ref)}.`,
 			...notes,
+			...(isCodeProjectType(project.type) ? [`- ${libraryContext(options.useLibrary?.() ?? true)}`] : []),
 			"",
 			systemPromptFor(project.type),
 		].join("\n");

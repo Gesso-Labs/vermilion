@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createCodeProjects } from "@design-studio/code-projects";
+import { createSkillLibrary } from "@design-studio/design-tools/server";
 import { createProjectFile } from "@design-studio/document";
 import { PROTOCOL_VERSION, type StateMessage } from "@design-studio/protocol";
 import {
@@ -24,15 +25,27 @@ import {
 } from "@design-studio/workspace";
 import { createWorkspaceStore } from "@design-studio/workspace/server";
 import { createApiHandler, statusFromState } from "../src/lib/api.ts";
+import { createPublisher } from "../src/lib/publish.ts";
+import { createPublishConfigStore } from "../src/lib/user-config.ts";
 
 const ORIGIN = "http://localhost:3001";
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
-const STATUS: ServerStatus = { agent: { id: "omp", name: "omp" }, harness: "omp 1.0", model: "Model 1", busy: false, workspacesRoot: "/x" };
+const RENDERER_OK = { state: "ok", downloadedMb: null, error: null } as const;
+const STATUS: ServerStatus = {
+	agent: { id: "omp", name: "omp" },
+	harness: "omp 1.0",
+	model: "Model 1",
+	busy: true,
+	busyProjects: [{ workspaceId: "my-workspace", projectId: "site" }],
+	renderer: RENDERER_OK,
+	workspacesRoot: "/x",
+};
 
 describe("api routes", () => {
 	let root: string;
 	let api: (req: Request) => Promise<Response>;
 	const logged: string[] = [];
+	let installs = 0;
 
 	// Dev servers are tiny Bun HTTP servers, installs only create node_modules: no real `next` in unit tests.
 	const code = createCodeProjects({
@@ -52,6 +65,12 @@ describe("api routes", () => {
 			store: createWorkspaceStore({ root, warn: () => {}, scaffold: code.scaffold }),
 			code,
 			status: () => STATUS,
+			installRenderer: () => {
+				installs++;
+				return { state: "installing", downloadedMb: 12, error: null };
+			},
+			publish: createPublisher({ settings: createPublishConfigStore(path.join(root, "publish.json")), log: () => {} }),
+			skills: createSkillLibrary(),
 			isAllowedOrigin: (origin) => origin === ORIGIN,
 			log: (line) => logged.push(line),
 		});
@@ -145,6 +164,20 @@ describe("api routes", () => {
 		expect(ServerStatus.parse(await (await call("GET", "/api/status")).json())).toEqual(STATUS);
 	});
 
+	test("lists the skill library", async () => {
+		const body: unknown = await (await call("GET", "/api/library")).json();
+		expect(body).toMatchObject({
+			skills: expect.arrayContaining([expect.objectContaining({ id: "pinned-scroll-story", category: "scroll" })]),
+		});
+	});
+
+	test("starts installing the preview browser on request", async () => {
+		await error(await call("GET", "/api/renderer/install"), 405, "invalid");
+		const before = installs;
+		expect(await (await call("POST", "/api/renderer/install")).json()).toEqual({ state: "installing", downloadedMb: 12, error: null });
+		expect(installs).toBe(before + 1);
+	});
+
 	test("rejects invalid bodies, oversized bodies, unknown routes and wrong methods", async () => {
 		await error(await call("POST", "/api/workspaces", { name: "" }), 400, "invalid");
 		await error(
@@ -183,14 +216,17 @@ describe("api routes", () => {
 			imageGen: true,
 			busy: true,
 		};
-		expect(statusFromState(state, "/home/me/Vermilion")).toEqual({
+		const extras = { busyProjects: [{ workspaceId: "ws", projectId: "site" }], renderer: RENDERER_OK };
+		expect(statusFromState(state, "/home/me/Vermilion", extras)).toEqual({
 			agent: { id: "omp", name: "omp" },
 			harness: "omp 19.4.1",
 			model: "Claude Opus 5.5",
 			busy: true,
+			busyProjects: [{ workspaceId: "ws", projectId: "site" }],
+			renderer: RENDERER_OK,
 			workspacesRoot: "/home/me/Vermilion",
 		});
-		expect(statusFromState({ ...state, agent: null, model: null, harness: "" }, "/r").model).toBeNull();
+		expect(statusFromState({ ...state, agent: null, model: null, harness: "" }, "/r", extras).model).toBeNull();
 	});
 
 	test("website projects: files, pages and the dev server", async () => {

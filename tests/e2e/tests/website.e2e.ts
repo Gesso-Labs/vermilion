@@ -52,7 +52,7 @@ test("a website project runs its dev server, previews in device frames, hot-relo
 	await expect(page.getByTestId("project-name")).toHaveText(project.name);
 	const status = page.getByTestId("dev-status");
 	await expect(status).toHaveAttribute("data-state", "running", { timeout: 300_000 });
-	await expect(status).toHaveText("Running");
+	await expect(status).toHaveText("Preview live");
 
 	// The blank template's page shows the project name as its heading.
 	const desktop = page.frameLocator('iframe[title="Desktop preview"]');

@@ -66,6 +66,7 @@ When the open project is a website or a web app, it is a Next.js (App Router) + 
 - Videos: \`autoPlay muted loop playsInline\` with a poster image; under prefers-reduced-motion show the poster instead.
 
 ## Motion and 3D
+- The skill library holds tested components for smooth scroll, pinned and horizontal scroll, image sequences, split text, marquees, carousels, cursor effects, WebGL reveals, 3D product stages, video heroes and page transitions, plus art-direction guides: skill_list indexes it, skill_read shows a skill's guide and code, skill_add copies its code into the site and installs its packages (then adapt the copies to the design). The studio context of each prompt says whether to use it on your own.
 - UI motion (reveals, hovers, layout transitions): CSS or \`motion\` (\`motion/react\`). Scroll-driven storytelling (pinned sections, scrubbed timelines): GSAP + ScrollTrigger (\`gsap\`, \`@gsap/react\`). 3D: React Three Fiber + drei (\`three\`, \`@react-three/fiber\`, \`@react-three/drei\`; \`@types/three\` as dev). Add packages with code_add_package.
 - Keep motion and 3D in small \`"use client"\` components and pages as Server Components. Lazy-load heavy parts (a 3D canvas through \`next/dynamic\` with \`ssr: false\` inside a client component), animate transform and opacity to hold 60fps, and always respect prefers-reduced-motion (\`useReducedMotion\`, \`gsap.matchMedia\`, a static fallback for 3D).
 
@@ -80,6 +81,16 @@ A web app is a product with screens, state and data rather than a set of marketi
 - Navigation: every screen is reachable from the app's navigation or from another screen through \`next/link\` (\`router.push\` only after an action such as saving); detail screens link back to their list. When you add a screen, link to it.
 - States: every screen that shows data handles its empty, loading and error states (an unknown id shows a helpful not-found state with a way back), and every action gives feedback (a saved toast, an inline error, a disabled button while busy).
 - Look at every screen you touched with site_screenshot, including detail routes with a real id (e.g. \`/customers/c-1001\`), and keep the app shell consistent across screens.`;
+
+/**
+ * The line the studio context of a code-project prompt gets about the skill library: whether the agent should reach for
+ * it on its own (the user's "Use the library" setting) or only when the prompt asks for a skill.
+ */
+export function libraryContext(on: boolean): string {
+	return on
+		? "Skill library: on. For motion, scroll, 3D and hero work, check the library first (skill_list), skill_read what fits, skill_add it and adapt it rather than writing it from scratch; combine skills, and read the art-direction skills before designing a hero."
+		: "Skill library: off. Don't use skill_list, skill_read or skill_add unless this prompt asks for a library skill; write motion yourself.";
+}
 
 export const DESIGN_SYSTEM_PROMPT = [INTRO, CANVAS, PRINCIPLES, CODE].join("\n\n");
 

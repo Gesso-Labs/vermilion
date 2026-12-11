@@ -33,6 +33,8 @@ export interface PaletteGroup {
 interface CommandPaletteProps {
 	/** Workspace whose projects to search; null: the current one. */
 	workspaceId: string | null;
+	/** The project open in the editor: not offered as a project to go to. */
+	currentProjectId?: string;
 	actions: PaletteAction[];
 	/** Searched before projects and actions. */
 	groups?: PaletteGroup[];
@@ -88,6 +90,7 @@ type Data = { state: "loading" } | { state: "error"; message: string } | { state
  */
 export function CommandPalette({
 	workspaceId,
+	currentProjectId,
 	actions,
 	groups: extraGroups,
 	searchLabel = "projects and actions",
@@ -160,9 +163,10 @@ export function CommandPalette({
 			if (options.length > 0) result.push({ label: group.label, options });
 		}
 		if (data.state === "ready") {
+			const others = data.projects.filter((p) => p.id !== currentProjectId);
 			const projects = query.trim()
-				? search(data.projects, query, (p) => p.name)
-				: [...data.projects].sort((a, b) => lastActive(b) - lastActive(a)).slice(0, 5);
+				? search(others, query, (p) => p.name)
+				: [...others].sort((a, b) => lastActive(b) - lastActive(a)).slice(0, 5);
 			const options = projects.slice(0, 8).map(
 				(p): Option => ({
 					id: `project-${p.id}`,
@@ -198,7 +202,7 @@ export function CommandPalette({
 		);
 		if (actionOptions.length > 0) result.push({ label: "Actions", options: actionOptions });
 		return result;
-	}, [mode, data, query, actions, extraGroups, workspaceId, onSwitchWorkspace, onClose]);
+	}, [mode, data, query, actions, extraGroups, workspaceId, currentProjectId, onSwitchWorkspace, onClose]);
 
 	const options = groups.flatMap((g) => g.options);
 	const activeIndex = Math.min(active, Math.max(options.length - 1, 0));

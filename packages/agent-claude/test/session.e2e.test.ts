@@ -197,6 +197,7 @@ describe.skipIf(!binary)("Claude Agent session against a local fake API", () => 
 		expect(events.map((e) => e.type)).toEqual([
 			"run_start",
 			"text_delta",
+			"tool_draft",
 			"tool_start",
 			"assistant_end",
 			"tool_end",

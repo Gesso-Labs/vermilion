@@ -15,6 +15,7 @@ import {
 	ImageData,
 	PROTOCOL_VERSION,
 	type ServerMessage,
+	type StateMessage,
 	type TranscriptItem,
 } from "@design-studio/protocol";
 import type { AgentSnapshot, StartOptions } from "../api";
@@ -28,10 +29,12 @@ import {
 	baseName,
 	changedFiles,
 	designEdits,
+	formatClock,
 	formatCost,
 	formatDuration,
 	formatElapsed,
-	lastLine,
+	latestSentence,
+	openFailures,
 	type StepInfo,
 	type StepStatus,
 	stepArg,
@@ -83,9 +86,13 @@ interface Step extends StepInfo {
 	endedAt: number | null;
 	row: HTMLDivElement;
 	verb: HTMLSpanElement;
+	arg: HTMLSpanElement;
 	time: HTMLSpanElement;
 	detail: HTMLDivElement;
 	group: Group;
+	/** The model is still writing this call (tool_draft); `lines` is how long its text argument has grown. */
+	draft: boolean;
+	lines: number;
 }
 
 /** One thinking block: a "Thought for 12 s" row in its activity group. */
@@ -96,6 +103,8 @@ interface Thought {
 	live: boolean;
 	row: HTMLDivElement;
 	label: HTMLSpanElement;
+	/** The thought's latest sentence, under its label once it ended. */
+	preview: HTMLSpanElement;
 	head: HTMLButtonElement;
 	body: HTMLDivElement;
 	raf: number;
@@ -106,7 +115,11 @@ interface Group {
 	el: HTMLDivElement;
 	head: HTMLButtonElement;
 	summary: HTMLSpanElement;
+	/** "1 failed", in the error color; clicking it opens the group at the failure. */
+	failed: HTMLSpanElement;
 	time: HTMLSpanElement;
+	/** A group of thinking only: the latest sentence of its thought, under the header. */
+	sub: HTMLDivElement;
 	body: HTMLDivElement;
 	shotsEl: HTMLDivElement;
 	steps: Step[];
@@ -210,10 +223,22 @@ let group: Group | null = null;
 let stream: Stream | null = null;
 let run: Run | null = null;
 const steps = new Map<string | undefined, Step>();
-/** Since when the agent has been quiet (no step running, nothing streaming), for the live line's counter. */
+/**
+ * Since when the agent has done nothing visible (the run started or its latest step ended), for the live line's
+ * counter: thinking between two steps counts from there, so the counter doesn't restart with each thought.
+ */
 let quietSince = 0;
+/** Tool calls in the current turn, for the group header's "4:12 · 19 steps". */
+let turnSteps = 0;
+/** The live line's thought preview shows the whole thought. */
+let liveThoughtOpen = false;
+/** The group whose header shows the run clock. */
+let clockGroup: Group | null = null;
 let ticker = 0;
-/** Keep the log scrolled to the bottom as content arrives (false once the user scrolls up). */
+/**
+ * Keep the log scrolled to the bottom as content arrives. Only the user's own scrolling up (wheel, touch, keys, the
+ * scrollbar) clears it, never a layout change; scrolling back to the bottom sets it again.
+ */
 let stick = true;
 /** Until when following pauses: the user expanded or collapsed something, which shouldn't move it from under them. */
 let holdFollowUntil = 0;
@@ -375,6 +400,7 @@ function startTurn() {
 	endStream();
 	group = null;
 	turn = S.h("div", { class: "turn" });
+	turnSteps = 0;
 	el.feed.append(turn);
 	el.empty.hidden = true;
 	return turn;
@@ -383,12 +409,39 @@ function startTurn() {
 /** The turn receiving output; output before any user message (e.g. a notice) gets a turn of its own. */
 const currentTurn = () => turn ?? startTurn();
 
+/** User messages longer than this (characters or lines) show clamped, with "Show all". */
+const CLAMP_CHARS = 420;
+const CLAMP_LINES = 6;
+
 function addUser(text: string | undefined, images: (ToolImage & { url?: string })[] = []) {
 	const shots = images.map((i) => ({ src: i.url || imageSrc(i), caption: "Attached image" }));
+	const long = !!text && (text.length > CLAMP_CHARS || text.split("\n").length > CLAMP_LINES);
+	const body = text ? S.h("div", { class: "msg-text md", html: markdown(text) }) : null;
+	const more = long
+		? S.h(
+				"button",
+				{
+					type: "button",
+					class: "msg-more",
+					"aria-expanded": "false",
+					onclick: (e: MouseEvent) => {
+						if (!(e.currentTarget instanceof HTMLElement)) return;
+						const msg = e.currentTarget.closest(".msg");
+						const open = !msg?.classList.contains("expanded");
+						msg?.classList.toggle("expanded", open);
+						e.currentTarget.textContent = open ? "Show less" : "Show all";
+						e.currentTarget.setAttribute("aria-expanded", String(open));
+						// The message grows or shrinks under the user's pointer: don't scroll it away.
+						holdFollowUntil = performance.now() + 300;
+					},
+				},
+				"Show all",
+			)
+		: null;
 	startTurn().append(
 		S.h(
 			"div",
-			{ class: "msg user" },
+			{ class: long ? "msg user clamped" : "msg user" },
 			shots.length
 				? S.h(
 						"div",
@@ -396,7 +449,8 @@ function addUser(text: string | undefined, images: (ToolImage & { url?: string }
 						shots.map((_, i) => thumbnail(shots, i, "msg-thumb")),
 					)
 				: null,
-			text ? S.h("div", { class: "msg-text" }, text) : null,
+			body,
+			more,
 		),
 	);
 }
@@ -404,21 +458,26 @@ function addUser(text: string | undefined, images: (ToolImage & { url?: string }
 /** A new, empty activity group at the end of `parent`. */
 function createGroup(parent: HTMLElement): Group {
 	const summary = S.h("span", { class: "activity-summary" });
+	const failed = S.h("span", { class: "activity-failed", hidden: true });
 	const time = S.h("span", { class: "activity-time" });
 	const head = S.h(
 		"button",
 		{ type: "button", class: "activity-head", "aria-expanded": "false" },
 		S.h("span", { class: "activity-chevron" }, S.icon("chevronRight", 12)),
 		summary,
+		failed,
 		time,
 	);
+	const sub = S.h("div", { class: "activity-sub", hidden: true });
 	const body = S.h("div", { class: "activity-body" });
 	const shotsEl = S.h("div", { class: "activity-shots" });
 	const g: Group = {
-		el: S.h("div", { class: "activity" }, head, body, shotsEl),
+		el: S.h("div", { class: "activity" }, head, sub, body, shotsEl),
 		head,
 		summary,
+		failed,
 		time,
+		sub,
 		body,
 		shotsEl,
 		steps: [],
@@ -427,7 +486,17 @@ function createGroup(parent: HTMLElement): Group {
 		open: false,
 		anim: null,
 	};
-	head.addEventListener("click", () => setGroupOpen(g, !g.open));
+	head.addEventListener("click", (e) => {
+		// "1 failed" opens the group at the failure.
+		const failure = e.target instanceof Element && e.target.closest(".activity-failed") ? openFailures(g.steps)[0] : undefined;
+		if (failure) {
+			if (!g.open) setGroupOpen(g, true);
+			stick = false;
+			failure.row.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+			return;
+		}
+		setGroupOpen(g, !g.open);
+	});
 	parent.append(g.el);
 	return g;
 }
@@ -469,7 +538,7 @@ function setGroupOpen(g: Group, open: boolean) {
 	};
 }
 
-/** Header text, total time and visibility of a group (after any change to its steps or thoughts). */
+/** Header text, failures, total time and visibility of a group (after any change to its steps or thoughts). */
 function updateGroup(g: Group) {
 	const live = g.thoughts.some((t) => t.live);
 	// Thinking alone, still streaming: the live line says it all.
@@ -481,12 +550,36 @@ function updateGroup(g: Group) {
 		const text = g.thoughts.map((t) => t.text).join("\n");
 		g.summary.textContent = thinkingLabel(false, known ? ms : undefined, text);
 	}
-	// The group's wall time, once settled and worth reading (instant groups show none).
-	const running = g.steps.some((s) => s.status === "running");
-	const starts = g.steps.map((s) => s.startedAt).filter((t) => t !== null);
-	const ends = g.steps.map((s) => s.endedAt).filter((t) => t !== null);
-	const wall = !running && starts.length && ends.length === g.steps.length ? Math.max(...ends) - Math.min(...starts) : 0;
-	g.time.textContent = wall >= 1000 ? formatDuration(wall) : "";
+	// Failures still standing read in the error color, collapsed or not.
+	const failed = openFailures(g.steps).length;
+	g.failed.hidden = !failed;
+	g.failed.textContent = failed ? `${failed} failed` : "";
+	// A long thought collapsed to "Thought for 4 m 33 s" keeps its conclusion in view.
+	const lastThought = g.thoughts.at(-1);
+	const sub = !g.steps.length && lastThought && !lastThought.live ? latestSentence(lastThought.text) : "";
+	g.sub.hidden = !sub;
+	g.sub.textContent = sub;
+	renderGroupTime(g);
+}
+
+/**
+ * The group's time: while it is the run's active group, the run clock and the turn's step count ("4:12 · 19 steps");
+ * once settled, its wall time when worth reading (instant groups show none).
+ */
+function renderGroupTime(g: Group) {
+	let text = "";
+	if (g === group && busy && run) {
+		text = formatClock(Date.now() - run.startedAt);
+		if (turnSteps) text += ` · ${turnSteps} ${turnSteps === 1 ? "step" : "steps"}`;
+		clockGroup = g;
+	} else {
+		const running = g.steps.some((s) => s.status === "running");
+		const starts = g.steps.map((s) => s.startedAt).filter((t) => t !== null);
+		const ends = g.steps.map((s) => s.endedAt).filter((t) => t !== null);
+		const wall = !running && starts.length && ends.length === g.steps.length ? Math.max(...ends) - Math.min(...starts) : 0;
+		if (wall >= 1000) text = formatDuration(wall);
+	}
+	if (g.time.textContent !== text) g.time.textContent = text;
 }
 
 function setThoughtOpen(t: Thought, open: boolean) {
@@ -498,23 +591,28 @@ function setThoughtOpen(t: Thought, open: boolean) {
 function renderThought(t: Thought) {
 	const ms = t.startedAt !== null && t.endedAt !== null ? t.endedAt - t.startedAt : undefined;
 	t.label.textContent = thinkingLabel(t.live, ms, t.text);
+	t.preview.textContent = t.live ? "" : latestSentence(t.text, 160);
 	if (!t.body.hidden) t.body.textContent = t.text;
 }
 
-function addThinking(delta: string, timed = true) {
+/** Streamed thinking; `startedAt` null for a finished thought from the transcript (no timing, not live). */
+function addThinking(delta: string, startedAt: number | null = Date.now()) {
 	if (stream?.kind !== "thinking") {
 		endStream();
 		const g = currentGroup();
 		const label = S.h("span", { class: "thought-label" });
+		const preview = S.h("span", { class: "thought-preview" });
 		const head = S.h(
 			"button",
 			{ type: "button", class: "thought-head", "aria-expanded": "false" },
 			S.h("span", { class: "step-chevron" }, S.icon("chevronRight", 11)),
 			label,
+			preview,
 		);
 		const body = S.h("div", { class: "thought-text", hidden: true });
 		const row = S.h("div", { class: "step thought" }, head, body);
-		const thought: Thought = { text: "", startedAt: timed ? Date.now() : null, endedAt: null, live: timed, row, label, head, body, raf: 0 };
+		const live = startedAt !== null;
+		const thought: Thought = { text: "", startedAt, endedAt: null, live, row, label, preview, head, body, raf: 0 };
 		head.addEventListener("click", () => setThoughtOpen(thought, body.hidden));
 		g.body.append(row);
 		g.thoughts.push(thought);
@@ -580,7 +678,6 @@ function endStream() {
 		block.body.innerHTML = markdown(block.text);
 		stream = null;
 	}
-	quietSince = Date.now();
 	renderLive();
 }
 
@@ -592,10 +689,13 @@ interface ToolInit {
 	status?: StepStatus;
 	text?: string;
 	images?: ToolImage[];
+	/** From the transcript: when the call started and ended (server time). */
+	startedAt?: number;
+	endedAt?: number;
 }
 
-/** A new step row in group `g` (running until settleStep). */
-function createStep(g: Group, { name, args, intent }: ToolInit, timed: boolean): Step {
+/** A new step row in group `g` (running until settleStep); `startedAt` null when its timing is unknown. */
+function createStep(g: Group, { name, args, intent }: ToolInit, startedAt: number | null): Step {
 	const argText = stepArg(name, args);
 	const verb = S.h("span", { class: "step-verb" });
 	const time = S.h("span", { class: "step-time" });
@@ -605,16 +705,17 @@ function createStep(g: Group, { name, args, intent }: ToolInit, timed: boolean):
 		S.h("div", { class: "step-sub" }, "Input"),
 		S.h("pre", {}, JSON.stringify(args ?? {}, null, 2)),
 	);
+	const arg = argText
+		? S.h("span", { class: "step-arg" }, argText)
+		: intent
+			? S.h("span", { class: "step-arg is-intent" }, intent)
+			: S.h("span", { class: "step-arg" });
 	const head = S.h(
 		"button",
 		{ type: "button", class: "step-head", "aria-expanded": "false", title: intent || null },
 		S.h("span", { class: "step-mark", "aria-hidden": "true" }),
 		verb,
-		argText
-			? S.h("span", { class: "step-arg" }, argText)
-			: intent
-				? S.h("span", { class: "step-arg is-intent" }, intent)
-				: S.h("span", { class: "step-arg" }),
+		arg,
 		time,
 	);
 	head.addEventListener("click", () => {
@@ -626,13 +727,16 @@ function createStep(g: Group, { name, args, intent }: ToolInit, timed: boolean):
 		name,
 		args,
 		status: "running",
-		startedAt: timed ? Date.now() : null,
+		startedAt,
 		endedAt: null,
 		row,
 		verb,
+		arg,
 		time,
 		detail,
 		group: g,
+		draft: false,
+		lines: 0,
 	};
 	verb.textContent = stepVerb(step);
 	g.body.append(row);
@@ -641,29 +745,66 @@ function createStep(g: Group, { name, args, intent }: ToolInit, timed: boolean):
 	return step;
 }
 
-function addTool(init: ToolInit, timed = true) {
+/** A tool call of the built-in agent; `live` when it starts now, else restored from the transcript. */
+function addTool(init: ToolInit, live = true) {
+	const drafted = steps.get(init.id);
+	if (drafted?.draft) {
+		// The call the model was writing is complete: the same row runs it.
+		drafted.draft = false;
+		drafted.args = init.args;
+		drafted.arg.textContent = stepArg(init.name, init.args) || init.intent || "";
+		const input = drafted.detail.querySelector("pre");
+		if (input) input.textContent = JSON.stringify(init.args ?? {}, null, 2);
+		updateGroup(drafted.group);
+		renderLive();
+		return;
+	}
 	endStream();
-	const step = createStep(currentGroup(), init, timed);
+	const step = createStep(currentGroup(), init, live ? Date.now() : (init.startedAt ?? null));
+	turnSteps++;
 	run?.steps.push(step);
 	steps.set(init.id, step);
 	const { id, status = "running", text, images } = init;
-	if (status !== "running") finishTool({ id, isError: status === "error", text, images });
+	if (status !== "running") finishTool({ id, isError: status === "error", text, images }, init.endedAt);
 	else renderLive();
 }
 
-function finishTool({ id, isError, text, images }: { id?: string; isError: boolean; text?: string; images?: ToolImage[] }) {
+/** A tool call the model is still writing (tool_draft): a running row from its first token, growing with it. */
+function addDraft({ id, name, args, lines }: { id: string; name: string; args: unknown; lines: number }, startedAt = Date.now()) {
+	let step = steps.get(id);
+	if (!step) {
+		endStream();
+		step = createStep(currentGroup(), { name, args }, startedAt);
+		step.draft = true;
+		turnSteps++;
+		run?.steps.push(step);
+		steps.set(id, step);
+	}
+	if (!step.draft) return;
+	step.args = args;
+	step.lines = lines;
+	step.arg.textContent = stepArg(name, args);
+	updateGroup(step.group);
+	renderLive();
+}
+
+function finishTool(
+	{ id, isError, text, images }: { id?: string; isError: boolean; text?: string; images?: ToolImage[] },
+	endedAt?: number,
+) {
 	const step = steps.get(id);
 	if (step?.status !== "running") return;
-	settleStep(step, isError, text, images);
+	settleStep(step, isError, text, images, endedAt);
 	quietSince = Date.now();
 	renderLive();
 }
 
 /** Ends a running step: its status, time, result, error line and screenshots. */
-function settleStep(step: Step, isError: boolean, text?: string, images?: ToolImage[]) {
+function settleStep(step: Step, isError: boolean, text?: string, images?: ToolImage[], endedAt = Date.now()) {
 	step.status = isError ? "error" : "done";
+	step.draft = false;
 	if (step.startedAt !== null) {
-		step.endedAt = Date.now();
+		step.endedAt = endedAt;
 		step.time.textContent = formatDuration(step.endedAt - step.startedAt);
 	}
 	step.row.classList.remove("running");
@@ -695,41 +836,68 @@ function settleStep(step: Step, isError: boolean, text?: string, images?: ToolIm
 /** What an agent is doing right now, for a live line. */
 interface LiveState {
 	kind: "tool" | "thinking" | "quiet";
+	/** The headline: the current action ("Writing", "Thinking…"). */
 	label: string;
+	/** What it acts on: "components/Hero.tsx · 214 lines". */
 	arg: string;
 	since: number | null;
+	/** The thought behind it, previewed under the headline. */
+	thought?: string;
 }
 
-/** A live line's elements: "Editing app/page.tsx · 3 s". */
+/** A live block's elements: "Writing components/Hero.tsx · 214 lines · 12 s", then the latest thought. */
 interface LiveLine {
 	el: HTMLDivElement;
 	label: HTMLSpanElement;
 	arg: HTMLSpanElement;
 	time: HTMLSpanElement;
+	thought: HTMLButtonElement;
 }
 
 function createLiveLine(): LiveLine {
 	const label = S.h("span", { class: "live-label" });
 	const arg = S.h("span", { class: "live-arg" });
 	const time = S.h("span", { class: "live-time" });
+	const thought = S.h("button", {
+		type: "button",
+		class: "live-thought",
+		hidden: true,
+		"aria-expanded": "false",
+		title: "Show the whole thought",
+		onclick: () => {
+			liveThoughtOpen = !liveThoughtOpen;
+			holdFollowUntil = performance.now() + 300;
+			renderLive();
+		},
+	});
 	return {
-		el: S.h("div", { class: "agent-live", role: "status" }, S.h("span", { class: "step-mark" }), label, arg, time),
+		el: S.h(
+			"div",
+			{ class: "agent-live", role: "status" },
+			S.h("div", { class: "live-head" }, S.h("span", { class: "step-mark" }), label, arg, time),
+			thought,
+		),
 		label,
 		arg,
 		time,
+		thought,
 	};
 }
 
-/** What the built-in agent is doing right now, for its live line (null when nothing is live). */
+/** What the built-in agent is doing right now, for its live block (null when nothing is live). */
 function liveState(): LiveState | null {
 	if (!busy || stream?.kind === "text") return null;
-	if (stream?.kind === "thinking") {
-		const { thought } = stream;
-		return { kind: "thinking", label: "Thinking…", arg: lastLine(thought.text), since: thought.startedAt };
-	}
+	const thinking = stream?.kind === "thinking" ? stream.thought : null;
+	// The latest thought of this stretch: the one streaming, or the one that led to the running step.
+	const thought = thinking?.text ?? group?.thoughts.at(-1)?.text ?? "";
 	const running = group?.steps.findLast((s) => s.status === "running");
-	if (running) return { kind: "tool", label: stepVerb(running), arg: stepArg(running.name, running.args), since: running.startedAt };
-	return { kind: "quiet", label: "Working…", arg: "", since: quietSince };
+	if (running) {
+		const arg = [stepArg(running.name, running.args), running.lines > 1 ? `${running.lines} lines` : ""].filter(Boolean).join(" · ");
+		return { kind: "tool", label: stepVerb(running), arg, since: running.startedAt, thought };
+	}
+	// Thinking counts from the end of the latest step, so the counter doesn't restart with each thought.
+	if (thinking) return { kind: "thinking", label: "Thinking…", arg: "", since: quietSince, thought };
+	return { kind: "quiet", label: "Working…", arg: "", since: quietSince, thought };
 }
 
 /** Fills a live line and keeps it last in `parent` (asked for only while live); removes it when nothing is live. */
@@ -745,11 +913,24 @@ function placeLive(line: LiveLine, state: LiveState | null, parent: () => HTMLEl
 	if (line.arg.textContent !== state.arg) line.arg.textContent = state.arg;
 	const time = state.since === null ? "" : formatElapsed(Date.now() - state.since);
 	if (line.time.textContent !== time) line.time.textContent = time;
+	const open = liveThoughtOpen && line === el.live;
+	const thought = state.thought ? (open ? state.thought.trim() : latestSentence(state.thought)) : "";
+	line.thought.hidden = !thought;
+	if (line.thought.textContent !== thought) line.thought.textContent = thought;
+	line.thought.classList.toggle("open", open);
+	line.thought.setAttribute("aria-expanded", String(open));
 }
 
-/** Places and fills the live line: in the active group, or at the end of the turn while nothing else shows. */
+/** Places and fills the live block: in the active group, or at the end of the turn while nothing else shows. */
 function renderLive() {
 	placeLive(el.live, liveState(), () => group?.el ?? currentTurn());
+	// The run clock moved on (text ended the group, or the run ended): the group it left shows its own time.
+	if (clockGroup && (clockGroup !== group || !busy)) {
+		const left = clockGroup;
+		clockGroup = null;
+		renderGroupTime(left);
+	}
+	if (group) renderGroupTime(group);
 }
 
 // ---------- Outside agents ----------
@@ -855,7 +1036,7 @@ function addOutsideActivity(msg: ExternalActivity) {
 	let step = t.steps.get(msg.id);
 	if (msg.phase === "start" || !step) {
 		// An end without its start (the tab opened mid-call) still gets its row.
-		step = createStep(t.group, { name: msg.name, args: msg.args }, msg.phase === "start");
+		step = createStep(t.group, { name: msg.name, args: msg.args }, msg.phase === "start" ? Date.now() : null);
 		t.steps.set(msg.id, step);
 	}
 	if (msg.phase === "end" && step.status === "running") settleStep(step, msg.isError ?? false, msg.text, msg.images);
@@ -945,23 +1126,48 @@ function clearChat() {
 	turn = null;
 	group = null;
 	run = null;
+	clockGroup = null;
 	outsideTurns.clear();
 	renderOutsideTurns();
 }
 
-/** Rebuilds the chat from the server's transcript (connect, new chat, another tab), grouped like live output. */
-function renderTranscript(items: TranscriptItem[] | undefined) {
+/**
+ * Rebuilds the chat from the server's transcript (connect, new chat, another tab), grouped like live output. With the
+ * run in progress, the panel picks it up where it is: the run clock, the running steps' and the current thought's start
+ * times and what streams right now, so every tab shows the same live block.
+ */
+function renderTranscript(items: TranscriptItem[], inFlight: StateMessage["run"]) {
 	clearChat();
-	for (const item of items || []) {
+	if (inFlight) seedRun(inFlight);
+	// The transcript ends with what streams right now: that last item stays open, timed from when it started.
+	const live = inFlight?.live;
+	const last = items.at(-1);
+	const streaming = live && last?.kind === live.kind ? last : undefined;
+	for (const item of items) {
 		if (item.kind === "user") addUser(item.text, item.images);
 		else if (item.kind === "text") addText(item.text ?? "");
-		else if (item.kind === "thinking") addThinking(item.text ?? "", false);
+		else if (item.kind === "thinking") addThinking(item.text ?? "", item === streaming && live ? live.startedAt : null);
 		else if (item.kind === "tool") addTool(item, false);
 		else if (item.kind === "error") addNotice(item.text ?? "", "error");
 	}
-	endStream();
-	el.empty.hidden = !!items?.length || !el.noAgent.hidden;
+	if (!streaming) endStream();
+	// Calls the model is still writing: rows the transcript has (running), or new ones.
+	for (const draft of inFlight?.drafts ?? []) {
+		const step = steps.get(draft.id);
+		if (step?.status === "running") step.draft = true;
+		addDraft(draft, draft.startedAt);
+	}
+	el.empty.hidden = !!items.length || !el.noAgent.hidden;
 	jumpToLatest();
+	// The panel may still be settling (fonts, its final width): land on the latest once layout is done.
+	requestAnimationFrame(() => requestAnimationFrame(follow));
+}
+
+/** The run in progress as the server knows it (a tab that opened or reloaded mid-run). */
+function seedRun(inFlight: NonNullable<StateMessage["run"]>) {
+	run ??= { startedAt: inFlight.startedAt, snapshot: S.history.current, steps: [] };
+	run.startedAt = inFlight.startedAt;
+	quietSince = inFlight.quietSince;
 }
 
 // ---------- Composer ----------
@@ -971,7 +1177,6 @@ function setBusy(value: boolean) {
 		el.panel.toggleAttribute("data-busy", busy);
 		window.clearInterval(ticker);
 		ticker = busy ? window.setInterval(renderLive, 1000) : 0;
-		if (busy) quietSince = Date.now();
 	}
 	updateComposer();
 	renderLive();
@@ -1116,8 +1321,10 @@ function send() {
 	renderAttachments();
 	autosize();
 	jumpToLatest();
-	if (!busy) setBusy(true);
-	else renderLive();
+	if (!busy) {
+		quietSince = Date.now();
+		setBusy(true);
+	} else renderLive();
 }
 
 function autosize() {
@@ -1163,7 +1370,8 @@ function renderAgent() {
 function onMessage(msg: ServerMessage) {
 	switch (msg.type) {
 		case "state":
-			if (msg.transcript) renderTranscript(msg.transcript);
+			if (msg.transcript) renderTranscript(msg.transcript, msg.run);
+			else if (msg.run) seedRun(msg.run);
 			setBusy(msg.busy);
 			break;
 		case "tool_call":
@@ -1171,7 +1379,16 @@ function onMessage(msg: ServerMessage) {
 			break;
 		case "run_start":
 			run = { startedAt: Date.now(), snapshot: S.history.current, steps: [] };
+			quietSince = Date.now();
 			setBusy(true);
+			break;
+		case "user_message":
+			// Sent from another tab of this project.
+			addUser(msg.text, msg.images);
+			jumpToLatest();
+			break;
+		case "tool_draft":
+			addDraft(msg);
 			break;
 		case "text_delta":
 			addText(msg.delta);
@@ -1351,22 +1568,37 @@ S.initAgentPanel = (options = {}) => {
 	host = S.$(":has(> #agentPanel)");
 	if (!agentOnly) S.$("#agentToggle").prepend(S.icon("agent", 16));
 
+	// Following stops only when the user scrolls up (wheel, touch, keys, the scrollbar), never because layout moved
+	// the bottom away (text re-wrapping as the panel takes its width, images loading); reaching the bottom resumes it.
 	el.log.addEventListener(
 		"scroll",
 		() => {
-			stick = distanceFromBottom() < 24;
-			el.jump.hidden = stick;
+			if (distanceFromBottom() < 24) stick = true;
+			el.jump.hidden = stick || distanceFromBottom() < 8;
 		},
 		{ passive: true },
 	);
+	const unstick = () => {
+		stick = false;
+	};
 	el.log.addEventListener(
 		"wheel",
 		(e) => {
-			if (e.deltaY < 0) stick = false;
+			if (e.deltaY < 0) unstick();
 		},
 		{ passive: true },
 	);
-	new ResizeObserver(follow).observe(el.feed);
+	el.log.addEventListener("touchmove", unstick, { passive: true });
+	el.log.addEventListener("keydown", (e) => {
+		if (["ArrowUp", "PageUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey)) unstick();
+	});
+	el.log.addEventListener("pointerdown", (e) => {
+		// On the log's own scrollbar (right of its content box).
+		if (e.target === el.log && e.offsetX >= el.log.clientWidth) unstick();
+	});
+	const followResize = new ResizeObserver(follow);
+	followResize.observe(el.feed);
+	followResize.observe(el.log);
 	// Expanding or collapsing keeps the clicked row in place; afterwards the log follows only if still at the bottom.
 	el.feed.addEventListener("click", (e) => {
 		if (!(e.target instanceof Element && e.target.closest(".activity-head, .thought-head, .step-head"))) return;

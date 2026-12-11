@@ -67,7 +67,7 @@ export function ProjectEditor({ workspaceId, projectId }: { workspaceId: string;
 		case "canvas":
 			return (
 				<Studio options={state.options} onStartError={onStartError}>
-					<EditorPalette workspaceId={workspaceId} />
+					<EditorPalette workspaceId={workspaceId} projectId={projectId} />
 					<PendingPrompt projectId={projectId} />
 				</Studio>
 			);
@@ -94,7 +94,7 @@ export function ProjectEditor({ workspaceId, projectId }: { workspaceId: string;
 		case "offline":
 			return (
 				<div className="ws-standalone ui">
-					<OfflineState onRetry={load} />
+					<OfflineState onRetry={load} homeLink />
 				</div>
 			);
 		case "error":
@@ -107,7 +107,7 @@ export function ProjectEditor({ workspaceId, projectId }: { workspaceId: string;
 }
 
 /** Ctrl+K in the editor: projects of this workspace, navigation and the editor's own actions. */
-function EditorPalette({ workspaceId }: { workspaceId: string }) {
+function EditorPalette({ workspaceId, projectId }: { workspaceId: string; projectId: string }) {
 	const studio = useStudio();
 	const ui = useStudioUi();
 	const { openSettings, openOnboarding } = ui;
@@ -138,7 +138,14 @@ function EditorPalette({ workspaceId }: { workspaceId: string }) {
 	return (
 		<AnimatePresence>
 			{open && !ui.onboardingOpen && !ui.settingsOpen && (
-				<CommandPalette key="palette" workspaceId={workspaceId} actions={actions} onSwitchWorkspace={switchWorkspace} onClose={close} />
+				<CommandPalette
+					key="palette"
+					workspaceId={workspaceId}
+					currentProjectId={projectId}
+					actions={actions}
+					onSwitchWorkspace={switchWorkspace}
+					onClose={close}
+				/>
 			)}
 		</AnimatePresence>
 	);

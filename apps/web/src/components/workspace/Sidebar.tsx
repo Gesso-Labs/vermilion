@@ -1,15 +1,15 @@
 "use client";
 
-import type { Project, ServerStatus } from "@design-studio/workspace";
+import type { Project } from "@design-studio/workspace";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { getStatus, projectHref, thumbnailUrl } from "@/lib/api";
+import { useState } from "react";
+import { projectHref, thumbnailUrl } from "@/lib/api";
 import { ChevronDownIcon } from "../ui/icons";
 import { MenuButton, type MenuEntry } from "./Menu";
+import { PreviewBrowser } from "./PreviewBrowser";
+import { BuildingBadge, useBuilding } from "./ProjectCard";
 import { useWorkspace } from "./WorkspaceContext";
-
-const STATUS_POLL_MS = 10_000;
 
 /** Workspace switcher, navigation, recent projects and the agent status footer. */
 export function Sidebar() {
@@ -48,10 +48,7 @@ export function Sidebar() {
 					<ul className="ws-nav">
 						{recent.slice(0, 6).map(({ project, workspaceName }) => (
 							<li key={`${project.workspaceId}/${project.id}`}>
-								<a className="ws-nav-row ws-recent-row" href={projectHref(project)} title={`${project.name} · ${workspaceName}`}>
-									<MiniThumb project={project} />
-									<span className="vm-ellipsis">{project.name}</span>
-								</a>
+								<RecentRow project={project} workspaceName={workspaceName} />
 							</li>
 						))}
 					</ul>
@@ -125,39 +122,32 @@ function WorkspaceSwitcher() {
 	);
 }
 
-type StatusState = { kind: "loading" } | { kind: "offline" } | { kind: "ok"; status: ServerStatus };
+/** A recent project in the sidebar: thumbnail and name, "Building…" while the agent works in it. */
+function RecentRow({ project, workspaceName }: { project: Project; workspaceName: string }) {
+	const building = useBuilding(project);
+	return (
+		<a
+			className="ws-nav-row ws-recent-row"
+			href={projectHref(project)}
+			title={`${project.name} · ${workspaceName}${building ? " · the agent is working on it" : ""}`}
+			data-building={building ? "" : undefined}
+		>
+			<MiniThumb project={project} />
+			<span className="vm-ellipsis">{project.name}</span>
+			{building && <BuildingBadge compact />}
+		</a>
+	);
+}
 
-/** A notice at the foot of the sidebar when the local server is offline or no agent is set up; nothing when all is well. */
+/**
+ * Notices at the foot of the sidebar: the local server is offline, no agent is set up, or the preview browser is
+ * missing (with "Install now"); nothing when all is well.
+ */
 function AgentStatus() {
-	const [state, setState] = useState<StatusState>({ kind: "loading" });
-
-	useEffect(() => {
-		let timer: number | undefined;
-		let alive = true;
-		const poll = async () => {
-			window.clearTimeout(timer);
-			try {
-				const status = await getStatus();
-				if (alive) setState({ kind: "ok", status });
-			} catch {
-				if (alive) setState({ kind: "offline" });
-			}
-			if (alive && document.visibilityState === "visible") timer = window.setTimeout(poll, STATUS_POLL_MS);
-		};
-		const onVisible = () => {
-			if (document.visibilityState === "visible") void poll();
-			else window.clearTimeout(timer);
-		};
-		void poll();
-		document.addEventListener("visibilitychange", onVisible);
-		return () => {
-			alive = false;
-			window.clearTimeout(timer);
-			document.removeEventListener("visibilitychange", onVisible);
-		};
-	}, []);
-
-	if (state.kind === "loading" || (state.kind === "ok" && state.status.agent)) return null;
+	const { status: state, refreshStatus } = useWorkspace();
+	if (state.kind === "loading") return null;
+	if (state.kind === "ok" && state.status.agent)
+		return <PreviewBrowser renderer={state.status.renderer} onChange={refreshStatus} variant="bar" />;
 	const [dot, name, detail, tooltip] =
 		state.kind === "offline"
 			? ["offline", "Server offline", "", "Start Vermilion's local server: bun run dev"]

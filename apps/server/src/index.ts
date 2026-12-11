@@ -11,41 +11,48 @@
  *   bun src/index.ts [--agent omp|claude] [--port 4317] [--model <pattern>] [--thinking <level>] [--no-image-gen]
  */
 import { mkdir } from "node:fs/promises";
+import path from "node:path";
 import { errorText } from "@design-studio/agent-core";
 import { createCodeProjects } from "@design-studio/code-projects";
 import { CODE_TOOLS, DESIGN_SYSTEM_PROMPT, DESIGN_TOOLS } from "@design-studio/design-tools";
-import { createToolExecutor, type OpenProject, type StudioCall } from "@design-studio/design-tools/server";
+import { createSkillLibrary, createToolExecutor, type OpenProject, type StudioCall, typecheck } from "@design-studio/design-tools/server";
 import { ClientMessage, describeIssues, type ServerMessage } from "@design-studio/protocol";
-import { createRenderer } from "@design-studio/renderer";
+import { createBrowserInstaller, createRenderer } from "@design-studio/renderer";
 import { isCodeProjectType, MAX_VIDEO_BYTES } from "@design-studio/workspace";
 import { createWorkspaceStore } from "@design-studio/workspace/server";
 import { version } from "../package.json";
 import { config } from "./config.ts";
 import { createApiHandler, statusFromState } from "./lib/api.ts";
-import {
-	addClient,
-	broadcast,
-	type Client,
-	callClient,
-	callStudio,
-	newestClient,
-	removeClient,
-	setActiveClient,
-	settleToolCall,
-} from "./lib/bridge.ts";
+import { addClient, broadcast, type Client, callClient, newestClient, removeClient, settleToolCall } from "./lib/bridge.ts";
 import { createHub } from "./lib/hub.ts";
 import { createMcpEndpoint } from "./lib/mcp.ts";
+import { createPublisher } from "./lib/publish.ts";
 import { createThumbnailer } from "./lib/thumbnails.ts";
-import { createUserConfigStore, userConfigPath } from "./lib/user-config.ts";
+import { createPublishConfigStore, createUserConfigStore, publishConfigPath, userConfigPath } from "./lib/user-config.ts";
 import { providers } from "./providers.ts";
 
 const send = (ws: Client, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
 await mkdir(config.workDir, { recursive: true });
 const store = createUserConfigStore(userConfigPath());
+const publisher = createPublisher({
+	settings: createPublishConfigStore(publishConfigPath()),
+	apiUrl: config.vercelApiUrl,
+	// The project's own type check before uploading: Vercel's build would stop on the same errors.
+	check: async (dir, signal) => {
+		// Mid-install the compiler can't find the packages yet; Vercel installs them itself.
+		if (codeProjects.dev.status(dir).state === "installing") return null;
+		const result = await typecheck(dir, signal);
+		if (!/^TypeScript: (\d+|some) error/.test(result)) return null;
+		const lines = result.split("\n");
+		return `The type check found problems; Vercel's build may stop on them.\n${lines.slice(0, 16).join("\n")}${lines.length > 16 ? "\n…" : ""}`;
+	},
+	log: (line) => console.log(line),
+});
 const codeProjects = createCodeProjects();
 const workspaces = createWorkspaceStore({ root: config.workspacesRoot, scaffold: codeProjects.scaffold });
-const renderer = createRenderer();
+const browser = createBrowserInstaller({ log: (line) => console.log(line) });
+const renderer = createRenderer({ onMissing: () => browser.markMissing() });
 const thumbnails = createThumbnailer({
 	dev: codeProjects.dev,
 	renderer,
@@ -76,19 +83,34 @@ function createExecutor(openProject: () => Promise<OpenProject | null>, callStud
 		},
 	});
 }
-const execute = createExecutor(() => hub.activeProject(), callStudio, false);
+/** Design tools of a project's conversation run in a tab that has that project open (null: a tab without a project). */
+function callProjectTab(project: OpenProject | null): StudioCall {
+	return (name, args, signal) => {
+		const tab = hub.tabFor(project && { workspaceId: project.project.workspaceId, projectId: project.project.id });
+		if (!tab) throw new Error("The Design Studio isn't open. Ask the user to open the studio in the browser and keep that tab open.");
+		return callClient(tab, name, args, signal);
+	};
+}
 
 const hub = createHub<Client>({
 	providers,
 	store,
 	preferredAgent: config.agent,
-	sessionOptions: (provider) => {
+	sessionOptions: (provider, project) => {
 		const flags = provider.id === config.flagsAgent;
+		const ref = project && { workspaceId: project.project.workspaceId, projectId: project.project.id };
 		return {
 			tools: [...DESIGN_TOOLS, ...CODE_TOOLS],
-			execute,
+			// The tools work on this conversation's project, looked up again on each call (it may have been renamed).
+			execute: createExecutor(
+				async () => (ref ? workspaces.projectFolder(ref.workspaceId, ref.projectId) : null),
+				callProjectTab(project),
+				false,
+			),
 			systemPrompt: DESIGN_SYSTEM_PROMPT,
 			workDir: config.workDir,
+			// The project's conversation with this agent, kept in the project so it survives restarts.
+			...(project ? { chatDir: path.join(project.dir, ".vermilion", "chat", provider.id) } : {}),
 			...(flags && config.modelPattern ? { model: config.modelPattern } : {}),
 			...(flags && config.thinking ? { thinking: config.thinking } : {}),
 			imageGen: config.imageGen,
@@ -96,7 +118,6 @@ const hub = createHub<Client>({
 	},
 	broadcast,
 	send,
-	setActiveClient,
 	settleToolCall,
 	resolveProject: (ref) => workspaces.projectFolder(ref.workspaceId, ref.projectId),
 	projectOpened: (open) => {
@@ -125,7 +146,10 @@ try {
 const api = createApiHandler({
 	store: workspaces,
 	code: codeProjects,
-	status: () => statusFromState(hub.state(false), workspaces.root),
+	status: () => statusFromState(hub.state(), workspaces.root, { busyProjects: hub.busyProjects(), renderer: browser.status() }),
+	installRenderer: () => browser.install(),
+	publish: publisher,
+	skills: createSkillLibrary(),
 	isAllowedOrigin: config.isAllowedOrigin,
 });
 
@@ -141,6 +165,8 @@ const mcp = createMcpEndpoint<Client>({
 	studioUrl: () => config.studioUrl ?? newestClient()?.data.origin ?? "http://localhost:3001",
 	isAllowedOrigin: config.isAllowedOrigin,
 	version,
+	useLibrary: () => hub.useLibrary(),
+
 	log: (line) => console.log(line),
 });
 
@@ -208,6 +234,7 @@ console.log(
 
 const shutdown = async () => {
 	thumbnails.dispose();
+	publisher.dispose();
 	clearTimeout(mcpPause);
 	await mcp.close();
 	await Promise.all([hub.dispose().catch(() => {}), codeProjects.dev.stopAll().catch(() => {}), renderer.close()]);

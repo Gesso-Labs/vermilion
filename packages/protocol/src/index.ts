@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 export const ImageData = z.object({
 	/** Base64 without the `data:` prefix. */
@@ -46,6 +46,8 @@ export const ClientMessage = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("set_api_key"), provider: z.literal("anthropic"), key: z.string().trim().min(1).max(512).nullable() }),
 	/** Re-check which agents are installed and logged in. */
 	z.object({ type: z.literal("refresh_agents") }),
+	/** Whether the agent uses the skill library on its own (saved on the server, for every tab and project). */
+	z.object({ type: z.literal("set_use_library"), on: z.boolean() }),
 	/**
 	 * The project the studio tab has open (null: none). Code tools (code_*, site_*) work on this project;
 	 * design tools (design_*) need a canvas project. Sent on connect and whenever the tab opens another project.
@@ -81,6 +83,9 @@ export const ModelInfo = z.object({
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 
+/** Repeated here (not imported) so the protocol stays independent of @design-studio/workspace. */
+const ProjectRefShape = z.object({ workspaceId: z.string(), projectId: z.string() });
+
 export const TranscriptItem = z.object({
 	kind: z.enum(["user", "text", "thinking", "tool", "error"]),
 	text: z.string().optional(),
@@ -90,6 +95,9 @@ export const TranscriptItem = z.object({
 	args: z.unknown().optional(),
 	intent: z.string().optional(),
 	status: z.enum(["running", "done", "error"]).optional(),
+	/** Tool calls: when the call started and ended (epoch ms), when the server saw it; absent after a restart. */
+	startedAt: z.number().optional(),
+	endedAt: z.number().optional(),
 });
 export type TranscriptItem = z.infer<typeof TranscriptItem>;
 
@@ -130,14 +138,32 @@ export const StateMessage = z.object({
 	thinking: z.string(),
 	thinkingLevels: z.array(z.string()),
 	imageGen: z.boolean(),
+	/** The agent uses the skill library on its own (absent: on). Without it, only when a prompt asks for a skill. */
+	useLibrary: z.boolean().optional(),
 	busy: z.boolean(),
-	/** Present when the whole chat should be redrawn (connect, new chat). */
+	/** Present when the whole chat should be redrawn (connect, new chat). Mid-run it ends with what streams right now. */
 	transcript: z.array(TranscriptItem).optional(),
+	/** The project this tab's chat belongs to (null: a tab without a project). Absent before the tab announced one. */
+	project: ProjectRefShape.nullable().optional(),
+	/**
+	 * The run in progress in this tab's project, so a tab that opens (or reloads) mid-run shows what the agent is doing
+	 * and for how long. Times are the server's epoch ms. Absent when idle.
+	 */
+	run: z
+		.object({
+			startedAt: z.number(),
+			/** Since the run started or its latest step ended, for the "Thinking… 4 s" / "Working… 4 s" counter. */
+			quietSince: z.number(),
+			/** The transcript's last item is still streaming (thinking or text), since then. */
+			live: z.object({ kind: z.enum(["thinking", "text"]), startedAt: z.number() }).nullable(),
+			/** Tool calls the model is still writing (see `tool_draft`), not run yet. */
+			drafts: z.array(z.object({ id: z.string(), name: z.string(), args: z.unknown(), lines: z.number().int(), startedAt: z.number() })),
+		})
+		.optional(),
+	/** Other projects the agent is working in right now (each project has its own conversation and runs). */
+	elsewhere: z.array(ProjectRefShape.extend({ name: z.string() })).optional(),
 });
 export type StateMessage = z.infer<typeof StateMessage>;
-
-/** Repeated here (not imported) so the protocol stays independent of @design-studio/workspace. */
-const ProjectRefShape = z.object({ workspaceId: z.string(), projectId: z.string() });
 
 /**
  * Live updates for an open website project. The server watches the project folder (ignoring node_modules,
@@ -225,6 +251,14 @@ export const ServerMessage = z.discriminatedUnion("type", [
 	/** Asks the studio to run a design tool; answered with a `tool_result`. */
 	z.object({ type: z.literal("tool_call"), id: z.string(), name: z.string(), args: z.unknown() }),
 	z.object({ type: z.literal("run_start") }),
+	/** A prompt another tab of the same project sent (the sender shows its own right away). */
+	z.object({ type: z.literal("user_message"), text: z.string(), images: z.array(ImageData) }),
+	/**
+	 * A tool call the model is still writing (its arguments stream in): shown as a running step before it runs.
+	 * Repeated as it grows; `lines` counts the lines of its longest text argument (a file being written). `tool_start`
+	 * with the same id follows once the call is complete.
+	 */
+	z.object({ type: z.literal("tool_draft"), id: z.string(), name: z.string(), args: z.unknown(), lines: z.number().int() }),
 	z.object({ type: z.literal("run_end"), cost: z.number(), tokens: z.number() }),
 	z.object({ type: z.literal("text_delta"), delta: z.string() }),
 	z.object({ type: z.literal("thinking_delta"), delta: z.string() }),

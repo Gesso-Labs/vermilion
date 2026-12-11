@@ -1,15 +1,18 @@
 /**
- * Runs the chosen agent for the studio: starts and switches its session, keeps every agent's status, forwards the
- * session's events to the studio tabs and handles the messages the tabs send.
+ * Runs the chosen agent for the studio: keeps every agent's status, starts one conversation per project, forwards each
+ * conversation's events to the tabs that have its project open and handles the messages the tabs send.
  *
- * The server always runs, even when no agent is available yet (first run): the session is then null and the
- * studio's setup flow picks an agent, or adds an API key, over the same connection.
+ * The server always runs, even when no agent is available yet (first run): there is then no agent and the studio's
+ * setup flow picks one, or adds an API key, over the same connection.
  *
- * Each tab announces the project it has open (`set_project`). The agent's tools work on the project of the active
- * tab: the one that sent the latest prompt (before any prompt, the first tab that announced a project). While any tab
- * has a code project (website or web app) open, the hub keeps one watch on it and sends its live changes (`project_event`) to exactly
- * the tabs that have it open; a tab that opens it first gets the dev server's and the compiler's current state. Images
- * attached to a prompt in a code project are saved into it, and the prompt's context names them.
+ * Each tab announces the project it has open (`set_project`, null for none). Every project has its own conversation
+ * (a "thread": its own agent session, kept in the project's `.vermilion/chat` folder so it survives restarts) and the
+ * agent's tools in it work on that project. Threads are independent, so runs in two projects go on in parallel; a tab
+ * sees only its project's thread, plus which other projects the agent is working in (`elsewhere`). A tab that opens a
+ * project mid-run gets the run's live state (see run-tracker.ts). While any tab has a code project (website or web app)
+ * open, the hub keeps one watch on it and sends its live changes (`project_event`) to exactly the tabs that have it
+ * open; a tab that opens it first gets the dev server's and the compiler's current state. Images attached to a prompt
+ * in a code project are saved into it, and the prompt's context names them.
  */
 import {
 	type AgentProvider,
@@ -20,6 +23,7 @@ import {
 	type SessionOptions,
 	withStudioContext,
 } from "@design-studio/agent-core";
+import { libraryContext } from "@design-studio/design-tools";
 import type { OpenProject } from "@design-studio/design-tools/server";
 import {
 	type AgentInfo,
@@ -32,6 +36,7 @@ import {
 	type ToolOutput,
 } from "@design-studio/protocol";
 import { isCodeProjectType } from "@design-studio/workspace";
+import { createRunTracker, type RunTracker } from "./run-tracker.ts";
 import type { UserConfig, UserConfigStore } from "./user-config.ts";
 
 export const NO_AGENT = "Choose an agent first (Agent settings).";
@@ -55,14 +60,15 @@ export interface HubOptions<Client> {
 	store: UserConfigStore;
 	/** The agent asked for on the command line (`--agent`) or in STUDIO_AGENT. */
 	preferredAgent: string | undefined;
-	/** Options for a new session of `provider`, without the user's secrets (the hub adds those). */
-	sessionOptions(provider: AgentProvider): Omit<SessionOptions, "context">;
+	/**
+	 * Options for a new session of `provider` for one project's conversation (null: tabs without a project), without the
+	 * user's secrets (the hub adds those). Its tools work on that project; `chatDir` keeps the conversation.
+	 */
+	sessionOptions(provider: AgentProvider, project: OpenProject | null): Omit<SessionOptions, "context">;
 	/** Sends a message to every studio tab. */
 	broadcast(msg: ServerMessage): void;
 	/** Sends a message to one studio tab. */
 	send(client: Client, msg: ServerMessage): void;
-	/** The tab that sent a prompt runs that run's design tools. */
-	setActiveClient(client: Client): void;
 	/** Settles a design tool call with the studio's answer. */
 	settleToolCall(id: string, result: ToolOutput | undefined, error: string | undefined): void;
 	/** The project's manifest and folder (workspace store); rejects when it doesn't exist. */
@@ -80,11 +86,11 @@ export interface HubOptions<Client> {
 	log(line: string): void;
 }
 
-/** The agent the session runs on. */
+/** The agent that runs, and the session of its conversation for tabs without a project. */
 export interface RunningAgent {
 	provider: AgentProvider;
 	session: AgentSession;
-	/** The provider's detect() detail when the session started, e.g. its version. */
+	/** The provider's detect() detail when the agent started, e.g. its version. */
 	detail: string;
 }
 
@@ -93,41 +99,71 @@ export interface Hub<Client> {
 	start(): Promise<void>;
 	/** The running agent, or null when none is. */
 	running(): RunningAgent | null;
-	/** Everything the studio needs to (re)draw the agent UI and the chat. */
-	state(withTranscript?: boolean): StateMessage;
+	/**
+	 * Everything the studio needs to (re)draw the agent UI. For a tab that announced its project: that project's
+	 * conversation (`busy`, `run`), with the transcript when `withTranscript`. Without a tab: the agent's state, busy
+	 * when any project's run is in progress.
+	 */
+	state(client?: Client, withTranscript?: boolean): StateMessage;
 	/** Handles one message from a studio tab; rejects with an error to send back to that tab. */
 	handleMessage(msg: ClientMessage, from: Client): Promise<void>;
 	/** Forgets a closed tab and its project. */
 	clientClosed(client: Client): void;
-	/** The project open in the active tab, resolved to its folder; null when that tab has none. */
-	activeProject(): Promise<OpenProject | null>;
 	/** The tabs that have this project open, the most recently active (latest message) first. */
 	tabsWith(project: ProjectId): Client[];
-	/** Whether the built-in agent is in a run on this project (the project of the tab that sent the prompt). */
+	/** The tab a project's design tools run in (null: tabs without a project): its most recently active one. */
+	tabFor(project: ProjectId | null): Client | null;
+	/** Whether the built-in agent is in a run in this project. */
 	agentBusyOn(project: ProjectId): boolean;
+	/** Every project the built-in agent is working in right now. */
+	busyProjects(): ProjectId[];
+	/** Whether the agent uses the skill library on its own (the user's setting, on unless turned off). */
+	useLibrary(): boolean;
 	dispose(): Promise<void>;
 }
 
-interface Running extends RunningAgent {
+/** The agent the user chose (or the automatic choice) while it runs. */
+interface Agent {
+	provider: AgentProvider;
+	detail: string;
+}
+
+/** One project's conversation. */
+interface Thread {
+	key: string;
+	ref: ProjectRef | null;
+	/** The project's name, for the other projects' tabs ("working in HIVEN"). */
+	name: string;
+	agent: Agent;
+	session: AgentSession;
+	tracker: RunTracker;
 	unsubscribe(): void;
 }
 
 const CHECKING: ProviderStatus = { available: false, detail: "Checking…" };
+/** The thread of tabs without a project. */
+const NO_PROJECT = "";
 
 export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 	const { providers, store, broadcast, log } = options;
 	let saved: UserConfig = {};
 	const statuses = new Map<string, ProviderStatus>();
-	let current: Running | null = null;
+	let current: Agent | null = null;
+	/** The model and thinking level the user picked; every thread (new ones too) uses them. */
+	let chosenModel: { provider: string; id: string } | null = null;
+	let chosenThinking: string | null = null;
 	/** Agent switches, key changes and re-checks run one at a time, in order. */
 	let queue: Promise<unknown> = Promise.resolve();
-	/** The project each tab has open, most recently announced last. */
+	/** The project each tab has open, most recently announced last; absent until the tab announced one. */
 	const projects = new Map<Client, ProjectRef | null>();
-	/** The tab whose project the agent's tools work on. */
-	let active: Client | null = null;
 	/** One watch per open code project ("workspace/project"). */
 	const watches = new Map<string, ProjectWatch>();
+	/** One conversation per project ("workspace/project"; NO_PROJECT for tabs without one), while open or running. */
+	const threads = new Map<string, Thread>();
+	/** Threads being started, so two tabs opening a project at once share one. */
+	const opening = new Map<string, Promise<Thread>>();
 	const projectKey = (ref: ProjectId) => `${ref.workspaceId}/${ref.projectId}`;
+	const keyOf = (ref: ProjectId | null | undefined) => (ref ? projectKey(ref) : NO_PROJECT);
 	/** When each tab last sent a message (a counter, not a clock), for picking the most recently active tab. */
 	const lastSeen = new Map<Client, number>();
 	let seen = 0;
@@ -142,13 +178,29 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		for (const [client, open] of projects) if (open && projectKey(open) === key) sendProjectEvent(client, open, event);
 	}
 
-	/** A tab left `ref`: stops watching it when no other tab has it open. */
+	/** The tabs on a thread's project (or without a project), most recently active first. */
+	function tabsOn(key: string): Client[] {
+		const tabs: Client[] = [];
+		for (const [client, open] of projects) if (open !== undefined && keyOf(open) === key) tabs.push(client);
+		return tabs.sort((a, b) => (lastSeen.get(b) ?? 0) - (lastSeen.get(a) ?? 0));
+	}
+
+	/** A tab left `ref`: stops watching it, and closes its idle conversation, when no other tab has it open. */
 	function released(ref: ProjectRef | null | undefined): void {
-		if (!ref) return;
-		const key = projectKey(ref);
-		for (const open of projects.values()) if (open && projectKey(open) === key) return;
+		if (ref === undefined) return;
+		const key = keyOf(ref);
+		if (tabsOn(key).length) return;
 		watches.get(key)?.close();
 		watches.delete(key);
+		closeIfIdle(key);
+	}
+
+	/** Closes a project's conversation that no tab shows and no run uses; it reopens from its folder when needed. */
+	function closeIfIdle(key: string): void {
+		const thread = threads.get(key);
+		if (!thread || key === NO_PROJECT || tabsOn(key).length || thread.session.state().busy) return;
+		threads.delete(key);
+		void closeThread(thread);
 	}
 
 	/** Watches a code project the tab still has open, and gives the tab its current state. */
@@ -190,13 +242,21 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		};
 	}
 
-	function state(withTranscript = true): StateMessage {
+	const busyThreads = () => [...threads.values()].filter((t) => t.session.state().busy);
+
+	function state(client?: Client, withTranscript = true): StateMessage {
 		const agents = providers.map(agentInfo);
-		if (!current) {
+		const ref = client === undefined ? undefined : projects.get(client);
+		const key = ref === undefined ? undefined : keyOf(ref);
+		const project = ref === undefined ? {} : { project: ref && { workspaceId: ref.workspaceId, projectId: ref.projectId } };
+		// The tab's own conversation; while it is still opening, the agent's state comes from the one without a project.
+		const thread = key === undefined ? undefined : threads.get(key);
+		const source = thread ?? threads.get(NO_PROJECT);
+		if (!current || !source) {
 			return {
 				type: "state",
 				protocol: PROTOCOL_VERSION,
-				agent: null,
+				agent: current && { id: current.provider.id, name: current.provider.name },
 				agents,
 				harness: "",
 				models: [],
@@ -204,20 +264,42 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 				thinking: "",
 				thinkingLevels: [],
 				imageGen: false,
+				useLibrary: saved.useLibrary !== false,
 				busy: false,
-				...(withTranscript ? { transcript: [] } : {}),
+				...project,
+				...(withTranscript && key !== undefined ? { transcript: [] } : {}),
 			};
 		}
 		// The tool list is for the startup log; the studio doesn't need it.
-		const { tools: _tools, ...session } = current.session.state();
+		const { tools: _tools, busy: _busy, ...session } = source.session.state();
+		const elsewhere = busyThreads().flatMap((t) =>
+			t.ref && t.key !== key ? [{ workspaceId: t.ref.workspaceId, projectId: t.ref.projectId, name: t.name }] : [],
+		);
+		const run = thread?.tracker.run();
 		return {
 			type: "state",
 			protocol: PROTOCOL_VERSION,
 			agent: { id: current.provider.id, name: current.provider.name },
 			agents,
 			...session,
-			...(withTranscript ? { transcript: current.session.transcript() } : {}),
+			useLibrary: saved.useLibrary !== false,
+			busy: key === undefined ? busyThreads().length > 0 : !!thread?.session.state().busy,
+			...project,
+			...(run ? { run } : {}),
+			...(key === undefined ? {} : { elsewhere }),
+			...(withTranscript && thread ? { transcript: thread.tracker.annotate(thread.session.transcript()) } : {}),
 		};
+	}
+
+	/** Sends every tab its own state (the agent changed, or a run started or ended somewhere). */
+	function sendStates(withTranscript: boolean): void {
+		for (const client of projects.keys()) options.send(client, state(client, withTranscript));
+	}
+
+	/** Tabs that connected but haven't announced a project yet get the agent's state. */
+	function broadcastState(withTranscript: boolean): void {
+		broadcast(state(undefined, false));
+		sendStates(withTranscript);
 	}
 
 	async function detect(provider: AgentProvider): Promise<ProviderStatus> {
@@ -244,26 +326,107 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 			.join("\n");
 	}
 
-	async function startSession(provider: AgentProvider): Promise<Running> {
-		const session = await provider.createSession({ ...options.sessionOptions(provider), context: context() });
-		const running: Running = { provider, session, detail: statuses.get(provider.id)?.detail ?? "", unsubscribe: () => {} };
-		running.unsubscribe = session.subscribe((event) => {
-			// A replaced session's late events (its abort, say) must not reach the studio.
-			if (current !== running) return;
-			broadcast(event.type === "state_changed" ? state(false) : event);
-			if (event.type === "run_end") options.runEnded?.();
+	/** Starts a conversation of `agent` for a project (null: tabs without one). */
+	async function createThread(agent: Agent, ref: ProjectRef | null): Promise<Thread> {
+		const open = ref ? await options.resolveProject(ref) : null;
+		const session = await agent.provider.createSession({ ...options.sessionOptions(agent.provider, open), context: context() });
+		const thread: Thread = {
+			key: keyOf(ref),
+			ref,
+			name: open?.project.name ?? "",
+			agent,
+			session,
+			tracker: createRunTracker(),
+			unsubscribe: () => {},
+		};
+		try {
+			if (chosenModel) await session.setModel(chosenModel.provider, chosenModel.id);
+			if (chosenThinking) await session.setThinking(chosenThinking);
+		} catch (err) {
+			log(`Couldn't apply the chosen model or thinking level: ${errorText(err)}`);
+		}
+		thread.unsubscribe = session.subscribe((event) => {
+			// A replaced or closed thread's late events (its abort, say) must not reach the studio.
+			if (threads.get(thread.key) !== thread) return;
+			thread.tracker.handle(event);
+			if (event.type === "state_changed") {
+				for (const client of tabsOn(thread.key)) options.send(client, state(client, false));
+				return;
+			}
+			for (const client of tabsOn(thread.key)) options.send(client, event);
+			if (event.type === "run_start" || event.type === "run_end") {
+				// The other projects' tabs show where the agent is working.
+				for (const [client, open] of projects)
+					if (open !== undefined && keyOf(open) !== thread.key) options.send(client, state(client, false));
+			}
+			if (event.type === "run_end") {
+				options.runEnded?.();
+				closeIfIdle(thread.key);
+			}
 		});
-		return running;
+		return thread;
 	}
 
-	async function stopSession(running: Running): Promise<void> {
-		running.unsubscribe();
-		await running.session.abort().catch((err: unknown) => log(`Could not stop the ${running.provider.name} run: ${errorText(err)}`));
-		await running.session.dispose().catch((err: unknown) => log(`Could not close the ${running.provider.name} session: ${errorText(err)}`));
+	async function closeThread(thread: Thread): Promise<void> {
+		thread.unsubscribe();
+		await thread.session.abort().catch((err: unknown) => log(`Could not stop the ${thread.agent.provider.name} run: ${errorText(err)}`));
+		await thread.session
+			.dispose()
+			.catch((err: unknown) => log(`Could not close the ${thread.agent.provider.name} session: ${errorText(err)}`));
+	}
+
+	/** The conversation of a project (null: tabs without one), started (or resumed from its folder) when needed. */
+	function threadFor(ref: ProjectRef | null): Promise<Thread> {
+		const agent = current;
+		if (!agent) return Promise.reject(new Error(NO_AGENT));
+		const key = keyOf(ref);
+		const existing = threads.get(key);
+		if (existing) return Promise.resolve(existing);
+		let pending = opening.get(key);
+		if (!pending) {
+			pending = (async () => {
+				const thread = await createThread(agent, ref);
+				// The agent changed meanwhile: this session belongs to the old one.
+				if (current !== agent || threads.has(key)) {
+					await closeThread(thread);
+					return threadFor(ref);
+				}
+				threads.set(key, thread);
+				return thread;
+			})().finally(() => opening.delete(key));
+			opening.set(key, pending);
+		}
+		return pending;
+	}
+
+	/** Starts `provider` with its conversation for tabs without a project (which proves it can run). */
+	async function startAgent(provider: AgentProvider): Promise<Thread> {
+		const agent: Agent = { provider, detail: statuses.get(provider.id)?.detail ?? "" };
+		return createThread(agent, null);
+	}
+
+	/** Makes `thread`'s agent the current one; the previous agent's conversations close. */
+	async function adopt(thread: Thread | null): Promise<void> {
+		const previous = [...threads.values()];
+		threads.clear();
+		current = thread?.agent ?? null;
+		if (thread) threads.set(NO_PROJECT, thread);
+		await Promise.all(previous.map(closeThread));
+	}
+
+	/** Every tab's project gets a conversation of the current agent, and every tab its redrawn chat. */
+	async function reopenThreads(): Promise<void> {
+		const refs = new Map<string, ProjectRef>();
+		for (const open of projects.values()) if (open) refs.set(projectKey(open), open);
+		await Promise.all(
+			[...refs.values()].map((ref) =>
+				threadFor(ref).catch((err: unknown) => log(`Couldn't open the conversation of ${projectKey(ref)}: ${errorText(err)}`)),
+			),
+		);
 	}
 
 	/** Starts the saved agent, else the one asked for at startup, else the first available one. Null when none can run. */
-	async function startPreferred(): Promise<Running | null> {
+	async function startPreferred(): Promise<Thread | null> {
 		const ids = [saved.agent, options.preferredAgent, ...providers.map((p) => p.id)].filter((id): id is string => !!id);
 		for (const id of new Set(ids)) {
 			const provider = providers.find((p) => p.id === id);
@@ -273,7 +436,7 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 			}
 			if (!statuses.get(id)?.available) continue;
 			try {
-				return await startSession(provider);
+				return await startAgent(provider);
 			} catch (err) {
 				log(`Could not start ${provider.name}: ${errorText(err)}`);
 				statuses.set(id, { ...(statuses.get(id) ?? CHECKING), available: false, detail: errorText(err) });
@@ -282,12 +445,15 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		return null;
 	}
 
-	/** After a re-check: start an agent if none runs yet. Returns whether the session changed. */
+	/** After a re-check: start an agent if none runs yet. Returns whether the agent changed. */
 	async function startIfIdle(): Promise<boolean> {
 		if (current) return false;
-		current = await startPreferred();
-		if (current) log(`Started ${current.provider.name} (${current.detail}).`);
-		return current !== null;
+		const started = await startPreferred();
+		if (!started) return false;
+		await adopt(started);
+		log(`Started ${started.agent.provider.name} (${started.agent.detail}).`);
+		await reopenThreads();
+		return true;
 	}
 
 	async function save(next: UserConfig): Promise<void> {
@@ -311,24 +477,23 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		if (!provider) throw new Error(`Unknown agent "${id}".`);
 		if (current?.provider === provider) {
 			await saveChoice(provider);
-			broadcast(state(false));
+			broadcastState(false);
 			return;
 		}
 		const before = JSON.stringify(statuses.get(id));
 		const status = await detect(provider);
 		if (!status.available) {
-			if (JSON.stringify(status) !== before) broadcast(state(false));
+			if (JSON.stringify(status) !== before) broadcastState(false);
 			throw new Error(`${provider.name} isn't available: ${status.detail}`);
 		}
-		const previous = current;
-		// Stop the old agent's run first, but keep its session until the new one has started, so a failure changes nothing.
-		await previous?.session.abort().catch(() => {});
-		const next = await startSession(provider);
-		current = next;
-		if (previous) await stopSession(previous);
-		log(`Switched to ${provider.name} (${next.detail}).`);
+		// Stop the old agent's runs first, but keep its sessions until the new one has started, so a failure changes nothing.
+		await Promise.all([...threads.values()].map((t) => t.session.abort().catch(() => {})));
+		const next = await startAgent(provider);
+		await adopt(next);
+		log(`Switched to ${provider.name} (${next.agent.detail}).`);
 		await saveChoice(provider);
-		broadcast(state(true));
+		await reopenThreads();
+		broadcastState(true);
 	}
 
 	async function setApiKey(key: string | null): Promise<void> {
@@ -346,30 +511,30 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		const runningKey = running ? statuses.get(running.provider.id)?.apiKey : undefined;
 		// The running agent uses this key (and not one from its environment, which wins): restart it with the new one.
 		if (running && runningKey?.provider === "anthropic" && runningKey.source !== "env" && before !== (key ?? undefined)) {
-			current = null;
 			changed = true;
-			await stopSession(running);
+			await adopt(null);
 			if (statuses.get(running.provider.id)?.available) {
 				try {
-					current = await startSession(running.provider);
+					await adopt(await startAgent(running.provider));
 					log(`Restarted ${running.provider.name} with the new API key.`);
+					await reopenThreads();
 				} catch (err) {
 					broadcast({ type: "error", message: `Could not restart ${running.provider.name}: ${errorText(err)}` });
 				}
 			} else log(`Stopped ${running.provider.name}: ${statuses.get(running.provider.id)?.detail ?? "unavailable"}`);
 		}
 		if (await startIfIdle()) changed = true;
-		broadcast(state(changed));
+		broadcastState(changed);
 	}
 
 	async function refreshAgents(): Promise<void> {
 		await detectAll();
-		broadcast(state(await startIfIdle()));
+		broadcastState(await startIfIdle());
 	}
 
-	function requireSession(): AgentSession {
-		if (!current) throw new Error(NO_AGENT);
-		return current.session;
+	/** The thread of the tab's project. */
+	function threadOf(client: Client): Promise<Thread> {
+		return threadFor(projects.get(client) ?? null);
 	}
 
 	/** The prompt's images saved into its code project; none for canvas projects. Failing to save only loses the line. */
@@ -383,6 +548,14 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		}
 	}
 
+	/** Applies a model or thinking change to every conversation. */
+	async function applyToAll(change: (session: AgentSession) => Promise<void>): Promise<void> {
+		const [first, ...others] = [...threads.values()];
+		// The first one reports an invalid choice to the tab; the others follow it.
+		if (first) await change(first.session);
+		await Promise.all(others.map((t) => change(t.session).catch((err: unknown) => log(`Couldn't apply the change: ${errorText(err)}`))));
+	}
+
 	async function handleMessage(msg: ClientMessage, from: Client): Promise<void> {
 		lastSeen.set(from, ++seen);
 		switch (msg.type) {
@@ -390,53 +563,76 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 				options.settleToolCall(msg.id, msg.result, msg.error === undefined ? undefined : msg.error || "The studio reported an error.");
 				return;
 			case "prompt": {
-				const session = requireSession();
-				options.setActiveClient(from);
-				active = from;
+				const thread = await threadOf(from);
 				const project = projects.get(from);
 				const attached = project && msg.images.length ? await saveAttachments(project, msg.images) : [];
 				const context = [
 					project ? `Open project: a ${project.type} project.` : "",
+					project && isCodeProjectType(project.type) ? libraryContext(saved.useLibrary !== false) : "",
 					attached.length ? `Attached images saved in the project: ${attached.join(", ")} (place them with code_add_media).` : "",
 					msg.context ?? "",
 				]
 					.filter(Boolean)
 					.join("\n");
+				// The project's other tabs show the prompt too; the sender already does.
+				for (const client of tabsOn(thread.key)) {
+					if (client !== from) options.send(client, { type: "user_message", text: msg.text, images: msg.images });
+				}
 				// Not awaited: a run lasts as long as the agent works; its progress arrives as events.
-				session
-					.prompt({ text: withStudioContext(msg.text, context || undefined), images: msg.images })
-					.catch((err: unknown) => broadcast({ type: "error", message: errorText(err) }));
+				thread.session.prompt({ text: withStudioContext(msg.text, context || undefined), images: msg.images }).catch((err: unknown) => {
+					for (const client of tabsOn(thread.key)) options.send(client, { type: "error", message: errorText(err) });
+				});
 				return;
 			}
 			case "set_project": {
 				const before = projects.get(from);
 				projects.delete(from);
 				projects.set(from, msg.project);
-				active ??= from;
 				released(before);
-				if (!msg.project) return;
 				const ref = msg.project;
-				const open = await options.resolveProject(ref);
-				options.projectOpened?.(open);
-				// The tab may have moved on (or closed) while the project was looked up.
-				watchOpened(from, ref, open);
-				if (projects.get(from) === ref) options.tabOpenedProject?.(from, ref);
+				if (ref) {
+					const open = await options.resolveProject(ref);
+					options.projectOpened?.(open);
+					// The tab may have moved on (or closed) while the project was looked up.
+					watchOpened(from, ref, open);
+					if (projects.get(from) === ref) options.tabOpenedProject?.(from, ref);
+				}
+				// The chat of the tab's project: the running conversation, or resumed from the project's folder.
+				if (current) {
+					try {
+						await threadFor(ref);
+					} catch (err) {
+						log(`Couldn't open the conversation${ref ? ` of ${projectKey(ref)}` : ""}: ${errorText(err)}`);
+						throw new Error(`Couldn't open the chat: ${errorText(err)}`);
+					}
+				}
+				if (projects.get(from) === ref) options.send(from, state(from, true));
+				// The tab moved on (or closed) while the chat opened: nobody shows it.
+				else closeIfIdle(keyOf(ref));
 				return;
 			}
 			case "abort":
-				await current?.session.abort();
+				if (current) await (await threadOf(from)).session.abort();
 				return;
-			case "new_chat":
-				await requireSession().newChat();
-				broadcast(state());
+			case "new_chat": {
+				const thread = await threadOf(from);
+				await thread.session.newChat();
+				thread.tracker.clear();
+				// Only this project's chat starts over.
+				for (const client of tabsOn(thread.key)) options.send(client, state(client, true));
 				return;
+			}
 			case "set_model":
-				await requireSession().setModel(msg.provider, msg.id);
-				broadcast(state(false));
+				if (!current) throw new Error(NO_AGENT);
+				await applyToAll((s) => s.setModel(msg.provider, msg.id));
+				chosenModel = { provider: msg.provider, id: msg.id };
+				broadcastState(false);
 				return;
 			case "set_thinking":
-				await requireSession().setThinking(msg.level);
-				broadcast(state(false));
+				if (!current) throw new Error(NO_AGENT);
+				await applyToAll((s) => s.setThinking(msg.level));
+				chosenThinking = msg.level;
+				broadcastState(false);
 				return;
 			case "set_agent":
 				return exclusive(() => setAgent(msg.id));
@@ -444,6 +640,11 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 				return exclusive(() => setApiKey(msg.key));
 			case "refresh_agents":
 				return exclusive(refreshAgents);
+			case "set_use_library":
+				return exclusive(async () => {
+					await save({ ...saved, useLibrary: msg.on });
+					broadcastState(false);
+				});
 		}
 	}
 
@@ -451,17 +652,17 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		saved = await store.read();
 		await detectAll();
 		log(`Agents:\n${describeAgents()}`);
-		current = await startPreferred();
-		if (!current) log("No agent can run yet: choose one in the studio (Agent settings), or install omp or add an Anthropic API key.");
+		const started = await startPreferred();
+		await adopt(started);
+		if (!started) log("No agent can run yet: choose one in the studio (Agent settings), or install omp or add an Anthropic API key.");
 	}
 
 	async function dispose(): Promise<void> {
 		for (const watch of watches.values()) watch.close();
 		watches.clear();
 		await queue;
-		const running = current;
-		current = null;
-		if (running) await stopSession(running);
+		await Promise.allSettled(opening.values());
+		await adopt(null);
 	}
 
 	function clientClosed(client: Client): void {
@@ -469,26 +670,28 @@ export function createHub<Client>(options: HubOptions<Client>): Hub<Client> {
 		projects.delete(client);
 		lastSeen.delete(client);
 		released(before);
-		if (active === client) active = [...projects.keys()].at(-1) ?? null;
-	}
-
-	async function activeProject(): Promise<OpenProject | null> {
-		const ref = active === null ? undefined : projects.get(active);
-		return ref ? options.resolveProject(ref) : null;
 	}
 
 	function tabsWith(project: ProjectId): Client[] {
-		const key = projectKey(project);
-		const tabs: Client[] = [];
-		for (const [client, open] of projects) if (open && projectKey(open) === key) tabs.push(client);
-		return tabs.sort((a, b) => (lastSeen.get(b) ?? 0) - (lastSeen.get(a) ?? 0));
+		return tabsOn(projectKey(project));
 	}
 
-	function agentBusyOn(project: ProjectId): boolean {
-		if (!current?.session.state().busy || active === null) return false;
-		const open = projects.get(active);
-		return !!open && projectKey(open) === projectKey(project);
+	function running(): RunningAgent | null {
+		const thread = threads.get(NO_PROJECT);
+		return current && thread ? { provider: current.provider, session: thread.session, detail: current.detail } : null;
 	}
 
-	return { start, running: () => current, state, handleMessage, clientClosed, activeProject, tabsWith, agentBusyOn, dispose };
+	return {
+		start,
+		running,
+		state,
+		handleMessage,
+		clientClosed,
+		tabsWith,
+		tabFor: (project) => tabsOn(keyOf(project))[0] ?? null,
+		agentBusyOn: (project) => !!threads.get(projectKey(project))?.session.state().busy,
+		useLibrary: () => saved.useLibrary !== false,
+		busyProjects: () => busyThreads().flatMap((t) => (t.ref ? [{ workspaceId: t.ref.workspaceId, projectId: t.ref.projectId }] : [])),
+		dispose,
+	};
 }

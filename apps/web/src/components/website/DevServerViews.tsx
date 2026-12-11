@@ -8,18 +8,19 @@ import type { CompileState } from "./live";
 
 type PillState = "checking" | "installing" | "starting" | "running" | "failed" | "stopped";
 
+/** What the preview is doing, never what the agent is doing (the agent has its own chip). */
 const PILL_LABEL: Record<PillState, string> = {
-	checking: "Starting…",
+	checking: "Connecting…",
 	installing: "Installing…",
 	starting: "Starting…",
-	running: "Running",
-	failed: "Failed",
-	stopped: "Stopped",
+	running: "Preview live",
+	failed: "Preview failed",
+	stopped: "Preview stopped",
 };
 
 const EASE = [0.2, 0, 0, 1] as const;
 
-/** Top bar: the dev server's state; opens the log. */
+/** Top bar: the preview's dev server state, at the same width from the first frame; opens the log. */
 export function DevServerPill({ server, logOpen, onToggleLog }: { server: DevServer | null; logOpen: boolean; onToggleLog(): void }) {
 	const state: PillState = server?.state ?? "checking";
 	return (
@@ -29,7 +30,7 @@ export function DevServerPill({ server, logOpen, onToggleLog }: { server: DevSer
 			data-state={state}
 			data-testid="dev-status"
 			aria-expanded={logOpen}
-			title={logOpen ? "Hide the dev server log" : "Show the dev server log"}
+			title={logOpen ? "Hide the preview's log" : "The preview's dev server. Show its log"}
 			onClick={onToggleLog}
 		>
 			<span className="site-pill-dot" aria-hidden="true" />
@@ -45,6 +46,8 @@ export function DevServerPill({ server, logOpen, onToggleLog }: { server: DevSer
 
 interface StageMessageProps {
 	server: DevServer | null;
+	/** The preview ran before: a new start says "Restarting the preview" instead of the first-run copy. */
+	restarting: boolean;
 	requestError: string | null;
 	onStart(): void;
 	onShowLog(): void;
@@ -53,7 +56,7 @@ interface StageMessageProps {
 type StepState = "done" | "current" | "pending";
 
 /** The stage while the dev server isn't running: setup steps with the live log tail, or what went wrong. */
-export function StageMessage({ server, requestError, onStart, onShowLog }: StageMessageProps) {
+export function StageMessage({ server, restarting, requestError, onStart, onShowLog }: StageMessageProps) {
 	const offline = requestError && (!server || server.state === "stopped" || server.state === "failed");
 	let content: ReactNode;
 	let key: string;
@@ -95,7 +98,7 @@ export function StageMessage({ server, requestError, onStart, onShowLog }: Stage
 		);
 	} else {
 		key = "progress";
-		content = <SetupProgress server={server} onShowLog={onShowLog} />;
+		content = <SetupProgress server={server} restarting={restarting} onShowLog={onShowLog} />;
 	}
 	return (
 		<AnimatePresence mode="wait" initial={false}>
@@ -127,7 +130,7 @@ function useElapsed(key: string): number {
 }
 
 /** Installing packages → Starting the dev server → Ready, with the newest log lines. */
-function SetupProgress({ server, onShowLog }: { server: DevServer | null; onShowLog(): void }) {
+function SetupProgress({ server, restarting, onShowLog }: { server: DevServer | null; restarting: boolean; onShowLog(): void }) {
 	const state = server?.state ?? "starting";
 	const installing = state === "installing";
 	const steps: { label: string; state: StepState }[] = [
@@ -139,10 +142,12 @@ function SetupProgress({ server, onShowLog }: { server: DevServer | null; onShow
 	const elapsed = useElapsed(state);
 	return (
 		<div className="site-stage-message" role="status" aria-busy={server === null} data-testid="dev-progress">
-			<h2 className="site-stage-title">Setting up the preview</h2>
+			<h2 className="site-stage-title">{restarting ? "Restarting the preview" : "Setting up the preview"}</h2>
 			<p className="site-stage-body">
 				{installing
-					? "The first start installs the project's packages with Bun. This can take a minute or two."
+					? restarting
+						? "Installing the project's new packages with Bun."
+						: "The first start installs the project's packages with Bun. This can take a minute or two."
 					: "Next.js is compiling the site."}
 			</p>
 			<ol className="site-steps">
@@ -288,6 +293,18 @@ export function LogDrawer({ server, onClose, onRestart }: LogDrawerProps) {
 	const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
 	const copyTimer = useRef<number | undefined>(undefined);
 	useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+
+	// Escape closes it, like every other overlay, and gives the focus back to the pill that opened it.
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+			e.preventDefault();
+			onClose();
+			document.querySelector<HTMLElement>('[data-testid="dev-status"]')?.focus();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [onClose]);
 
 	// Follow new lines unless the user scrolled up to read.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `text` is the trigger, not an input.
