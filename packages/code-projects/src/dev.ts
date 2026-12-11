@@ -10,7 +10,7 @@
  * (so the next start doesn't install again) and restarts the server when it was running.
  */
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import path from "node:path";
 import type { DevServer } from "@design-studio/workspace";
@@ -28,6 +28,11 @@ import { isNotFound } from "./errors.ts";
 export const LOG_LINES = 200;
 const MAX_LINE = 2000;
 const STATE_FILE = path.join(".vermilion", "dev.json");
+/** The running dev server's process and port, so a server restarted after a crash can stop the one left behind. */
+const SERVER_FILE = path.join(".vermilion", "dev-server.json");
+/** Ports tried before a start gives up on "address in use". */
+const PORT_ATTEMPTS = 5;
+const PORT_TAKEN = /EADDRINUSE|address already in use/i;
 const HOST = "127.0.0.1";
 const POLL_MS = 300;
 /** New log lines and compiler changes go out at most this often. */
@@ -58,6 +63,11 @@ export interface DevRunnerOptions {
 	compileHintMs?: number;
 	/** A source change this soon after a reported rebuild is taken as part of it. Default 300 ms. */
 	settledGraceMs?: number;
+	/**
+	 * A server no studio tab watches (`events`) is stopped once nobody used it (`start`, `ensure`) for this long, e.g.
+	 * one the agent started to check a project nobody has open. Default 10 minutes; 0 keeps servers running.
+	 */
+	idleStopMs?: number;
 }
 
 export interface DevRunner {
@@ -105,6 +115,9 @@ interface Entry {
 	hint: { before: CompileStatus; timer: Timer } | null;
 	/** The packages being added; `restart`: start the server once they are. */
 	adding: { restart: boolean; done: Promise<void> } | null;
+	/** When the server was last started or asked for (`ensure`); with no tab watching, it stops after the idle time. */
+	lastUse: number;
+	idleTimer: Timer | undefined;
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching terminal escape sequences is the point
@@ -223,9 +236,55 @@ function childEnv(port: number | null): Record<string, string> {
 	return env;
 }
 
+async function writeServerFile(dir: string, server: { pid: number; port: number }): Promise<void> {
+	await mkdir(path.join(dir, ".vermilion"), { recursive: true });
+	await writeFile(path.join(dir, SERVER_FILE), `${JSON.stringify(server)}\n`);
+}
+
+async function removeServerFile(dir: string): Promise<void> {
+	await rm(path.join(dir, SERVER_FILE), { force: true }).catch(() => {});
+}
+
+/**
+ * Stops a dev server of this project left running by an earlier run of the local server (it crashed or was killed):
+ * its recorded process, when its port still answers HTTP (so a reused process id is never touched).
+ */
+async function killLeftover(dir: string): Promise<void> {
+	let saved: unknown;
+	try {
+		saved = JSON.parse(await readFile(path.join(dir, SERVER_FILE), "utf8"));
+	} catch {
+		return;
+	}
+	await removeServerFile(dir);
+	if (typeof saved !== "object" || saved === null || !("pid" in saved) || !("port" in saved)) return;
+	const { pid, port } = saved;
+	if (typeof pid !== "number" || typeof port !== "number") return;
+	try {
+		const res = await fetch(`http://${HOST}:${port}/`, { redirect: "manual", signal: AbortSignal.timeout(2000) });
+		await res.body?.cancel();
+	} catch {
+		return;
+	}
+	if (process.platform === "win32") {
+		await Bun.spawn(["taskkill", "/pid", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore", windowsHide: true }).exited;
+		return;
+	}
+	try {
+		process.kill(-pid, "SIGKILL");
+	} catch {
+		try {
+			process.kill(pid, "SIGKILL");
+		} catch {
+			// Already gone.
+		}
+	}
+}
+
 export function createDevRunner(options: DevRunnerOptions): DevRunner {
 	const [firstPort, lastPort] = options.portRange;
 	const readyTimeoutMs = options.readyTimeoutMs ?? 180_000;
+	const idleStopMs = options.idleStopMs ?? 600_000;
 	const entries = new Map<string, Entry>();
 
 	const keyOf = (dir: string) => {
@@ -254,6 +313,8 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 				flushTimer: undefined,
 				hint: null,
 				adding: null,
+				lastUse: 0,
+				idleTimer: undefined,
 			};
 			entries.set(key, found);
 		}
@@ -381,8 +442,9 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 		return proc;
 	}
 
-	async function freePort(): Promise<number | null> {
-		const taken = new Set([...entries.values()].flatMap((e) => (e.url && e.proc ? [Number(new URL(e.url).port)] : [])));
+	/** A free port of the range, other than `skip`. */
+	async function freePort(skip: ReadonlySet<number>): Promise<number | null> {
+		const taken = new Set([...skip, ...[...entries.values()].flatMap((e) => (e.url && e.proc ? [Number(new URL(e.url).port)] : []))]);
 		for (let port = firstPort; port <= lastPort; port++) if (!taken.has(port) && (await portIsFree(port))) return port;
 		return null;
 	}
@@ -423,24 +485,51 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 
 		if (stale()) return snapshot(e);
 		set(e, { state: "starting", url: null, error: null });
-		const port = await freePort();
-		if (stale()) return snapshot(e);
-		if (port === null) return fail(`No free port between ${firstPort} and ${lastPort}.`);
+		await killLeftover(e.dir);
+		// A port can be taken between the check and `next dev` binding it (or by a server the check can't see): the
+		// next free port is tried, and the user only sees the preview start.
+		const tried = new Set<number>();
+		for (let attempt = 0; attempt < PORT_ATTEMPTS; attempt++) {
+			if (stale()) return snapshot(e);
+			const port = await freePort(tried);
+			if (stale()) return snapshot(e);
+			if (port === null) return fail(`No free port between ${firstPort} and ${lastPort}.`);
+			tried.add(port);
+			const outcome = await serve(e, port, stale);
+			if (outcome === "port_taken") {
+				addLine(e, `Port ${port} is taken; trying another one.`, false);
+				continue;
+			}
+			return outcome;
+		}
+		return fail(`The dev server couldn't find a free port (tried ${[...tried].join(", ")}).`);
+	}
+
+	/** Runs `next dev` on `port` until it answers: the server's state, or "port_taken" when it exited on EADDRINUSE. */
+	async function serve(e: Entry, port: number, stale: () => boolean): Promise<DevServer | "port_taken"> {
 		const cmd = options.devCommand(port);
 		addLine(e, `$ ${cmd.join(" ")}`, false);
 		const proc = spawn(e, cmd, port);
+		await writeServerFile(e.dir, { pid: proc.pid, port }).catch(() => {});
 		const url = `http://${HOST}:${port}`;
-		void proc.exited.then((code) => {
-			if (e.proc !== proc) return;
+		const fail = (error: string) => (stale() ? snapshot(e) : set(e, { state: "failed", url: null, error }));
+		let ready = false;
+		const exited = proc.exited.then((code) => {
+			if (e.proc !== proc) return code;
 			e.proc = null;
 			trackExit();
-			if (!stale()) set(e, { state: "failed", url: null, error: `The dev server exited (code ${code}): ${lastErrorLine(e.log)}` });
+			void removeServerFile(e.dir);
+			// Exits during the start are handled below (a taken port is retried).
+			if (ready && !stale()) set(e, { state: "failed", url: null, error: `The dev server exited (code ${code}): ${lastErrorLine(e.log)}` });
+			return code;
 		});
 
 		const deadline = Date.now() + readyTimeoutMs;
 		while (!stale() && e.proc === proc) {
 			if (await answers(url)) {
 				if (stale() || e.proc !== proc) break;
+				ready = true;
+				used(e);
 				return set(e, { state: "running", url, error: null });
 			}
 			if (Date.now() > deadline) {
@@ -449,7 +538,26 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 			}
 			await Bun.sleep(POLL_MS);
 		}
-		return snapshot(e);
+		if (stale() || proc.exitCode === null) return snapshot(e);
+		const code = await exited;
+		if (e.log.slice(-40).some((line) => PORT_TAKEN.test(line))) return "port_taken";
+		return fail(`The dev server exited (code ${code}): ${lastErrorLine(e.log)}`);
+	}
+
+	/**
+	 * The server was started or asked for (or its last watching tab left): unless a tab watches it again, it stops after
+	 * `idleStopMs` without use.
+	 */
+	function used(e: Entry): void {
+		e.lastUse = Date.now();
+		clearTimeout(e.idleTimer);
+		if (idleStopMs <= 0) return;
+		e.idleTimer = setTimeout(() => {
+			e.idleTimer = undefined;
+			const idle = e.state === "running" || e.state === "failed";
+			if (!e.events.size && !e.adding && idle && Date.now() - e.lastUse >= idleStopMs) void stop(e.dir);
+		}, idleStopMs);
+		e.idleTimer.unref?.();
 	}
 
 	async function stop(dir: string): Promise<DevServer> {
@@ -464,11 +572,14 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 			if (e.proc === proc) e.proc = null;
 			trackExit();
 		}
+		clearTimeout(e.idleTimer);
+		await removeServerFile(e.dir);
 		return snapshot(e);
 	}
 
 	function start(dir: string): Promise<DevServer> {
 		const e = entry(dir);
+		used(e);
 		if (e.state === "running") return Promise.resolve(snapshot(e));
 		// Packages are being added: the add starts the server once they are (its promise is `starting`).
 		if (e.adding) e.adding.restart = true;
@@ -566,6 +677,7 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
 			return () => {
 				e.events.delete(listener);
 				if (e.events.size) return;
+				used(e);
 				clearTimeout(e.flushTimer);
 				e.flushTimer = undefined;
 				e.pendingLines = [];

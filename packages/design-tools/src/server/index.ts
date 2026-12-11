@@ -12,6 +12,7 @@ import { DESIGN_TOOLS } from "../index.ts";
 import { CODE_HANDLERS, issues, NO_WEBSITE, type OpenProject } from "./code.ts";
 import { resolveImage } from "./images.ts";
 import { findPageImages, type ImagePreview, previewImage } from "./page-images.ts";
+import { createSkillLibrary, type SkillLibrary } from "./skills.ts";
 
 /** Runs a design tool inside the studio tab (see apps/server bridge). */
 export type StudioCall = (name: string, args: unknown, signal: AbortSignal | undefined) => Promise<ToolOutput>;
@@ -22,6 +23,8 @@ export interface ToolExecutorOptions {
 	openProject(): Promise<OpenProject | null>;
 	code: CodeProjects;
 	renderer: Renderer;
+	/** The skill library behind the skill_* tools (default: the repo's `kits/web-motion`). */
+	skills?: SkillLibrary;
 	/** A code tool changed the files of this project. */
 	onFilesChanged?(open: OpenProject): void;
 }
@@ -34,12 +37,13 @@ const codeHandlers = new Map(Object.entries(CODE_HANDLERS));
 
 export function createToolExecutor(options: ToolExecutorOptions): ToolExecutor {
 	const { callStudio, code, renderer } = options;
+	const skills = options.skills ?? createSkillLibrary();
 	return async (name, rawArgs, signal) => {
 		const codeTool = codeHandlers.get(name);
 		if (codeTool) {
 			const open = await options.openProject();
 			if (!open || !isCodeProjectType(open.project.type)) throw new Error(NO_WEBSITE);
-			return codeTool(rawArgs, { open, code, renderer, signal, changed: () => options.onFilesChanged?.(open) });
+			return codeTool(rawArgs, { open, code, renderer, skills, signal, changed: () => options.onFilesChanged?.(open) });
 		}
 		const tool = toolsByName.get(name);
 		if (!tool) throw new Error(`Unknown tool "${name}".`);
@@ -95,6 +99,16 @@ async function findProductImages(pageUrl: string, previewCount: number, signal: 
 
 const toError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
 
-export { NO_WEBSITE, type OpenProject } from "./code.ts";
+export { NO_WEBSITE, type OpenProject, typecheck } from "./code.ts";
 export { resolveImage } from "./images.ts";
 export { extractPageImages, findPageImages } from "./page-images.ts";
+export {
+	createSkillLibrary,
+	DEFAULT_SKILLS_ROOT,
+	SKILL_DEMO_FILE,
+	type Skill,
+	SkillError,
+	type SkillFile,
+	type SkillLibrary,
+	type SkillMeta,
+} from "./skills.ts";

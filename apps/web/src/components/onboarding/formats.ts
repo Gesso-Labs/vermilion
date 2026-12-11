@@ -9,7 +9,7 @@ export const FORMAT_GROUPS: readonly { id: FormatGroup; name: string }[] = [
 	{ id: "social", name: "Social" },
 	{ id: "marketing", name: "Marketing" },
 	{ id: "print", name: "Presentations & print" },
-	{ id: "web", name: "Web & app" },
+	{ id: "web", name: "Mock-ups (image)" },
 ];
 
 export interface Format {

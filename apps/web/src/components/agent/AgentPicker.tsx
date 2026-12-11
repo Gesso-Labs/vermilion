@@ -76,12 +76,6 @@ export function AgentPicker({ studio, snapshot, selectedId, onSelect, allowSwitc
 						onKeyDown={(e) => onKeyDown(e, i)}
 					/>
 				))}
-				<motion.div variants={itemVariants} className="vm-agent-card is-soon" aria-disabled="true">
-					<span className="vm-agent-text">
-						<span className="vm-agent-name">Your own agent (MCP)</span>
-						<span className="vm-agent-desc">Coming soon: connect any MCP-capable agent to the studio's design tools.</span>
-					</span>
-				</motion.div>
 			</motion.div>
 			<AnimatePresence mode="wait" initial={false}>
 				{selected && (
@@ -146,7 +140,7 @@ function AgentCard({ info, running, selected, tabbable, starting, ringId, onSele
 					{running && <span className="vm-tag is-live">In use</span>}
 				</span>
 				<span className="vm-agent-desc">{info.description}</span>
-				<span className={`vm-status is-${starting ? "pending" : status}`}>
+				<span className={`vm-status is-${starting ? "pending" : status}`} title={starting || !info.detail ? undefined : info.detail}>
 					{starting ? <span className="vm-spinner" aria-hidden="true" /> : <span className="vm-dot" aria-hidden="true" />}
 					<span className="vm-ellipsis">{starting ? `Starting ${info.name}…` : agentStatusText(info)}</span>
 				</span>
@@ -181,11 +175,6 @@ function AgentDetail({
 						{switching ? "Switching…" : `Switch to ${info.name}`}
 					</button>
 				</div>
-			)}
-			{info.available && running && !info.apiKey && (
-				<p className="vm-detail-text is-ok">
-					{info.name} is running{snapshot.harness ? ` (${snapshot.harness})` : ""}.
-				</p>
 			)}
 			{snapshot.error && snapshot.pending === null && !info.apiKey && (
 				<p className="vm-inline-error" role="alert">

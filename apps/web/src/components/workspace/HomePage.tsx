@@ -1,8 +1,9 @@
 "use client";
 
+import type { CreateProject } from "@design-studio/workspace";
 import Image from "next/image";
 import Link from "next/link";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { lastActive, projectHref } from "@/lib/api";
 import { greeting } from "@/lib/time";
 import { FORMAT_GROUPS, FORMATS, type Format } from "../onboarding/formats";
@@ -29,8 +30,71 @@ const STARTER_GROUPS = [
 ].map(({ group, formats }) => ({ name: FORMAT_GROUPS.find((g) => g.id === group)?.name ?? group, formats }));
 const MORE_PREVIEWS = byId(["square", "business-card", "app-screen"]);
 
-/** Format chips of the prompt box; the rest is one menu away. */
-const PROMPT_FORMATS = byId(["instagram-post", "story", "square", "youtube-thumbnail", "slide", "poster", "web-hero"]);
+/** Format chips of the prompt box, after Website and Web app; the rest is one menu away. */
+const PROMPT_FORMATS = byId(["instagram-post", "story", "square", "youtube-thumbnail", "slide", "poster"]);
+
+/** What the prompt box makes: a website or web app (real code, built by the agent) or a canvas design in a format. */
+interface PromptKind {
+	id: string;
+	name: string;
+	/** The chip's tooltip. */
+	title: string;
+	/** "a website", used in the placeholder. */
+	noun: string;
+	suggestions: readonly string[];
+	/** Canvas designs: the artboard's format. */
+	format: Format | null;
+	project(name: string): CreateProject;
+}
+
+const CODE_KINDS: readonly PromptKind[] = [
+	{
+		id: "website",
+		name: "Website",
+		title: "A real Next.js site your agent builds, previewed live",
+		noun: "a website",
+		suggestions: [
+			"A landing page for a ceramics studio with a gallery and a booking form",
+			"A portfolio for a product designer with three case studies",
+			"A launch page for a note-taking app with pricing and an FAQ",
+		],
+		format: null,
+		project: (name) => ({ name, type: "website", template: "blank" }),
+	},
+	{
+		id: "app",
+		name: "Web app",
+		title: "A working app with screens, navigation and local data",
+		noun: "a web app",
+		suggestions: [
+			"A habit tracker with streaks and a weekly overview",
+			"An inventory dashboard for a small coffee roaster",
+			"A CRM for a freelance studio: clients, projects and invoices",
+		],
+		format: null,
+		project: (name) => ({ name, type: "app", template: "dashboard" }),
+	},
+];
+
+const formatKind = (format: Format): PromptKind => ({
+	id: format.id,
+	name: format.name,
+	title: `${format.width} × ${format.height}`,
+	noun: format.noun,
+	suggestions: format.suggestions,
+	format,
+	project: (name) => ({ name, type: "canvas", size: { width: format.width, height: format.height } }),
+});
+const PROMPT_KINDS: readonly PromptKind[] = [...CODE_KINDS, ...PROMPT_FORMATS.map(formatKind)];
+
+/** Glyph of the Website and Web app chips: a small browser window. */
+function WindowGlyph() {
+	return (
+		<span className="ws-chip-glyph" data-window="" aria-hidden="true">
+			<span />
+		</span>
+	);
+}
 
 /** Designs made in Vermilion (docs/screenshots, resized into public/examples). */
 const EXAMPLES = [
@@ -259,7 +323,10 @@ function AspectGlyph({ format }: { format: Format }) {
 	);
 }
 
-/** "What do you want to make?": a prompt and a format. Creates the project and opens it with the prompt queued for the agent. */
+/**
+ * "What do you want to make?": a prompt and what to make of it (a website by default). Creates the project and opens
+ * it with the prompt queued, so the agent starts building as soon as the editor is up.
+ */
 function PromptBox() {
 	const { createProject } = useWorkspace();
 	const inputId = useId();
@@ -267,12 +334,19 @@ function PromptBox() {
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const chipsRef = useRef<HTMLDivElement>(null);
 	const [text, setText] = useState("");
-	const [formatId, setFormatId] = useState(PROMPT_FORMATS[0].id);
+	const [kindId, setKindId] = useState(PROMPT_KINDS[0].id);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	const format = FORMATS.find((f) => f.id === formatId) ?? FORMATS[0];
-	const chips = PROMPT_FORMATS.includes(format) ? PROMPT_FORMATS : [...PROMPT_FORMATS, format];
+	// Ready to type on arrival (not on phones, where focusing opens the keyboard over the page).
+	useEffect(() => {
+		if (window.innerWidth > 720 && (document.activeElement === null || document.activeElement === document.body)) inputRef.current?.focus();
+	}, []);
+
+	// A format picked from "More…" joins the chip row while it is the choice.
+	const extra = PROMPT_KINDS.some((k) => k.id === kindId) ? undefined : FORMATS.find((f) => f.id === kindId);
+	const chips = extra ? [...PROMPT_KINDS, formatKind(extra)] : PROMPT_KINDS;
+	const kind = chips.find((k) => k.id === kindId) ?? PROMPT_KINDS[0];
 	const prompt = text.trim();
 
 	const create = async () => {
@@ -280,11 +354,7 @@ function PromptBox() {
 		setBusy(true);
 		setError(null);
 		try {
-			const project = await createProject({
-				name: nameFromPrompt(prompt),
-				type: "canvas",
-				size: { width: format.width, height: format.height },
-			});
+			const project = await createProject(kind.project(nameFromPrompt(prompt)));
 			queuePrompt({ projectId: project.id, prompt });
 			window.location.assign(projectHref(project));
 		} catch (err) {
@@ -297,7 +367,7 @@ function PromptBox() {
 		const next = rovingIndex(e, index, chips.length);
 		if (next === null) return;
 		e.preventDefault();
-		setFormatId(chips[next].id);
+		setKindId(chips[next].id);
 		focusRoving(chipsRef.current, next);
 	};
 
@@ -309,8 +379,8 @@ function PromptBox() {
 				id: f.id,
 				label: f.name,
 				title: `${f.width} × ${f.height}`,
-				checked: f.id === formatId,
-				onSelect: () => setFormatId(f.id),
+				checked: f.id === kindId,
+				onSelect: () => setKindId(f.id),
 			}),
 		),
 	]);
@@ -333,7 +403,7 @@ function PromptBox() {
 					className="ws-prompt-input"
 					rows={2}
 					value={text}
-					placeholder={`Describe ${format.noun}, e.g. ${format.suggestions[0].charAt(0).toLowerCase()}${format.suggestions[0].slice(1)}`}
+					placeholder={`Describe ${kind.noun}, e.g. ${kind.suggestions[0].charAt(0).toLowerCase()}${kind.suggestions[0].slice(1)}`}
 					maxLength={4000}
 					disabled={busy}
 					onChange={(e) => setText(e.target.value)}
@@ -347,25 +417,26 @@ function PromptBox() {
 				/>
 				<div className="ws-prompt-foot">
 					<span id={chipsId} className="vm-sr-only">
-						Format
+						What to make
 					</span>
 					<div ref={chipsRef} role="radiogroup" aria-labelledby={chipsId} className="ws-chips">
-						{chips.map((f, i) => (
-							// biome-ignore lint/a11y/useSemanticElements: format chips; buttons with roving focus read and style better than radio inputs.
+						{chips.map((k, i) => (
+							// biome-ignore lint/a11y/useSemanticElements: chips; buttons with roving focus read and style better than radio inputs.
 							<button
-								key={f.id}
+								key={k.id}
 								type="button"
 								role="radio"
-								aria-checked={f.id === formatId}
-								tabIndex={f.id === formatId ? 0 : -1}
+								aria-checked={k.id === kindId}
+								tabIndex={k.id === kindId ? 0 : -1}
 								data-roving=""
+								data-kind={k.id}
 								className="ws-chip"
-								title={`${f.width} × ${f.height}`}
-								onClick={() => setFormatId(f.id)}
+								title={k.title}
+								onClick={() => setKindId(k.id)}
 								onKeyDown={(e) => onChipKey(e, i)}
 							>
-								<AspectGlyph format={f} />
-								{f.name}
+								{k.format ? <AspectGlyph format={k.format} /> : <WindowGlyph />}
+								{k.name}
 							</button>
 						))}
 						<MenuButton label="More formats" className="ws-chip" entries={more}>
@@ -377,14 +448,14 @@ function PromptBox() {
 							<kbd className="ws-kbd">Enter</kbd> to create
 						</span>
 						<button type="submit" className="vm-btn is-primary" disabled={!prompt || busy}>
-							{busy ? "Creating…" : "Create"}
+							{busy ? "Creating…" : kind.format ? "Create" : "Build it"}
 						</button>
 					</div>
 				</div>
 			</form>
 			<div className="ws-prompt-ideas">
 				<span className="ws-prompt-ideas-label">Try</span>
-				{format.suggestions.slice(0, 3).map((s) => (
+				{kind.suggestions.slice(0, 3).map((s) => (
 					<button
 						key={s}
 						type="button"

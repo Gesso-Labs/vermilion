@@ -154,6 +154,21 @@ export type ApiError = z.infer<typeof ApiError>;
 export const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 export const MAX_DOCUMENT_BYTES = 64 * 1024 * 1024;
 
+/**
+ * The preview browser (Chromium) the server renders screenshots and project thumbnails with.
+ *
+ *   POST /api/renderer/install → RendererStatus (starts the download unless it runs or the browser is there)
+ */
+export const RendererStatus = z.object({
+	/** "missing": not installed, so the agent can't look at sites and cards get no thumbnails. */
+	state: z.enum(["ok", "missing", "installing", "failed"]),
+	/** While installing: megabytes downloaded so far (null before the first progress report). */
+	downloadedMb: z.number().nonnegative().nullable(),
+	/** Why the latest install failed. */
+	error: z.string().nullable(),
+});
+export type RendererStatus = z.infer<typeof RendererStatus>;
+
 /** Lightweight status for pages that don't run the editor (Home, All projects). */
 export const ServerStatus = z.object({
 	/** The running agent, or null when none is set up yet. */
@@ -163,6 +178,9 @@ export const ServerStatus = z.object({
 	/** Display name of the current model, e.g. "Claude Opus 5.5". */
 	model: z.string().nullable(),
 	busy: z.boolean(),
+	/** The projects the built-in agent is working in (their cards show "Building…"); empty when it is idle. */
+	busyProjects: z.array(z.object({ workspaceId: Id, projectId: Id })),
+	renderer: RendererStatus,
 	/** Where workspaces live by default, e.g. "C:\\Users\\me\\Vermilion". */
 	workspacesRoot: z.string(),
 });
@@ -287,3 +305,59 @@ export const MediaFile = z.object({
 	height: z.number().int().positive().nullable(),
 });
 export type MediaFile = z.infer<typeof MediaFile>;
+
+// ---------- Publishing (code projects) ----------
+//
+//   GET    /api/publish/vercel                     → PublishConnection   (whether a Vercel token is saved; never the token)
+//   PUT    /api/publish/vercel  ConnectPublish      → PublishConnection   (checks the token with Vercel first; 400 when it fails)
+//   DELETE /api/publish/vercel                     → PublishConnection   (forgets the token)
+//
+//   GET    /api/workspaces/:ws/projects/:p/publish → PublishStatus
+//   POST   /api/workspaces/:ws/projects/:p/publish → PublishStatus       (starts publishing; 409 while one runs)
+//   DELETE /api/workspaces/:ws/projects/:p/publish → PublishStatus       (cancels the running publish)
+//
+// The token is saved in the server's settings file (VERMILION_CONFIG) and only ever sent to Vercel. A project's site
+// (its name on Vercel, address and last deployment) is remembered in `.vermilion/deploy.json`, so publishing again
+// updates the same site.
+
+export const PublishConnection = z.object({
+	/** A Vercel token is saved on this computer. */
+	set: z.boolean(),
+	/** The account it belongs to, e.g. "Ada Lovelace". */
+	user: z.string().nullable(),
+	/** The team it deploys to; null: the account itself. */
+	team: z.string().nullable(),
+});
+export type PublishConnection = z.infer<typeof PublishConnection>;
+
+export const ConnectPublish = z.object({
+	token: z.string().trim().min(1).max(512),
+	/** Deploy to this Vercel team (its Team ID) instead of the personal account. */
+	teamId: z.string().trim().min(1).max(100).optional(),
+});
+export type ConnectPublish = z.infer<typeof ConnectPublish>;
+
+export const PublishStatus = z.object({
+	/** checking: the pre-flight type check; uploading: sending files; building: Vercel builds the site. */
+	state: z.enum(["idle", "checking", "uploading", "building", "ready", "error"]),
+	/** While uploading: files sent of those Vercel didn't have. */
+	upload: z.object({ done: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).nullable(),
+	/** The site's name on Vercel (stable per project). */
+	name: z.string(),
+	/** Where the site is live (from the last successful publish). */
+	url: z.string().url().nullable(),
+	/** The latest deployment's page on Vercel. */
+	inspectUrl: z.string().url().nullable(),
+	publishedAt: IsoDate.nullable(),
+	/** The project's files differ from what's live (always true before the first publish). */
+	changed: z.boolean(),
+	/** What a publish uploads: files and bytes (without node_modules, .next, .env* and what .gitignore excludes). */
+	files: z.object({ count: z.number().int().nonnegative(), bytes: z.number().int().nonnegative() }).nullable(),
+	/** Why the last publish failed; detail: the first lines of the build error. */
+	error: z.object({ code: z.string(), message: z.string(), detail: z.string().nullable() }).nullable(),
+	/** Things worth knowing that didn't stop it: type errors found before uploading, `.env` files left out. */
+	warnings: z.array(z.string()),
+	/** The latest publish's build output. */
+	log: z.array(z.string()).max(400),
+});
+export type PublishStatus = z.infer<typeof PublishStatus>;

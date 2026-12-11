@@ -291,3 +291,63 @@ describe("dev server events", () => {
 		events.off();
 	});
 });
+
+describe("dev server ports and idle servers", () => {
+	let dir: string;
+	const runners: ReturnType<typeof createDevRunner>[] = [];
+	const runner = (idleStopMs = 0) => {
+		const created = createDevRunner({
+			portRange: [4680, 4699],
+			installCommand: [process.execPath, FAKE_INSTALL],
+			devCommand: (port) => [process.execPath, FAKE_DEV, String(port)],
+			addCommand,
+			idleStopMs,
+		});
+		runners.push(created);
+		return created;
+	};
+	beforeEach(async () => {
+		dir = await mkdtemp(path.join(tmpdir(), "vermilion-dev-ports-"));
+		await writeFile(path.join(dir, "package.json"), JSON.stringify({ name: "site" }));
+	});
+	afterEach(async () => {
+		await Promise.all(runners.splice(0).map((r) => r.stopAll()));
+		await rm(dir, { recursive: true, force: true });
+	});
+
+	test("a port taken when the server binds it is skipped: the start goes on with the next one", async () => {
+		await writeFile(path.join(dir, "fake-mode"), "taken-once");
+		const dev = runner();
+		const running = await dev.start(dir);
+		expect(running.state).toBe("running");
+		const taken = Number(await readFile(path.join(dir, "taken"), "utf8"));
+		expect(Number(new URL(running.url ?? "").port)).not.toBe(taken);
+		expect(running.log).toContain(`Port ${taken} is taken; trying another one.`);
+	});
+
+	test("a server left running by an earlier local server is stopped before the project starts again", async () => {
+		const before = await runner().start(dir);
+		const oldUrl = before.url ?? "";
+		// A new local server (the old one crashed and left its dev server behind) starts the same project.
+		const after = await runner().start(dir);
+		expect(after.state).toBe("running");
+		let open = await listening(Number(new URL(oldUrl).port));
+		for (let waited = 0; open && after.url !== oldUrl && waited < 3000; waited += 100) {
+			await Bun.sleep(100);
+			open = await listening(Number(new URL(oldUrl).port));
+		}
+		expect(after.url === oldUrl || !open).toBe(true);
+	});
+
+	test("a server nobody watches stops when idle; a watched one keeps running", async () => {
+		const dev = runner(400);
+		expect((await dev.ensure(dir)).startsWith("http://")).toBe(true);
+		const off = dev.events(dir, () => {});
+		await Bun.sleep(700);
+		expect(dev.status(dir).state).toBe("running");
+		// The last tab leaves: the idle time starts again from there.
+		off();
+		await Bun.sleep(900);
+		expect(dev.status(dir).state).toBe("stopped");
+	});
+});

@@ -11,6 +11,7 @@ import {
 	useCallback,
 	useEffect,
 	useEffectEvent,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -23,18 +24,22 @@ import { HomeLink, ProjectNameField } from "../studio/ProjectTitle";
 import { RefreshIcon } from "../ui/icons";
 import { CommandPalette, type PaletteAction, type PaletteGroup, useCommandPaletteShortcut } from "../workspace/CommandPalette";
 import { PendingPrompt } from "../workspace/PendingPrompt";
+import { PreviewBrowser } from "../workspace/PreviewBrowser";
 import { Segmented } from "../workspace/Segmented";
-import { AgentActivityStrip, ChangedFilesChip } from "./AgentActivityStrip";
+import { useServerStatus } from "../workspace/useServerStatus";
+import { AgentActivityStrip, AgentRunChip, ChangedFilesChip } from "./AgentActivityStrip";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
 import { CompileBar, CompileErrorOverlay, DevServerPill, LogDrawer, StageMessage } from "./DevServerViews";
 import { type CompileState, type FileEntry, isConfigFile, type LiveEvent, type SitePage } from "./live";
 import { AddMediaButton, MediaDropZone, MediaUploadList, useMediaUploads } from "./MediaUploads";
 import { mediaPrompt } from "./media";
 import { PreviewStage } from "./PreviewStage";
+import { PublishButton } from "./PublishButton";
 import { ScreensView } from "./ScreensView";
 import { FilesPanel, isDynamicRoute, ProjectPanel } from "./SitePanels";
 import { useAgentActivity } from "./useAgentActivity";
 import { useDevServer } from "./useDevServer";
+import { useRunTitle } from "./useRunTitle";
 import { useSiteFiles } from "./useSiteFiles";
 import { describeViewport, isViewport, VIEWPORT_OPTIONS, type Viewport } from "./viewports";
 import "../workspace/editor.css";
@@ -90,7 +95,9 @@ export function WebsiteEditor({ project, onStartError }: { project: Project; onS
 /** The agent panel's markup, owned by the engine once it starts: React renders it once (only its context chip changes). */
 const AgentPanelIsland = memo(AgentPanel);
 
+/** The editor's preferences (viewport, agent panel); the view (Preview, Code, Screens) is kept per project. */
 const PREFS_KEY = "vermilion.website";
+const viewKey = (projectId: string) => `${PREFS_KEY}.${projectId}`;
 
 /** The main area shows the site in device frames, the project's code, or the map of its screens. */
 type View = "preview" | "code" | "screens";
@@ -106,27 +113,34 @@ interface Prefs {
 	viewport: Viewport;
 	view: View;
 	agentWidth: number;
+	/** The agent panel shows (kept here too, so the first frame already has the final layout). */
+	agentOpen: boolean;
 }
 
-function readPrefs(): Prefs {
-	const prefs: Prefs = { viewport: "desktop", view: "preview", agentWidth: AGENT_WIDTH.initial };
+function readPrefs(projectId: string): Prefs {
+	const prefs: Prefs = { viewport: "desktop", view: "preview", agentWidth: AGENT_WIDTH.initial, agentOpen: true };
 	try {
+		const own: unknown = JSON.parse(localStorage.getItem(viewKey(projectId)) ?? "null");
+		const savedView = typeof own === "object" && own !== null && "view" in own ? VIEW_OPTIONS.find((o) => o.value === own.view) : undefined;
+		if (savedView) prefs.view = savedView.value;
 		const saved: unknown = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null");
 		if (typeof saved !== "object" || saved === null) return prefs;
 		if ("viewport" in saved && isViewport(saved.viewport)) prefs.viewport = saved.viewport;
-		const savedView = "view" in saved ? VIEW_OPTIONS.find((o) => o.value === saved.view) : undefined;
-		if (savedView) prefs.view = savedView.value;
 		if ("agentWidth" in saved && typeof saved.agentWidth === "number" && Number.isFinite(saved.agentWidth)) {
 			prefs.agentWidth = Math.min(AGENT_WIDTH.max, Math.max(AGENT_WIDTH.min, saved.agentWidth));
 		}
+		if ("agentOpen" in saved && typeof saved.agentOpen === "boolean") prefs.agentOpen = saved.agentOpen;
 	} catch {
 		// Unreadable preferences: use the defaults.
 	}
 	return prefs;
 }
 
-/** After a config file changed, the preview reloads once the dev server rebuilt (or after this long without news). */
-const CONFIG_RELOAD_MS = 2500;
+/**
+ * After a config file changed the preview reloads once: when Next isn't rebuilding and no other change came for this
+ * long (a batch of writes, a restart's rebuild), so a burst of changes is one reload.
+ */
+const RELOAD_SETTLE_MS = 800;
 /** A rebuild that finishes this long after an agent edit is that edit's hot reload ("Updated"). */
 const EDIT_BEFORE_RELOAD_MS = 10_000;
 /** The agent's edit can be reported up to this long after the rebuild it caused (the watcher batches changes). */
@@ -170,9 +184,12 @@ function useFlag(key: number, ms: number): boolean {
 	return on;
 }
 
-/** Whether the agent panel shows: the engine toggles `.agent-open` on the panel's parent (`host`). */
-function useAgentPanelOpen(host: RefObject<HTMLElement | null>): boolean {
-	const [open, setOpen] = useState(false);
+/**
+ * Whether the agent panel shows. React renders `.agent-open` from the first frame (`initial`, the saved preference);
+ * once started, the engine toggles that class on the panel's parent (`host`) and this follows it.
+ */
+function useAgentPanelOpen(host: RefObject<HTMLElement | null>, initial: boolean): boolean {
+	const [open, setOpen] = useState(initial);
 	useEffect(() => {
 		const el = host.current;
 		if (!el) return;
@@ -231,10 +248,20 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	const codeRef = useRef<CodeEditorHandle>(null);
 	const editorRef = useRef<HTMLDivElement>(null);
 	const viewsRef = useRef<HTMLDivElement>(null);
-	const agentOpen = useAgentPanelOpen(editorRef);
+	const [prefs, setPrefs] = useState(() => readPrefs(projectId));
+	const agentOpen = useAgentPanelOpen(editorRef, prefs.agentOpen);
+	// The engine starts with its own saved state (shared with the canvas editor): this editor's choice wins.
+	const openAtStart = useRef(prefs.agentOpen);
+	useLayoutEffect(() => {
+		if (!studio) return;
+		const engineOpen = editorRef.current?.classList.contains("agent-open") ?? openAtStart.current;
+		if (engineOpen === openAtStart.current) return;
+		if (openAtStart.current) studio.agent.open();
+		else document.getElementById("agentClose")?.click();
+	}, [studio]);
+	useEffect(() => setPrefs((p) => (p.agentOpen === agentOpen ? p : { ...p, agentOpen })), [agentOpen]);
 
 	const [name, setName] = useState(project.name);
-	const [prefs, setPrefs] = useState(readPrefs);
 	const [route, setRoute] = useState("/");
 	const [reloadKey, setReloadKey] = useState(0);
 	const [flashKey, setFlashKey] = useState(0);
@@ -242,6 +269,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	/** The file tree shows only public/images and public/videos. */
 	const [mediaOnly, setMediaOnly] = useState(false);
 	const [logOpen, setLogOpen] = useState(false);
+	const closeLog = useCallback(() => setLogOpen(false), []);
 	const [compile, setCompile] = useState<CompileState>(IDLE_COMPILE);
 	/** Files the agent changed lately, for the preview's chip (newest last). */
 	const [agentChanges, setAgentChanges] = useState<string[]>([]);
@@ -253,6 +281,8 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	const { files, pages } = site;
 	const dev = useDevServer(workspaceId, projectId, logOpen, live);
 	const activity = useAgentActivity(studio);
+	useRunTitle(name, activity.busy);
+	const { state: serverStatus, refresh: refreshServerStatus } = useServerStatus();
 	const running = dev.server?.state === "running" && dev.server.url ? dev.server.url : null;
 	// Uploaded media shows in the tree through the live `files` event; offline, the editor adds the row itself.
 	const { applyFiles } = site;
@@ -277,8 +307,10 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 
 	const { viewport, view, agentWidth } = prefs;
 	useEffect(() => {
-		localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-	}, [prefs]);
+		const { view: projectView, ...shared } = prefs;
+		localStorage.setItem(PREFS_KEY, JSON.stringify(shared));
+		localStorage.setItem(viewKey(projectId), JSON.stringify({ view: projectView }));
+	}, [prefs, projectId]);
 	const setViewport = useCallback((v: Viewport) => setPrefs((p) => ({ ...p, viewport: v })), []);
 	const setView = useCallback((v: View) => setPrefs((p) => ({ ...p, view: v })), []);
 
@@ -298,6 +330,17 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	}, [view, openPath, pages, pageFile]);
 
 	const reloadPreview = useCallback(() => setReloadKey((k) => k + 1), []);
+	/** Reload requests since the last reload (config changes); 0: none waiting. */
+	const [reloadWanted, setReloadWanted] = useState(0);
+	const rebuilding = compile.state === "compiling";
+	useEffect(() => {
+		if (reloadWanted === 0 || rebuilding) return;
+		const timer = window.setTimeout(() => {
+			setReloadWanted(0);
+			reloadPreview();
+		}, RELOAD_SETTLE_MS);
+		return () => window.clearTimeout(timer);
+	}, [reloadWanted, rebuilding, reloadPreview]);
 
 	/** Shows `path` in the Code view (at `line`, 1-based, when given). */
 	const showCode = useCallback(
@@ -326,15 +369,8 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	// whichever comes second pairs with the first if it is recent enough.
 	const lastAgentEdit = useRef(0);
 	const lastHotReload = useRef(0);
-	const configReload = useRef<number | undefined>(undefined);
 	const changesTimer = useRef<number | undefined>(undefined);
-	useEffect(
-		() => () => {
-			window.clearTimeout(configReload.current);
-			window.clearTimeout(changesTimer.current);
-		},
-		[],
-	);
+	useEffect(() => () => window.clearTimeout(changesTimer.current), []);
 	const onProjectEvent = useEffectEvent((event: LiveEvent) => {
 		switch (event.kind) {
 			case "files": {
@@ -356,10 +392,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 						changesTimer.current = window.setTimeout(() => setAgentChanges([]), CHANGES_CHIP_MS);
 					}
 				}
-				if (touched.some(isConfigFile)) {
-					window.clearTimeout(configReload.current);
-					configReload.current = window.setTimeout(reloadPreview, CONFIG_RELOAD_MS);
-				}
+				if (touched.some(isConfigFile)) setReloadWanted((n) => n + 1);
 				break;
 			}
 			case "pages":
@@ -400,6 +433,14 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 		if (live && wasLive.current === false) catchUp();
 		if (live || wasLive.current !== null) wasLive.current = live;
 	}, [live]);
+
+	const askAgentAbout = useCallback(
+		(text: string) => {
+			studio?.agent.open();
+			fillComposer(text);
+		},
+		[studio],
+	);
 
 	const askAgentToFix = useCallback(() => {
 		studio?.agent.prompt(fixPrompt(compile));
@@ -465,7 +506,11 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	// Dialogs render next to the editor, not inside it: a modal makes the editor inert.
 	return (
 		<MotionConfig reducedMotion="user">
-			<div ref={editorRef} className="site-editor" style={{ "--agent-w": `${agentWidth}px` } as CSSProperties}>
+			<div
+				ref={editorRef}
+				className={agentOpen ? "site-editor agent-open" : "site-editor"}
+				style={{ "--agent-w": `${agentWidth}px` } as CSSProperties}
+			>
 				<header className="topbar ui site-topbar">
 					<div className="brand">
 						<HomeLink leave={leave} />
@@ -484,6 +529,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 							<ProjectNameField name={name} onRename={rename} />
 							<DevServerPill server={dev.server} logOpen={logOpen} onToggleLog={() => setLogOpen((v) => !v)} />
 						</div>
+						<AgentRunChip activity={activity} onOpen={() => studio?.agent.open()} />
 					</div>
 					<div className="site-toolbar">
 						<span className="site-view-switch" title="Preview (Alt+1) · Code (Alt+2) · Screens (Alt+3)">
@@ -523,13 +569,25 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 							)}
 						</AnimatePresence>
 					</div>
+					<PublishButton
+						workspaceId={workspaceId}
+						projectId={projectId}
+						filesKey={flowKey}
+						agentBusy={activity.busy}
+						onAskAgent={askAgentAbout}
+					/>
 				</header>
 
-				<AgentPanelIsland side="left" context={agentContext} />
+				<AgentPanelIsland side="left" context={agentContext} library />
 				<div className="site-agent-resizer" aria-hidden="true" onPointerDown={startResize} />
 
 				<main className="site-main ui">
 					<AgentActivityStrip activity={activity} show={!agentOpen} onOpenFile={showFile} />
+					{serverStatus.kind === "ok" && (
+						<div className="site-notices">
+							<PreviewBrowser renderer={serverStatus.status.renderer} onChange={refreshServerStatus} variant="bar" />
+						</div>
+					)}
 					<div className="site-views" ref={viewsRef}>
 						<section
 							className="site-view"
@@ -555,6 +613,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 								) : (
 									<StageMessage
 										server={dev.server}
+										restarting={dev.restarting}
 										requestError={dev.requestError}
 										onStart={dev.start}
 										onShowLog={() => setLogOpen(true)}
@@ -626,7 +685,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 							/>
 						</section>
 						<AnimatePresence>
-							{logOpen && <LogDrawer key="log" server={dev.server} onClose={() => setLogOpen(false)} onRestart={dev.restart} />}
+							{logOpen && <LogDrawer key="log" server={dev.server} onClose={closeLog} onRestart={dev.restart} />}
 						</AnimatePresence>
 						<MediaDropZone target={viewsRef} enabled={!screens} onFiles={media.add} />
 					</div>
@@ -636,6 +695,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 			<PendingPrompt projectId={projectId} />
 			<WebsitePalette
 				workspaceId={workspaceId}
+				projectId={projectId}
 				pages={pages}
 				files={files}
 				leave={leave}
@@ -656,6 +716,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 
 interface WebsitePaletteProps {
 	workspaceId: string;
+	projectId: string;
 	pages: SitePage[] | null;
 	files: FileEntry[] | null;
 	leave(href: string): void;
@@ -667,7 +728,18 @@ interface WebsitePaletteProps {
 }
 
 /** Ctrl+K in the website editor: the site's pages and files, projects of the workspace, and actions. */
-function WebsitePalette({ workspaceId, pages, files, leave, onRoute, onOpenFile, onShowView, onReload, onRestart }: WebsitePaletteProps) {
+function WebsitePalette({
+	workspaceId,
+	projectId,
+	pages,
+	files,
+	leave,
+	onRoute,
+	onOpenFile,
+	onShowView,
+	onReload,
+	onRestart,
+}: WebsitePaletteProps) {
 	const ui = useStudioUi();
 	const { openSettings } = ui;
 	const [open, setOpen] = useState(false);
@@ -732,6 +804,7 @@ function WebsitePalette({ workspaceId, pages, files, leave, onRoute, onOpenFile,
 				<CommandPalette
 					key="palette"
 					workspaceId={workspaceId}
+					currentProjectId={projectId}
 					groups={groups}
 					actions={actions}
 					searchLabel="pages, files, projects and actions"

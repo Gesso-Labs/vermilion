@@ -24,6 +24,9 @@ test("font size edits in the properties panel update the layer and the code pane
 	await size.press("Enter");
 
 	await expect(studio.locator(`#artboard [id="${id}"]`)).toHaveCSS("font-size", "77px");
+	// The code panel starts closed (Ctrl+J opens it).
+	await studio.locator("#viewport").focus();
+	await studio.keyboard.press("Control+KeyJ");
 	await expect.poll(() => codePanelText(studio)).toContain("font-size: 77px");
 });
 

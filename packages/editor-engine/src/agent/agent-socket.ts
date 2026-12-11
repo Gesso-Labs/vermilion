@@ -26,7 +26,7 @@ export type OpenSocket = (url: string, handlers: SocketHandlers) => SocketConnec
 export interface AgentSocketOptions {
 	url: string;
 	open: OpenSocket;
-	/** Sent as `set_project` right after every successful connect. */
+	/** Sent as `set_project` right after every successful connect (null without one): the server answers with its chat. */
 	projectRef?: ProjectRef;
 	/** Delay before reconnecting after a lost connection. */
 	reconnectMs?: number;
@@ -63,7 +63,7 @@ export function createAgentSocket(options: AgentSocketOptions): AgentSocket {
 		let incompatible = false;
 		const conn = options.open(url, {
 			open() {
-				if (projectRef) conn.send(JSON.stringify({ type: "set_project", project: projectRef } satisfies ClientMessage));
+				conn.send(JSON.stringify({ type: "set_project", project: projectRef ?? null } satisfies ClientMessage));
 				options.onOpen();
 			},
 			message(data) {

@@ -71,13 +71,13 @@ describe("createAgentSocket", () => {
 		expect(second.sent).toEqual([{ type: "set_project", project: ref }]);
 	});
 
-	test("sends no set_project without a project ref", () => {
+	test("announces no project (null) without a project ref, so the tab gets the chat without a project", () => {
 		const h = harness();
 		h.socket.connect();
 		const conn = h.openLatest();
-		expect(conn.sent).toEqual([]);
+		expect(conn.sent).toEqual([{ type: "set_project", project: null }]);
 		h.socket.send({ type: "new_chat" });
-		expect(conn.sent).toEqual([{ type: "new_chat" }]);
+		expect(conn.sent).toEqual([{ type: "set_project", project: null }, { type: "new_chat" }]);
 	});
 
 	test("stops reconnecting when the server speaks another protocol version", () => {

@@ -50,6 +50,8 @@ export interface AgentSnapshot {
 	model: { provider: string; id: string } | null;
 	thinking: string;
 	thinkingLevels: string[];
+	/** The agent uses the skill library on its own; off: only when a prompt asks for a library skill. Saved on the server. */
+	useLibrary: boolean;
 	/** The agent is working on a run. */
 	busy: boolean;
 	/** Set while a set_agent / set_api_key request is in flight (cleared by the next state message or error). */
@@ -153,6 +155,8 @@ export interface StudioApi {
 		setApiKey(provider: "anthropic", key: string | null): void;
 		setModel(provider: string, id: string): void;
 		setThinking(level: string): void;
+		/** Lets the agent use the skill library on its own, or only when asked (saved on the server for every tab and project). */
+		setUseLibrary(on: boolean): void;
 		refresh(): void;
 		/** Sends a prompt as if typed in the agent panel (adds the studio and brand context, opens the panel). */
 		prompt(text: string, images?: ImageData[]): void;

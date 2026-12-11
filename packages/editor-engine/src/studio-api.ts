@@ -74,6 +74,9 @@ export const studio: StudioApi = {
 		setThinking(level) {
 			sendChecked({ type: "set_thinking", level });
 		},
+		setUseLibrary(on) {
+			sendChecked({ type: "set_use_library", on });
+		},
 		refresh() {
 			sendChecked({ type: "refresh_agents" });
 		},

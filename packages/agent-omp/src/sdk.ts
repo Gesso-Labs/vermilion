@@ -39,7 +39,8 @@ export interface SessionEvent {
 	type: string;
 	messages?: OmpMessage[];
 	message?: OmpMessage;
-	assistantMessageEvent?: { type: string; delta?: string };
+	/** A streaming update; `partial` is the assistant message so far (tool calls carry their partly parsed arguments). */
+	assistantMessageEvent?: { type: string; delta?: string; contentIndex?: number; partial?: { content?: ContentBlock[] } };
 	toolCallId?: string;
 	toolName?: string;
 	args?: unknown;
@@ -53,6 +54,8 @@ export interface OmpSession {
 	readonly thinkingLevel?: string;
 	readonly messages: OmpMessage[];
 	readonly isStreaming: boolean;
+	/** The session file of a file-backed session (it changes on newSession). */
+	readonly sessionFile?: string;
 	subscribe(listener: (event: SessionEvent) => void): () => void;
 	prompt(text: string, options: Record<string, unknown>): Promise<boolean>;
 	abort(): Promise<void>;
@@ -91,7 +94,16 @@ export interface OmpSdk {
 	imageGenTool?: { name: string };
 	discoverAuthStorage(): Promise<unknown>;
 	ModelRegistry: new (authStorage: unknown) => OmpModelRegistry;
-	SessionManager: { inMemory(): unknown };
+	SessionManager: {
+		inMemory(): unknown;
+		/** Opens (or, when missing, starts) a session file; `sessionDir` is where newSession puts the next one. */
+		open(
+			filePath: string,
+			sessionDir?: string,
+			storage?: undefined,
+			options?: { initialCwd?: string; suppressBreadcrumb?: boolean },
+		): Promise<unknown>;
+	};
 	createAgentSession(options: Record<string, unknown>): Promise<{ session: OmpSession; modelFallbackMessage?: string }>;
 }
 

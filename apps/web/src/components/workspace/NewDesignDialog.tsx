@@ -4,6 +4,7 @@ import type { AppTemplate, CreateProject, Project, WebsiteTemplate } from "@desi
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { projectHref } from "@/lib/api";
 import { CUSTOM_FORMAT_ID, CUSTOM_MAX, CUSTOM_MIN, FORMAT_GROUPS, FORMATS, parseDimension, resolveFormat } from "../onboarding/formats";
+import { focusOnMount } from "../ui/modal";
 import { Dialog } from "./Dialog";
 import { queuePrompt } from "./PendingPrompt";
 import { APP_TEMPLATES, AppPreview, FormatPreview, WEBSITE_TEMPLATES, WebsitePreview } from "./visuals/FormatPreview";
@@ -41,10 +42,11 @@ interface Section {
 	choices: string[];
 }
 
+/** Real code projects first (what the agent builds), then canvas images by format. */
 const SECTIONS: readonly Section[] = [
-	...FORMAT_GROUPS.map((g) => ({ id: g.id, name: g.name, choices: FORMATS.filter((f) => f.group === g.id).map((f) => f.id) })),
 	{ id: "website", name: "Website", choices: choicesOf("website") },
 	{ id: "app", name: "Web app", choices: choicesOf("app") },
+	...FORMAT_GROUPS.map((g) => ({ id: g.id, name: g.name, choices: FORMATS.filter((f) => f.group === g.id).map((f) => f.id) })),
 	{ id: "custom", name: "Custom size", choices: [CUSTOM_FORMAT_ID] },
 ];
 const CHOICES = SECTIONS.flatMap((s) => s.choices);
@@ -193,6 +195,7 @@ export function NewDesignDialog({ formatId: initial, prompt: initialPrompt = "",
 			size="lg"
 			testId="new-design"
 			onClose={onClose}
+			autoFocus="none"
 			onSubmit={() => void create()}
 			footer={
 				<>
@@ -214,6 +217,7 @@ export function NewDesignDialog({ formatId: initial, prompt: initialPrompt = "",
 				</label>
 				<input
 					id={nameId}
+					ref={focusOnMount}
 					className="vm-input"
 					value={name}
 					placeholder={defaultName}

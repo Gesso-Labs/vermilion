@@ -1,0 +1,22 @@
+{
+	"name": "@design-studio/deploy",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Publishes code projects to a host: the provider interface, the Vercel provider (REST API, no CLI) and the per-project deploy record.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./testing": "./src/testing/fake-vercel.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"zod": "^4.1.0"
+	},
+	"devDependencies": {
+		"@design-studio/config": "workspace:*",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0"
+	}
+}

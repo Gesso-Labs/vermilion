@@ -8,6 +8,7 @@ import type {
 	ProviderStatus,
 	SessionOptions,
 } from "@design-studio/agent-core";
+import { libraryContext } from "@design-studio/design-tools";
 import type { OpenProject } from "@design-studio/design-tools/server";
 import { type ClientMessage, PROTOCOL_VERSION, type ProjectEvent, type ServerMessage, StateMessage } from "@design-studio/protocol";
 import type { Project } from "@design-studio/workspace";
@@ -159,7 +160,6 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 	/** Messages sent to one tab, by tab. */
 	const direct = new Map<string, ServerMessage[]>();
 	const logs: string[] = [];
-	const active: string[] = [];
 	const opened: OpenProject[] = [];
 	const watches: FakeWatch[] = [];
 	/** Images saved per project folder by `saveAttachments`; the project "broken" fails to save. */
@@ -171,10 +171,16 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 		providers,
 		store,
 		preferredAgent: options.preferred,
-		sessionOptions: () => ({ tools: [], execute: async () => ({ text: "" }), systemPrompt: "Design.", workDir: "/work" }),
+		// Each project's session keeps its chat in the project's folder; the tests find sessions by it.
+		sessionOptions: (_provider, project) => ({
+			tools: [],
+			execute: async () => ({ text: "" }),
+			systemPrompt: "Design.",
+			workDir: "/work",
+			...(project ? { chatDir: project.dir } : {}),
+		}),
 		broadcast: (msg) => sent.push(msg),
 		send: (client, msg) => direct.set(client, [...(direct.get(client) ?? []), msg]),
-		setActiveClient: (client) => active.push(client),
 		settleToolCall: () => {},
 		resolveProject: async (ref) => {
 			if (ref.projectId === "gone") throw new Error("Project not found.");
@@ -218,7 +224,8 @@ async function setup(providers: FakeProvider[], options: { saved?: UserConfig; p
 		store,
 		sent,
 		logs,
-		active,
+		/** Every message sent to one tab. */
+		messagesTo: (client: string) => direct.get(client) ?? [],
 		opened,
 		watches,
 		attachments,
@@ -557,7 +564,37 @@ describe("set_project", () => {
 		const { hub } = await setup([a]);
 		await hub.handleMessage(setProject(site), "tab");
 		await hub.handleMessage({ ...prompt, context: "Route: /pricing" }, "tab");
-		expect(a.sessions[0]?.prompts[0]).toContain("<studio_context>\nOpen project: a website project.\nRoute: /pricing\n</studio_context>");
+		expect(a.sessions[0]?.prompts[0]).toContain(
+			`<studio_context>\nOpen project: a website project.\n${libraryContext(true)}\nRoute: /pricing\n</studio_context>`,
+		);
+	});
+
+	test("tells the agent on every code-project prompt whether to use the library on its own, as saved", async () => {
+		const a = fakeProvider("a", () => available());
+		const { hub, store, lastState } = await setup([a]);
+		await hub.handleMessage(setProject(site), "tab");
+		expect(hub.useLibrary()).toBe(true);
+		await hub.handleMessage({ type: "set_use_library", on: false }, "tab");
+		expect(store.saved.useLibrary).toBe(false);
+		expect(lastState().useLibrary).toBe(false);
+		await hub.handleMessage(prompt, "tab");
+		await hub.handleMessage({ type: "set_use_library", on: true }, "tab");
+		await hub.handleMessage(prompt, "tab");
+		const prompts = () => a.sessions.flatMap((s) => s.prompts);
+		const [off, on] = prompts();
+		expect(off).toContain(libraryContext(false));
+		expect(on).toContain(libraryContext(true));
+		expect(libraryContext(false)).not.toBe(libraryContext(true));
+		// Canvas projects have no library.
+		await hub.handleMessage(setProject(poster), "tab");
+		await hub.handleMessage(prompt, "tab");
+		expect(prompts()[2]).not.toContain("Skill library");
+	});
+
+	test("starts with the saved library setting", async () => {
+		const { hub } = await setup([fakeProvider("a", () => available())], { saved: { useLibrary: false } });
+		expect(hub.useLibrary()).toBe(false);
+		expect(hub.state().useLibrary).toBe(false);
 	});
 
 	test("saves the images of a prompt into an open code project and names them in the context", async () => {
@@ -571,7 +608,7 @@ describe("set_project", () => {
 		await hub.handleMessage({ ...prompt, images, context: "Route: /" }, "tab");
 		expect(attachments).toEqual([{ dir: "/ws/ws/site", count: 2 }]);
 		expect(a.sessions[0]?.prompts[0]).toContain(
-			"Open project: a website project.\nAttached images saved in the project: .vermilion/attachments/1.png, .vermilion/attachments/2.png (place them with code_add_media).\nRoute: /",
+			`Open project: a website project.\n${libraryContext(true)}\nAttached images saved in the project: .vermilion/attachments/1.png, .vermilion/attachments/2.png (place them with code_add_media).\nRoute: /`,
 		);
 
 		// Canvas projects keep images in the prompt only; a failed save still sends the prompt.

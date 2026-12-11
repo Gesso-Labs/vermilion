@@ -56,6 +56,14 @@ Websites and web apps can carry real imagery. The agent finds real product photo
 | ![Blendy hero with real photos](docs/screenshots/media/02-blendy-hero.png) | ![A pinned scroll section](docs/screenshots/media/03-blendy-scroll.png) |
 | ![Your media in the Code view](docs/screenshots/media/01-media.png)        |                                                                         |
 
+## Publish
+
+Put a website or web app online with **Publish** in the editor's top bar. Connect your Vercel account once by pasting a token ([vercel.com/account/tokens](https://vercel.com/account/tokens)); it's saved on your computer and only ever sent to Vercel. Vermilion uploads the project (never `node_modules`, `.next`, `.env` files or what `.gitignore` leaves out), follows Vercel's build and shows the live address. Publishing again updates the same site, the button tells you when the project changed since, and a failed build comes with its first error and **Ask the agent to fix it**.
+
+|                                                            |                                                                 |                                                        |
+| ---------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------ |
+| ![Connect Vercel](docs/screenshots/publish/01-connect.png) | ![Building on Vercel](docs/screenshots/publish/02-building.png) | ![The live site](docs/screenshots/publish/03-live.png) |
+
 ## Use it from Claude Code, Cursor or Codex
 
 Vermilion is also an MCP server, so the coding agent you already use can design and build in it, including on a Claude subscription. It's published as [`vermilion-mcp`](https://www.npmjs.com/package/vermilion-mcp) on npm and listed in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.Gesso-Labs/vermilion`. Connect once, for example in Claude Code:
@@ -224,6 +232,7 @@ packages/
 ├─ agent-claude/           Claude Agent adapter (Claude Agent SDK, your own API key)
 ├─ config/                 Shared tsconfig presets
 ├─ mcp-server/             Stdio bridge to the local server's MCP endpoint (Claude Code, Cursor, Codex)
+├─ deploy/                 Publishing to Vercel (REST API): what is uploaded, the build, the per-project site record
 ├─ code-projects/          (planned) Real Next.js/React/Tailwind projects for websites and apps
 ├─ renderer/               (planned) Headless rendering: thumbnails, CI, exports
 ├─ exporters/              (planned) PDF, print (bleed, CMYK), React components

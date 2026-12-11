@@ -1510,3 +1510,80 @@
 		animation: none;
 	}
 }
+
+/* ---------- First frame, the agent at work, notices ---------- */
+/* The pill keeps one width from "Connecting…" to "Preview live", so the top bar never shifts. */
+.site-pill {
+	min-width: 112px;
+}
+/* Until the engine fills the agent panel: three grey rows instead of an empty column. */
+.site-editor #agentLog:empty {
+	background:
+		linear-gradient(var(--gray-4) 0 0) 16px 20px / 60% 12px no-repeat,
+		linear-gradient(var(--gray-4) 0 0) 16px 44px / 80% 12px no-repeat,
+		linear-gradient(var(--gray-4) 0 0) 16px 68px / 45% 12px no-repeat;
+	animation: vm-pulse 1.2s var(--ease-out) infinite alternate;
+}
+/* Top bar while an agent works in this project: spinner, its current step and the run's clock; opens the panel. */
+.site-run {
+	display: inline-flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	max-width: 360px;
+	height: 24px;
+	margin-left: var(--space-2);
+	padding: 0 var(--space-2);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-md);
+	background: var(--panel-2);
+	color: var(--text);
+	font: 500 11px / 16px var(--font-ui);
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color var(--dur-1) var(--ease-out);
+}
+.site-run:hover {
+	background: var(--hover);
+}
+.site-run:focus-visible {
+	outline: none;
+	box-shadow: var(--focus);
+}
+.site-run-spinner {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border: 1.5px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: ws-spin 0.8s linear infinite;
+}
+.site-run-who {
+	flex: none;
+}
+.site-run-step {
+	min-width: 0;
+	color: var(--muted);
+}
+.site-run-time {
+	flex: none;
+	color: var(--faint);
+	font-variant-numeric: tabular-nums;
+}
+/* Above the views: the preview browser is missing or installing. */
+.site-notices {
+	padding: var(--space-2) var(--space-3) 0;
+}
+.site-notices:empty {
+	display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.site-editor #agentLog:empty {
+		animation: none;
+	}
+	.site-run-spinner {
+		animation-duration: 2.4s;
+	}
+}

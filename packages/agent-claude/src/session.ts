@@ -94,7 +94,7 @@ export class ClaudeSession implements AgentSession {
 	}
 
 	transcript(): TranscriptItem[] {
-		return [...this.mapper.transcript];
+		return this.mapper.chat;
 	}
 
 	subscribe(listener: (event: AgentEvent) => void): () => void {

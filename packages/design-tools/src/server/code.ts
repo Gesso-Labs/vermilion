@@ -6,14 +6,16 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { CodeProjects } from "@design-studio/code-projects";
+import { CodeProjectError, type CodeProjects, packageNameOf } from "@design-studio/code-projects";
 import type { ToolOutput } from "@design-studio/protocol";
 import type { Renderer } from "@design-studio/renderer";
 import type { FileList, MediaFile, Project } from "@design-studio/workspace";
 import sharp from "sharp";
-import type { z } from "zod";
+import { z } from "zod";
 import { CODE_TOOL_INPUTS, type CodeToolName, READ_LIMIT, SCREENSHOT_WIDTHS } from "../code-tools.ts";
+import { SKILL_CATEGORIES } from "../skill-meta.ts";
 import { loadMedia } from "./images.ts";
+import { matchesSkill, type Skill, type SkillLibrary, type SkillMeta } from "./skills.ts";
 
 /** A project open in the studio, with its folder on disk. */
 export interface OpenProject {
@@ -25,6 +27,8 @@ export interface CodeToolContext {
 	open: OpenProject;
 	code: CodeProjects;
 	renderer: Renderer;
+	/** The skill library the skill_* tools read. */
+	skills: SkillLibrary;
 	/** A tool changed the project's files. */
 	changed(): void;
 	signal: AbortSignal | undefined;
@@ -204,7 +208,7 @@ async function toJpeg(png: Uint8Array): Promise<string> {
 const errorLine = /\b(error|failed|unhandled|exception|cannot find|module not found)\b|⨯|✖/i;
 
 /** Runs the project's own TypeScript compiler without emitting, killed after TSC_TIMEOUT_MS. */
-async function typecheck(dir: string, signal: AbortSignal | undefined): Promise<string> {
+export async function typecheck(dir: string, signal: AbortSignal | undefined): Promise<string> {
 	const tsc = join(dir, "node_modules", "typescript", "bin", "tsc");
 	if (!existsSync(tsc)) return "TypeScript: not installed in the project (its dependencies are missing), so it wasn't checked.";
 	const proc = Bun.spawn([process.execPath, tsc, "--noEmit", "--pretty", "false"], {
@@ -270,6 +274,53 @@ function mediaSnippet(m: MediaFile): string {
 	}
 	if (!m.width || !m.height) return `<img src="${m.url}" alt="…" />`;
 	return `import Image from "next/image";\n<Image src="${m.url}" width={${m.width}} height={${m.height}} alt="…" />\nWrite a meaningful alt; add priority for the hero image and sizes when it isn't full width.`;
+}
+
+// ---------- Skills ----------
+
+const Dependencies = z.record(z.string(), z.string()).optional().catch(undefined);
+const PackageJson = z.object({ dependencies: Dependencies, devDependencies: Dependencies });
+
+/** The packages of `wanted` that the project's package.json doesn't list yet (as a dependency of either kind). */
+async function missingPackages(code: CodeProjects, dir: string, wanted: readonly string[]): Promise<string[]> {
+	if (!wanted.length) return [];
+	const installed = new Set<string>();
+	try {
+		const pkg = PackageJson.safeParse(JSON.parse((await code.readFile(dir, "package.json")).content));
+		for (const name of Object.keys({ ...pkg.data?.dependencies, ...pkg.data?.devDependencies })) installed.add(name);
+	} catch (err) {
+		// No package.json, or one that isn't JSON: the package manager reports what is wrong with it.
+		if (!(err instanceof SyntaxError) && !(err instanceof CodeProjectError && err.code === "not_found")) throw err;
+	}
+	return wanted.filter((spec) => !installed.has(packageNameOf(spec)));
+}
+
+/** The library's index: one line per skill under its category. */
+export function skillIndex(skills: readonly SkillMeta[]): string {
+	const lines: string[] = [];
+	for (const category of SKILL_CATEGORIES) {
+		const inCategory = skills.filter((s) => s.category === category);
+		if (!inCategory.length) continue;
+		lines.push(`## ${category}`);
+		for (const s of inCategory) {
+			const needs = [...s.packages, ...s.devPackages];
+			lines.push(`- ${s.id}: ${s.summary}${needs.length ? ` [${needs.join(", ")}]` : s.files.length ? "" : " [guide, no code]"}`);
+		}
+	}
+	return lines.join("\n");
+}
+
+const fenceFor = (name: string): string => (name.endsWith(".tsx") ? "tsx" : "ts");
+
+/** The whole skill as the agent reads it: what it is, the guide, then every reference file. */
+function describeSkill(skill: Skill): string {
+	const head = [`# ${skill.title} (${skill.id})`, skill.summary, `Category: ${skill.category}`];
+	if (skill.packages.length) head.push(`Packages: ${skill.packages.join(", ")}`);
+	if (skill.devPackages.length) head.push(`Dev packages: ${skill.devPackages.join(", ")}`);
+	if (!skill.files.length) return `${head.join("\n")}\nA guide without code: apply it as you design.\n\n${skill.guide}`;
+	head.push(`skill_add copies: ${skill.files.map((f) => f.path).join(", ")}`);
+	const code = skill.files.map((f) => `### ${f.path}\n\`\`\`${fenceFor(f.name)}\n${f.content.trimEnd()}\n\`\`\``);
+	return `${head.join("\n")}\n\n${skill.guide}\n\n## Reference code\n${code.join("\n\n")}`;
 }
 
 // ---------- Handlers ----------
@@ -394,5 +445,79 @@ export const CODE_HANDLERS: Record<CodeToolName, Run> = {
 					? ` The dev server failed to restart: ${server.error}`
 					: "";
 		return { text: `Added ${added.join(", ")}${dev ? " as devDependencies" : ""}.${after}` };
+	}),
+
+	skill_list: handler("skill_list", I.skill_list, async ({ category, query }, { skills }) => {
+		const all = await skills.list();
+		const found = all.filter((s) => (!category || s.category === category) && (!query?.trim() || matchesSkill(s, query)));
+		if (!found.length) {
+			return {
+				text: `No skill matches. The library has ${all.length} skills; call skill_list without filters to see them all.`,
+				details: [],
+			};
+		}
+		const intro = `${found.length} skill${found.length === 1 ? "" : "s"}. skill_read an id for its guide and reference code; skill_add copies the code into the site and installs its packages [listed in brackets].`;
+		return { text: `${intro}\n\n${skillIndex(found)}`, details: found };
+	}),
+
+	skill_read: handler("skill_read", I.skill_read, async ({ id }, { skills }) => ({ text: describeSkill(await skills.get(id)) })),
+
+	skill_add: handler("skill_add", I.skill_add, async ({ id, files, overwrite = false }, { skills, code, open, changed }) => {
+		const skill = await skills.get(id);
+		if (!skill.files.length)
+			return { text: `"${skill.title}" is a guide without code, so there is nothing to copy: skill_read it and apply it.` };
+		const unknown = files?.filter((name) => !skill.files.some((f) => f.name === name)) ?? [];
+		if (unknown.length) {
+			throw new Error(
+				`${skill.id} has no file ${unknown.map((n) => `"${n}"`).join(", ")}. Its files: ${skill.files.map((f) => f.name).join(", ")}.`,
+			);
+		}
+		const wanted = files ? skill.files.filter((f) => files.includes(f.name)) : skill.files;
+
+		// Packages first: the dev server is down while they install, so it never compiles the files without them.
+		const lines: string[] = [];
+		let installed: [string, string][] = [];
+		try {
+			const deps = await missingPackages(code, open.dir, skill.packages);
+			const devDeps = await missingPackages(code, open.dir, skill.devPackages);
+			if (deps.length) installed = Object.entries(await code.addPackages(open.dir, deps, { dev: false }, "agent"));
+			if (devDeps.length) installed.push(...Object.entries(await code.addPackages(open.dir, devDeps, { dev: true }, "agent")));
+		} catch (err) {
+			throw new Error(
+				`Couldn't install the packages of ${skill.id} (${[...skill.packages, ...skill.devPackages].join(", ")}), so no file was copied: ${err instanceof Error ? err.message : String(err)}`,
+			);
+		}
+		if (installed.length) changed();
+
+		for (const file of wanted) {
+			const outcome = await oneEditAtATime(open.dir, file.path, async () => {
+				let existing: string | null = null;
+				try {
+					existing = (await code.readFile(open.dir, file.path)).content.replace(/\r\n/g, "\n");
+				} catch (err) {
+					if (!(err instanceof CodeProjectError && err.code === "not_found")) throw err;
+				}
+				if (existing === file.content) return "already there, unchanged";
+				if (existing !== null && !overwrite)
+					return "kept: the project's file differs from the library's (pass overwrite: true to replace it)";
+				await code.writeFile(open.dir, { path: file.path, content: file.content, baseUpdatedAt: null }, "agent");
+				return existing === null ? "added" : "replaced";
+			});
+			if (outcome === "added" || outcome === "replaced") changed();
+			lines.push(`- ${file.path}: ${outcome}`);
+		}
+
+		const needs = skill.packages.length + skill.devPackages.length;
+		const packagesLine = installed.length
+			? `Installed ${installed.map(([name, version]) => `${name}@${version}`).join(", ")}.`
+			: needs
+				? "Its packages were installed already."
+				: "It needs no packages.";
+		const server = code.dev.status(open.dir);
+		const devLine = installed.length && server.state === "failed" ? ` The dev server failed to restart: ${server.error}` : "";
+		return {
+			text: `${skill.title} (${skill.id}):\n${lines.join("\n")}\n${packagesLine}${devLine}\n\nThe files are the site's own code now: adapt them to the design.\n\n## Usage\n${skill.usage}`,
+			details: { id: skill.id, files: wanted.map((f) => f.path), installed: Object.fromEntries(installed) },
+		};
 	}),
 };

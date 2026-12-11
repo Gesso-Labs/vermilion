@@ -42,4 +42,6 @@ export const config = {
 	workDir: path.join(import.meta.dir, "..", ".workspace"),
 	/** Where workspaces and the workspace registry live: VERMILION_HOME, else ~/Vermilion. */
 	workspacesRoot: process.env.VERMILION_HOME?.trim() || path.join(homedir(), "Vermilion"),
+	/** Another origin for Vercel's REST API (VERCEL_API_URL): the browser tests point it at a fake API. */
+	vercelApiUrl: process.env.VERCEL_API_URL?.trim() || undefined,
 };

@@ -24,6 +24,32 @@ const LOAD_TIMEOUT = 15_000;
 
 const EASE = [0.2, 0, 0, 1] as const;
 
+/** While a restarted dev server doesn't answer yet, it's asked again this often… */
+const SERVER_RETRY_MS = 400;
+/** …for at most this long; after that the page is loaded anyway (it shows whatever the server says). */
+const SERVER_WAIT_MS = 20_000;
+
+/**
+ * Resolves true once the dev server answers on `src` (any status: an opaque cross-origin answer is enough), or after
+ * SERVER_WAIT_MS; false when aborted.
+ */
+async function waitForServer(src: string, signal: AbortSignal): Promise<boolean> {
+	const deadline = Date.now() + SERVER_WAIT_MS;
+	while (!signal.aborted) {
+		try {
+			await fetch(src, { mode: "no-cors", cache: "no-store", signal });
+			return true;
+		} catch {
+			if (signal.aborted) return false;
+			if (Date.now() > deadline) return true;
+			const { promise, resolve } = Promise.withResolvers<void>();
+			window.setTimeout(resolve, SERVER_RETRY_MS);
+			await promise;
+		}
+	}
+	return false;
+}
+
 /**
  * The site in device frames: each iframe gets its device's real CSS width and is scaled down (never up) to fit the
  * stage, all frames by the same factor so their sizes compare truthfully. Frames fill the stage's height. Switching
@@ -44,6 +70,10 @@ export function PreviewStage({ url, route, viewport, reloadKey, status }: Previe
 	}, []);
 
 	const devices = devicesFor(viewport);
+	// The frame shown alone keeps its iframe through viewport switches (key "main"): it resizes and the page reflows,
+	// without a reload. In "All three" it stays the device it was; only the other two load.
+	const [mainDevice, setMainDevice] = useState(devices[0]?.id);
+	if (devices.length === 1 && devices[0] && devices[0].id !== mainDevice) setMainDevice(devices[0].id);
 	const src = new URL(route, url).href;
 	let frames = null;
 	if (size) {
@@ -54,7 +84,7 @@ export function PreviewStage({ url, route, viewport, reloadKey, status }: Previe
 		const frameHeight = Math.max(200, Math.floor(availableHeight / scale));
 		frames = devices.map((device) => (
 			<motion.figure
-				key={device.id}
+				key={device.id === mainDevice ? "main" : device.id}
 				layout="position"
 				className="site-frame"
 				data-testid="preview-frame"
@@ -126,11 +156,25 @@ function DeviceScreen({ label, src, reloadKey, width, height, scale }: DeviceScr
 	const shown = useRef({ src, reloadKey });
 
 	useEffect(() => {
-		if (shown.current.src === src && shown.current.reloadKey === reloadKey) return;
+		const reload = shown.current.src === src && shown.current.reloadKey !== reloadKey;
+		if (shown.current.src === src && !reload) return;
 		shown.current = { src, reloadKey };
-		const id = nextId.current++;
-		// Keep the page on screen (the newest loaded layer) under the new one; drop pending ones it replaces.
-		setLayers((current) => [...current.filter((l) => l.loaded).slice(-1), { id, src, loaded: false }]);
+		const open = () => {
+			const id = nextId.current++;
+			// Keep the page on screen (the newest loaded layer) under the new one; drop pending ones it replaces.
+			setLayers((current) => [...current.filter((l) => l.loaded).slice(-1), { id, src, loaded: false }]);
+		};
+		if (!reload) {
+			open();
+			return;
+		}
+		// A reload follows a restart of Next (config change): load the page only once the server answers again, or the
+		// new layer would be the browser's error page, shown as "loaded" over the good one.
+		const controller = new AbortController();
+		void waitForServer(src, controller.signal).then((up) => {
+			if (up) open();
+		});
+		return () => controller.abort();
 	}, [src, reloadKey]);
 
 	const markLoaded = useCallback(

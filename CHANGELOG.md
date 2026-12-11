@@ -33,6 +33,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Vermilion is an MCP server: `http://localhost:4317/mcp` (and a stdio bridge in `packages/mcp-server`) gives Claude Code, Cursor, Codex and other MCP clients the built-in agents' design and code tools plus project tools, and the studio shows their work live as its own turn in the agent panel. Agent settings explain how to connect each client.
 - `vermilion-mcp` on npm (`npx -y vermilion-mcp`): the stdio bridge runs on plain Node, starts Vermilion itself when `VERMILION_DIR` points to a checkout, and when Vermilion isn't running still connects with a `vermilion_setup` tool, then switches to the full tools once it starts. It's listed in the official MCP Registry as `io.github.Gesso-Labs/vermilion`.
 - Website examples in `examples/websites` (MONS, Blendy, Vermilion's landing page), shown in motion in the README and in Home's Made with Vermilion.
+- Publish websites and web apps to Vercel from the editor's top bar: connect with a Vercel token (saved on your computer, checked with Vercel, never sent to the studio; also in Agent settings › Publishing), then publish, follow the upload and build, and get the live address. Publishing again updates the same site, the button shows when the project changed since, and a failed build shows its first error with Ask the agent to fix it. `VERCEL_API_URL` points the server at another API (the tests use a fake one).
 
 ### Changed
 

@@ -148,6 +148,9 @@ describe("CODE_TOOLS", () => {
 			"code_add_media",
 			"code_list_media",
 			"code_add_package",
+			"skill_list",
+			"skill_read",
+			"skill_add",
 		]);
 		expect(names.filter((n) => DESIGN_TOOLS.some((d) => d.name === n))).toEqual([]);
 	});

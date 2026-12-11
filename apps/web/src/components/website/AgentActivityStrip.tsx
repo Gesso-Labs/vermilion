@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
 import type { AgentActivity } from "./useAgentActivity";
 
 const EASE = [0.2, 0, 0, 1] as const;
@@ -92,6 +93,63 @@ export function ChangedFilesChip({ paths, onView }: { paths: readonly string[]; 
 						View code
 					</button>
 				</motion.div>
+			)}
+		</AnimatePresence>
+	);
+}
+
+/** "2:14" (or "1:02:03") for a duration in whole seconds. */
+export function clock(seconds: number): string {
+	const s = Math.max(0, Math.floor(seconds));
+	const hours = Math.floor(s / 3600);
+	const mm = String(Math.floor((s % 3600) / 60));
+	const ss = String(s % 60).padStart(2, "0");
+	return hours ? `${hours}:${mm.padStart(2, "0")}:${ss}` : `${mm}:${ss}`;
+}
+
+/** Seconds since `since`, ticking every second; 0 while null. */
+function useSecondsSince(since: number | null): number {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		if (since === null) return;
+		setNow(Date.now());
+		const timer = window.setInterval(() => setNow(Date.now()), 1000);
+		return () => window.clearInterval(timer);
+	}, [since]);
+	return since === null ? 0 : (now - since) / 1000;
+}
+
+/**
+ * Top bar, while an agent works in this project: a spinner, what it does now ("Editing app/page.tsx") and the run's
+ * clock. Clicking it shows the agent panel. Separate from the preview's pill, so neither reads as the other.
+ */
+export function AgentRunChip({ activity, onOpen }: { activity: AgentActivity; onOpen(): void }) {
+	const reduce = useReducedMotion();
+	const elapsed = useSecondsSince(activity.startedAt);
+	const who = activity.client ?? "Agent";
+	const step = activity.step ?? "Thinking…";
+	return (
+		<AnimatePresence initial={false}>
+			{activity.busy && (
+				<motion.button
+					key="run"
+					type="button"
+					className="site-run"
+					data-testid="agent-run"
+					title={`${who} is working: ${step} Show the agent`}
+					onClick={onOpen}
+					initial={{ opacity: 0, y: reduce ? 0 : -4 }}
+					animate={{ opacity: 1, y: 0 }}
+					exit={{ opacity: 0 }}
+					transition={{ duration: 0.16, ease: EASE }}
+				>
+					<span className="site-run-spinner" aria-hidden="true" />
+					<span className="site-run-who">{who}</span>
+					<span className="site-run-step vm-ellipsis">{step}</span>
+					<span className="site-run-time" data-testid="agent-run-time">
+						{clock(elapsed)}
+					</span>
+				</motion.button>
 			)}
 		</AnimatePresence>
 	);
