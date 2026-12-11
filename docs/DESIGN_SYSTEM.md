@@ -1,6 +1,6 @@
 # Vermilion design system
 
-The studio UI is calm, dense and monochrome. Colour belongs to the user's designs, not to the chrome around them. Every screen (studio, onboarding, settings, future workspace pages) uses only the tokens below; they live on `:root` in `apps/web/src/app/globals.css`.
+Vermilion's UI is calm, dense and monochrome. Colour belongs to the user's designs, not to the chrome around them. Every screen (editor, onboarding, settings, future workspace pages) uses only the tokens below; they live on `:root` in `apps/web/src/app/globals.css`.
 
 ## Principles
 
@@ -60,7 +60,7 @@ Semantic tokens (use these in components, not the raw scale):
 | Token        | Size / line height | Use                                                 |
 | ------------ | ------------------ | --------------------------------------------------- |
 | `--text-xs`  | 11 / 16            | Labels, captions, badges                            |
-| `--text-sm`  | 12 / 16            | Studio chrome default                               |
+| `--text-sm`  | 12 / 16            | App chrome default                                  |
 | `--text-md`  | 13 / 20            | Body in dialogs, chat                               |
 | `--text-lg`  | 14 / 20            | Emphasised body, list titles                        |
 | `--text-xl`  | 16 / 24            | Section titles                                      |
@@ -73,7 +73,7 @@ Weights: 400 body, 500 labels and buttons, 600 titles.
 ## Space, size and shape
 
 - 4px grid: `--space-1` 4, `--space-2` 8, `--space-3` 12, `--space-4` 16, `--space-5` 20, `--space-6` 24, `--space-8` 32, `--space-10` 40, `--space-12` 48.
-- Controls: 28px tall in the studio (compact), 36px in dialogs and onboarding.
+- Controls: 28px tall in the editor (compact), 36px in dialogs and onboarding.
 - Radius: `--radius-sm` 4 (chips, small controls), `--radius-md` 6 (buttons, inputs), `--radius-lg` 8 (cards, menus), `--radius-xl` 12 (dialogs).
 - Shadow: `--shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.45)` on floating layers only, always together with a `--border` hairline.
 

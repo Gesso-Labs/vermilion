@@ -2,7 +2,7 @@
 	"name": "design-studio",
 	"version": "0.1.0",
 	"private": true,
-	"description": "Design it. Build it. One open-source studio, with the AI agent you already use.",
+	"description": "Design it. Build it. Open source, with the AI agent you already use.",
 	"license": "MIT",
 	"repository": {
 		"type": "git",

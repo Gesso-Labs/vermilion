@@ -4,12 +4,12 @@ Maintenance scripts for the repository. Run them from the repository root with B
 
 | Script           | Root command          | What it does                                                                                                                                           |
 | ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `screenshots.ts` | `bun run screenshots` | Regenerates `docs/screenshots/<name>.png` from `examples/designs/<name>.studio.json` by opening each design in a running studio and exporting a 1× PNG |
+| `screenshots.ts` | `bun run screenshots` | Regenerates `docs/screenshots/<name>.png` from `examples/designs/<name>.studio.json` by opening each design in a running Vermilion and exporting a 1× PNG |
 
 ## screenshots.ts
 
 ```bash
-bun run dev                                              # in another terminal; note the studio URL
+bun run dev                                              # in another terminal; note Vermilion's URL
 bun scripts/screenshots.ts --url http://localhost:3001   # all designs
 bun scripts/screenshots.ts --url http://localhost:3001 05-salomon-xt6
 ```

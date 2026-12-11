@@ -6,14 +6,14 @@
 </p>
 
 <p align="center">
-  <b>Design it. Build it. One open-source studio, with the AI agent you already use.</b>
+  <b>Design it. Build it. Open source, with the AI agent you already use.</b>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-Vermilion is an open-source studio where you and your AI agent build websites and web apps together, as real Next.js projects. Everything you make is real code you own. Edit the code directly, or ask the agent, which builds, looks at its own result in a real browser and refines it.
+Vermilion is open source: you and your AI agent build websites and web apps together, as real Next.js projects. Everything you make is real code you own. Edit the code directly, or ask the agent, which builds, looks at its own result in a real browser and refines it.
 
 Bring the agent you already use: [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi), Claude Agent with your own API key, or Claude Code, Cursor and Codex over MCP (`npx vermilion-mcp`). See the [roadmap](docs/ROADMAP.md).
 
@@ -76,7 +76,7 @@ claude mcp add vermilion -- npx -y vermilion-mcp
 
 With Vermilion running, Claude Code can also connect straight to it: `claude mcp add --transport http vermilion http://localhost:4317/mcp`. Agents that set servers up themselves (such as Cline) can follow [llms-install.md](llms-install.md).
 
-The agent gets the same tools as the built-in agents (create and open projects, build websites and apps, screenshot and check its work), and you watch it work live in the studio: its own turn in the agent panel, files lighting up in the tree, the preview updating. **Agent settings → Use Vermilion from your coding agent** has the setup for Claude Code, Cursor, Codex and any stdio client; see [`packages/mcp-server`](packages/mcp-server) for details.
+The agent gets the same tools as the built-in agents (create and open projects, build websites and apps, screenshot and check its work), and you watch it work live in Vermilion: its own turn in the agent panel, files lighting up in the tree, the preview updating. **Agent settings → Use Vermilion from your coding agent** has the setup for Claude Code, Cursor, Codex and any stdio client; see [`packages/mcp-server`](packages/mcp-server) for details.
 
 |                                                                                      |                                                               |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
@@ -206,19 +206,19 @@ Open http://localhost:3000 (Next.js picks the next free port if 3000 is taken). 
 
 | Process | Address                              | What it is                                    |
 | ------- | ------------------------------------ | --------------------------------------------- |
-| web     | http://localhost:3000                | The Next.js studio                            |
+| web     | http://localhost:3000                | Vermilion's web app                           |
 | server  | http://localhost:4317 (agent: `/ws`) | The local server: your projects and the agent |
 
 Other scripts (from the repository root):
 
 | Script                            | What it does                                                      |
 | --------------------------------- | ----------------------------------------------------------------- |
-| `bun run build`                   | Production build of the studio                                    |
+| `bun run build`                   | Production build of Vermilion                                     |
 | `bun run start`                   | Run the production build and the local server                     |
 | `bun run typecheck`               | Type-check every workspace                                        |
 | `bun run lint` / `bun run format` | Biome lint + format check / fix                                   |
 | `bun test`                        | Unit tests                                                        |
-| `bun run test:e2e`                | Browser tests (Playwright, starts the studio)                     |
+| `bun run test:e2e`                | Browser tests (Playwright, starts Vermilion)                      |
 | `bun run screenshots`             | Regenerate the showcase images (see [scripts](scripts/README.md)) |
 
 The local server keeps your workspaces in `~/Vermilion` (`VERMILION_HOME` overrides it; each workspace is a folder, each project a subfolder). It accepts `--agent <omp|claude>` (or `STUDIO_AGENT`), `--model <pattern>`, `--thinking <level>` and `--no-image-gen` (run it alone with `bun --filter @design-studio/server dev`). Environment variables are listed in [`.env.example`](.env.example).
@@ -227,7 +227,7 @@ The local server keeps your workspaces in `~/Vermilion` (`VERMILION_HOME` overri
 
 ```
 apps/
-├─ web/                    Next.js studio app (React shell, global styles)
+├─ web/                    Next.js app (React shell, global styles)      
 ├─ server/                 Local server: projects on disk (HTTP API) and the agent bridge (WebSocket)
 └─ docs/                   (planned) Documentation site
 packages/
@@ -236,7 +236,7 @@ packages/
 │  ├─ editor/              Canvas interactions, panels, code editor, commands and shortcuts
 │  ├─ io/                  Images, project files, exports
 │  └─ agent/               Agent chat panel and the design tools it runs in the browser
-├─ protocol/               Versioned, validated studio ↔ server messages
+├─ protocol/               Versioned, validated app ↔ server messages
 ├─ document/               Project file format (*.studio.json), versioning and migrations
 ├─ workspace/              Workspaces and projects on disk: HTTP API contract and the server's folder store
 ├─ design-tools/           Design tools + system prompt shared by every agent
@@ -250,7 +250,7 @@ packages/
 ├─ renderer/               (planned) Headless rendering: thumbnails, CI, exports
 ├─ exporters/              (planned) PDF, print (bleed, CMYK), React components
 ├─ importers/              (planned) Figma, SVG, images
-└─ ui/                     (planned) Shared React components for the studio shell
+└─ ui/                     (planned) Shared React components for the app shell   
 kits/                      (planned) Starter templates and agent know-how per design area
 examples/designs/          Editable showcase designs made by the agent
 tests/e2e/                 Browser tests (Playwright)
@@ -264,7 +264,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit togethe
 
 ## How the agent works
 
-1. The studio connects to the local server over a WebSocket.
+1. Vermilion's web app connects to the local server over a WebSocket.
 2. The server runs an omp session restricted to the design tools (`design_read`, `design_render`, `design_write`, `design_update`, `design_lint`, …) plus `web_search`, `todo` and `generate_image`.
 3. When the agent calls a design tool, the call is sent to the browser tab, runs against the live document (so it gets undo, autosave and the code panel), and the result, including rendered images, goes back to the agent.
 
