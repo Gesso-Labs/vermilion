@@ -1,0 +1,292 @@
+.hero {
+  --u: 1px;
+  --hs: 900;
+  --copyTop: 0;
+  --titleTop: 0;
+  --bg: #9c8fd0;
+  --ink: #34284a;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  font-family: var(--font-archivo), "Archivo", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ready {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero {
+    transition: none;
+  }
+}
+
+/* ---------- background layers ---------- */
+.waves {
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='28' viewBox='0 0 120 28'%3E%3Cpath d='M0 14 C 15 4, 30 4, 45 14 S 75 24, 90 14 S 112 6, 120 14' fill='none' stroke='rgba(30,20,50,0.16)' stroke-width='1.1'/%3E%3C/svg%3E");
+  background-size: calc(120 * var(--u)) calc(28 * var(--u));
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 55%, rgba(20, 10, 40, 0.22) 100%);
+}
+
+/* ---------- stage ---------- */
+.stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(1440 * var(--u));
+  height: calc(900 * var(--u));
+  transform: translate(-50%, -50%);
+}
+
+.ringShadow,
+.ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.ring {
+  background-repeat: no-repeat;
+  will-change: transform;
+}
+
+.title {
+  position: absolute;
+  left: calc(190 * var(--u));
+  top: calc(632 * var(--u));
+  z-index: 3;
+  width: max-content;
+  margin: 0;
+  font-family: var(--font-dela), "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  font-size: 100px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.coupeShadow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(25, 12, 45, 0.3) 0%, rgba(25, 12, 45, 0.14) 48%, transparent 70%);
+  transform-origin: 50% 50%;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.coupe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  pointer-events: none;
+  user-select: none;
+}
+
+.prop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 calc(6 * var(--u)) calc(8 * var(--u)) rgba(25, 12, 45, 0.22));
+  pointer-events: none;
+}
+
+/* ---------- copy ---------- */
+.eyebrow {
+  position: absolute;
+  left: calc(158 * var(--u));
+  top: calc(455 * var(--u));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: calc(18 * var(--u));
+  font-weight: 600;
+  font-size: max(9px, calc(15 * var(--u)));
+  line-height: 1;
+  letter-spacing: 0.42em;
+  color: var(--ink);
+}
+
+.eyebrow::before,
+.eyebrow::after {
+  content: "";
+  display: block;
+  width: calc(64 * var(--u));
+  height: calc(1.5 * var(--u));
+  background: currentColor;
+}
+
+.eyebrow::after {
+  margin-left: calc(-6 * var(--u));
+}
+
+.flavour {
+  position: absolute;
+  left: calc(190 * var(--u));
+  top: calc(497 * var(--u));
+  z-index: 6;
+  margin: 0;
+  font-weight: 700;
+  font-size: max(11px, calc(21 * var(--u)));
+  line-height: 1.28;
+  letter-spacing: 0.2em;
+  color: var(--ink);
+  will-change: transform, opacity;
+}
+
+.buy {
+  position: absolute;
+  left: calc(190 * var(--u));
+  top: calc(572 * var(--u));
+  z-index: 6;
+  width: calc(156 * var(--u));
+  height: calc(50 * var(--u));
+  padding: 0 0 0 0.2em;
+  border: calc(2 * var(--u)) solid var(--ink);
+  border-radius: calc(8 * var(--u));
+  background: transparent;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: max(9px, calc(14 * var(--u)));
+  letter-spacing: 0.2em;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+.buy:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.buy:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* ---------- nav ---------- */
+.navBtn {
+  position: absolute;
+  top: calc(26 * var(--u));
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: calc(60 * var(--u));
+  height: calc(60 * var(--u));
+  padding: 0;
+  border: calc(1.5 * var(--u)) solid color-mix(in srgb, #fff 55%, transparent);
+  border-radius: calc(14 * var(--u));
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 0.25s ease;
+}
+
+.navBtn svg {
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+}
+
+.navBtn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.navBtn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.navMenu {
+  left: calc(40 * var(--u));
+}
+
+.navCart {
+  right: calc(40 * var(--u));
+}
+
+/* ---------- portrait ---------- */
+.portrait .stage {
+  width: calc(390 * var(--u));
+  height: calc(var(--hs) * var(--u));
+}
+
+.portrait .eyebrow {
+  left: 0;
+  right: 0;
+  justify-content: center;
+  top: calc(var(--copyTop) * var(--u));
+  gap: calc(12 * var(--u));
+  font-size: max(9px, calc(12 * var(--u)));
+}
+
+.portrait .eyebrow::before,
+.portrait .eyebrow::after {
+  width: calc(40 * var(--u));
+}
+
+.portrait .flavour {
+  left: 0;
+  right: 0;
+  top: calc((var(--copyTop) + 30) * var(--u));
+  padding-left: 0.2em;
+  text-align: center;
+  font-size: max(11px, calc(17 * var(--u)));
+}
+
+.portrait .buy {
+  left: calc(50% - 70 * var(--u));
+  top: calc((var(--copyTop) + 92) * var(--u));
+  width: calc(140 * var(--u));
+  height: calc(46 * var(--u));
+  font-size: max(9px, calc(13 * var(--u)));
+}
+
+.portrait .title {
+  left: 50%;
+  top: calc(var(--titleTop) * var(--u));
+  transform: translateX(-50%);
+}
+
+.portrait .navBtn {
+  top: calc(18 * var(--u));
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+  border-radius: calc(12 * var(--u));
+}
+
+.portrait .navBtn svg {
+  width: calc(21 * var(--u));
+  height: calc(21 * var(--u));
+}
+
+.portrait .navMenu {
+  left: calc(18 * var(--u));
+}
+
+.portrait .navCart {
+  right: calc(18 * var(--u));
+}
