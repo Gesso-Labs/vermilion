@@ -1,0 +1,292 @@
+/* Publish: the top bar's button and its popover (connect Vercel, publish, progress, live address). Tokens from
+   docs/DESIGN_SYSTEM.md. */
+
+.pub-root {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	margin-right: var(--space-3);
+}
+.pub-trigger {
+	gap: 6px;
+}
+.pub-trigger svg {
+	margin-right: -4px;
+	opacity: 0.7;
+}
+.pub-dot {
+	width: 8px;
+	height: 8px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--gray-9);
+}
+.pub-trigger[data-state="live"] .pub-dot,
+.pub-live-dot {
+	background: var(--ok);
+}
+.pub-trigger[data-state="error"] .pub-dot {
+	background: var(--danger);
+}
+.pub-trigger[data-state="busy"] .pub-dot {
+	background: var(--text);
+}
+
+.pub-popover {
+	position: absolute;
+	top: calc(100% + 6px);
+	right: 0;
+	z-index: 40;
+	width: 380px;
+	max-height: min(640px, calc(100vh - 64px));
+	overflow-y: auto;
+	padding: var(--space-4);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--elevated);
+	box-shadow: var(--shadow-pop);
+	color: var(--text);
+	font: 400 13px / 20px var(--font-ui);
+}
+.pub-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.pub-title {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+	font: 600 14px / 20px var(--font-ui);
+}
+.pub-title[data-tone="error"] {
+	color: var(--danger);
+}
+.pub-live-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+.pub-text {
+	margin: 0;
+	color: var(--muted);
+}
+.pub-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.pub-field-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+.pub-field .vm-input {
+	height: 32px;
+	background: var(--panel);
+}
+.pub-small-link {
+	align-self: flex-start;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 16px;
+}
+.pub-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.pub-actions .pub-small-link {
+	align-self: center;
+	margin-left: auto;
+}
+.pub-facts {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: var(--space-1) var(--space-3);
+	margin: 0;
+}
+.pub-facts dt {
+	color: var(--faint);
+}
+.pub-facts dd {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.pub-mono {
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+.pub-hint {
+	color: var(--faint);
+	font-size: 12px;
+	line-height: 16px;
+}
+.pub-url {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	padding: 6px 6px 6px var(--space-3);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-md);
+	background: var(--panel);
+}
+.pub-url a {
+	display: inline-flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--text);
+	font: 500 13px / 20px var(--font-mono);
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pub-host {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.pub-url a:hover {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.pub-url a:focus-visible {
+	border-radius: var(--radius-sm);
+	outline: none;
+	box-shadow: var(--focus);
+}
+.pub-url a svg {
+	flex: none;
+	color: var(--muted);
+}
+.pub-meta {
+	margin: 0;
+	color: var(--faint);
+	font-size: 12px;
+	line-height: 16px;
+}
+.pub-progress {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.pub-progress-line {
+	display: flex;
+	justify-content: space-between;
+	margin: 0;
+	color: var(--text);
+}
+.pub-progress-time {
+	color: var(--faint);
+	font-variant-numeric: tabular-nums;
+}
+.pub-bar {
+	position: relative;
+	display: block;
+	height: 2px;
+	overflow: hidden;
+	border-radius: 1px;
+	background: var(--active);
+}
+.pub-bar > span {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+	transition: width var(--dur-2) var(--ease-out);
+}
+.pub-bar[data-indeterminate]::after {
+	content: "";
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: 30%;
+	background: var(--accent);
+	animation: pub-slide 1.4s var(--ease-out) infinite;
+}
+@keyframes pub-slide {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(340%);
+	}
+}
+.pub-error,
+.pub-log pre {
+	max-height: 180px;
+	margin: 0;
+	padding: var(--space-2) var(--space-3);
+	overflow: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--panel);
+	color: var(--muted);
+	font: 400 11px / 16px var(--font-mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	user-select: text;
+}
+.pub-error {
+	border-color: var(--danger);
+	color: var(--text);
+}
+.pub-log summary {
+	color: var(--muted);
+	font-size: 12px;
+	cursor: pointer;
+}
+.pub-log summary:hover {
+	color: var(--text);
+}
+.pub-log[open] summary {
+	margin-bottom: var(--space-2);
+}
+.pub-warnings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.pub-warnings li {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.pub-account {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	margin: 0;
+	padding-top: var(--space-3);
+	border-top: 1px solid var(--border);
+	color: var(--faint);
+	font-size: 12px;
+	line-height: 16px;
+}
+/* Agent settings: the connected account. */
+.pub-settings {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pub-bar[data-indeterminate]::after {
+		width: 100%;
+		opacity: 0.5;
+		animation: none;
+	}
+	.pub-bar > span {
+		transition: none;
+	}
+}

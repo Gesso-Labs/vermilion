@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { EFFORTS, effortOf, shortModelName } from "../agent/agentModel";
 import { EffortControl, ModelPicker } from "../agent/ModelControls";
 import { useAgentSnapshot, useStudio } from "../engine/StudioEngine";
-import { ChevronDownIcon, PlugIcon } from "../ui/icons";
+import { ChevronDownIcon, PlugIcon, SparklesIcon } from "../ui/icons";
 import "./agent-panel.css";
 
 interface AgentPanelProps {
@@ -12,13 +12,15 @@ interface AgentPanelProps {
 	side?: "left" | "right";
 	/** What the agent will look at with the next prompt (e.g. "/pricing · Desktop"), shown as a chip in the composer. */
 	context?: string;
+	/** Offer the library toggle (website and app projects; canvas projects don't use the library). */
+	library?: boolean;
 }
 
 /**
  * Agent chat panel. Connection, transcript, composer and tool execution live in @design-studio/editor-engine
  * (agent/agent-panel.ts), which fills the elements with ids below; the header's agent, model and effort menu is React.
  */
-export function AgentPanel({ side = "right", context }: AgentPanelProps) {
+export function AgentPanel({ side = "right", context, library = false }: AgentPanelProps) {
 	return (
 		<aside className="panel ui" id="agentPanel" aria-label="Agent" data-side={side}>
 			<div className="agent-head">
@@ -58,6 +60,7 @@ export function AgentPanel({ side = "right", context }: AgentPanelProps) {
 							aria-label="Attach reference images"
 						/>
 						<div className="agent-context" id="agentContext" />
+						{library && <LibraryToggle />}
 						{context && (
 							<span className="agent-chip is-static" title="The agent sees what you're looking at">
 								<span className="agent-chip-value">{context}</span>
@@ -69,6 +72,31 @@ export function AgentPanel({ side = "right", context }: AgentPanelProps) {
 				</div>
 			</div>
 		</aside>
+	);
+}
+
+/** "Library" on/off: whether the agent may use the motion and 3D skills library on its own. */
+function LibraryToggle() {
+	const studio = useStudio();
+	const snapshot = useAgentSnapshot();
+	const on = snapshot?.useLibrary ?? true;
+	const ready = !!studio && snapshot?.connection === "online";
+	return (
+		<button
+			type="button"
+			className="agent-chip agent-library"
+			aria-pressed={on}
+			disabled={!ready}
+			title={
+				on
+					? "Let the agent use motion & 3D skills from the library on its own. Off: only when you ask or click Add to site."
+					: "Off: the agent uses library skills only when you ask or click Add to site. Click to let it use them on its own."
+			}
+			onClick={() => studio?.agent.setUseLibrary(!on)}
+		>
+			<SparklesIcon size={12} />
+			<span className="agent-chip-label">Library</span>
+		</button>
 	);
 }
 

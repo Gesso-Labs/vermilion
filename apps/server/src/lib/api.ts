@@ -7,9 +7,11 @@
  * gets 403 before anything runs. Allowed origins are echoed back with `Vary: Origin`; preflights are answered here.
  */
 import { CodeProjectError, type CodeProjects, type RawFile } from "@design-studio/code-projects";
+import type { SkillLibrary } from "@design-studio/design-tools/server";
 import { describeIssues, type StateMessage } from "@design-studio/protocol";
 import {
 	type ApiError,
+	ConnectPublish,
 	CreateProject,
 	CreateWorkspace,
 	IMAGE_TYPES,
@@ -20,6 +22,7 @@ import {
 	MAX_THUMBNAIL_BYTES,
 	MAX_VIDEO_BYTES,
 	RenameWorkspace,
+	type RendererStatus,
 	SaveDocument,
 	type ServerStatus,
 	UpdateProject,
@@ -28,6 +31,7 @@ import {
 } from "@design-studio/workspace";
 import { WorkspaceError, type WorkspaceStore } from "@design-studio/workspace/server";
 import { z } from "zod";
+import type { Publisher } from "./publish.ts";
 
 export interface ApiOptions {
 	store: WorkspaceStore;
@@ -35,18 +39,32 @@ export interface ApiOptions {
 	code: CodeProjects;
 	/** The agent's current state, for `GET /api/status`. */
 	status(): ServerStatus;
+	/** Starts installing the preview browser (`POST /api/renderer/install`); a no-op while it installs or once it's there. */
+	installRenderer(): RendererStatus;
+	/** Publishing code projects to Vercel, and the saved Vercel token (`/api/publish/vercel`). */
+	publish: Publisher;
+	/** The skill library (`GET /api/library`), for the website editor's Library panel. */
+	skills: SkillLibrary;
 	isAllowedOrigin(origin: string | null): boolean;
 	log?: (line: string) => void;
 }
 
+/** What `/api/status` adds to the hub's state: the projects with a run in progress and the preview browser. */
+export interface StatusExtras {
+	busyProjects: ServerStatus["busyProjects"];
+	renderer: RendererStatus;
+}
+
 /** The sidebar's agent status from the hub's state: the model by its display name. */
-export function statusFromState(state: StateMessage, workspacesRoot: string): ServerStatus {
+export function statusFromState(state: StateMessage, workspacesRoot: string, extras: StatusExtras): ServerStatus {
 	const { model } = state;
 	return {
 		agent: state.agent,
 		harness: state.harness,
 		model: model ? (state.models.find((m) => m.provider === model.provider && m.id === model.id)?.name ?? model.id) : null,
 		busy: state.busy,
+		busyProjects: extras.busyProjects,
+		renderer: extras.renderer,
 		workspacesRoot,
 	};
 }
@@ -183,9 +201,23 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 			allow("GET");
 			return options.status();
 		}
+		if (area === "renderer" && ws === "install" && parts.length === 2) {
+			allow("POST");
+			return options.installRenderer();
+		}
+		if (area === "library" && parts.length === 1) {
+			allow("GET");
+			return { skills: await options.skills.list() };
+		}
 		if (area === "recent" && parts.length === 1) {
 			allow("GET");
 			return { recent: await store.recent() };
+		}
+		if (area === "publish" && ws === "vercel" && parts.length === 2) {
+			allow("GET", "PUT", "DELETE");
+			if (method === "GET") return options.publish.connection();
+			if (method === "PUT") return options.publish.connect(await readJson(req, ConnectPublish, MAX_SMALL_JSON_BYTES));
+			return options.publish.disconnect();
 		}
 		if (area !== "workspaces" || beyond.length || (detail !== undefined && action !== "files" && action !== "dev")) return undefined;
 		if (ws === undefined) {
@@ -215,7 +247,10 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 				{
 					// A running dev server holds the folder open (Windows can't move it) and would outlive its project.
 					const { dir, project } = await store.projectFolder(ws, p);
-					if (isCodeProjectType(project.type)) await code.dev.stop(dir);
+					if (isCodeProjectType(project.type)) {
+						await code.dev.stop(dir);
+						await options.publish.cancel(project, dir);
+					}
 				}
 				await store.deleteProject(ws, p);
 				return { ok: true };
@@ -271,6 +306,14 @@ export function createApiHandler(options: ApiOptions): (req: Request) => Promise
 				const media = await code.saveMedia(dir, name, await readBody(req, limit), type, "user");
 				await store.touchProject(ws, p, "edited");
 				return created(media);
+			}
+			case "publish": {
+				allow("GET", "POST", "DELETE");
+				const { dir, project } = await store.projectFolder(ws, p);
+				if (!isCodeProjectType(project.type)) throw new HttpError("invalid", `"${project.name}" isn't a website or web app project.`);
+				if (method === "GET") return options.publish.status(project, dir);
+				if (method === "POST") return options.publish.start(project, dir);
+				return options.publish.cancel(project, dir);
 			}
 			case "raw": {
 				allow("GET");

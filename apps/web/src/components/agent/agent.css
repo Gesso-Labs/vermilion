@@ -442,13 +442,6 @@ button.vm-agent-card:hover {
 	outline: none;
 	box-shadow: var(--focus);
 }
-.vm-agent-card.is-soon {
-	grid-column: 1 / -1;
-	padding: var(--space-3) var(--space-4);
-	border-style: dashed;
-	background: transparent;
-	cursor: default;
-}
 .vm-card-ring {
 	display: none;
 }
@@ -472,18 +465,12 @@ button.vm-agent-card:hover {
 	flex: 1;
 	padding-right: var(--space-6);
 }
-.vm-agent-card.is-soon .vm-agent-text {
-	padding: 0;
-}
 .vm-agent-name {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
 	min-width: 0;
 	font: 500 14px / 20px var(--font-ui);
-}
-.vm-agent-card.is-soon .vm-agent-name {
-	color: var(--muted);
 }
 .vm-agent-desc {
 	display: -webkit-box;
@@ -493,9 +480,6 @@ button.vm-agent-card:hover {
 	line-clamp: 2;
 	color: var(--muted);
 	font: 400 13px / 20px var(--font-ui);
-}
-.vm-agent-card.is-soon .vm-agent-desc {
-	color: var(--faint);
 }
 .vm-status {
 	display: inline-flex;

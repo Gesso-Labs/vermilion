@@ -193,7 +193,7 @@ export const S = {
 		snapGrid: false,
 		showGrid: false,
 		gridSize: 10,
-		codeOpen: true,
+		codeOpen: false,
 		codeHeight: 280,
 		liveCode: true,
 		codeTab: "element",

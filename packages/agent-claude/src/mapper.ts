@@ -10,7 +10,14 @@ import type {
 	SDKUserMessageReplay,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { BetaRawMessageStreamEvent } from "@anthropic-ai/sdk/resources/beta/messages/messages.mjs";
-import { type AgentEvent, compactArgs, type PromptInput, STUDIO_CONTEXT, summarizeOutput } from "@design-studio/agent-core";
+import {
+	type AgentEvent,
+	compactArgs,
+	DRAFT_INTERVAL_MS,
+	type PromptInput,
+	STUDIO_CONTEXT,
+	summarizeOutput,
+} from "@design-studio/agent-core";
 import type { TranscriptItem } from "@design-studio/protocol";
 import { plainToolName, toolResultContent } from "./tools.ts";
 
@@ -26,6 +33,10 @@ export class ConversationMapper {
 	private readonly openTools = new Map<string, TranscriptItem>();
 	/** Assistant message ids whose text already streamed as deltas (partial messages). */
 	private readonly streamed = new Set<string>();
+	/** Tool calls the model is still writing, by content block index: their partial JSON input. */
+	private readonly drafts = new Map<number, { id: string; name: string; json: string; sentAt: number }>();
+	/** The text or thinking block streaming right now (the CLI sends it whole once it ends). */
+	private partial: TranscriptItem | null = null;
 	private assistantOpen = false;
 	private running = false;
 	private aborting = false;
@@ -34,6 +45,11 @@ export class ConversationMapper {
 	/** The query's cumulative cost at the last result; results report running totals. */
 	private totalCost = 0;
 	private lastError: string | null = null;
+
+	/** The chat so far, ending with the block that streams right now (for a tab that opens mid-run). */
+	get chat(): TranscriptItem[] {
+		return this.partial?.text?.trim() ? [...this.transcript, { ...this.partial }] : [...this.transcript];
+	}
 
 	get busy(): boolean {
 		return this.running;
@@ -107,9 +123,26 @@ export class ConversationMapper {
 				this.streamed.add(event.message.id);
 				this.assistantOpen = true;
 				return [];
-			case "content_block_delta":
-				if (event.delta.type === "text_delta") return [{ type: "text_delta", delta: event.delta.text }];
-				if (event.delta.type === "thinking_delta") return [{ type: "thinking_delta", delta: event.delta.thinking }];
+			case "content_block_start":
+				if (event.content_block.type === "text" || event.content_block.type === "thinking") {
+					this.partial = { kind: event.content_block.type, text: "" };
+					return [];
+				}
+				if (event.content_block.type !== "tool_use") return [];
+				return this.draft(event.index, { id: event.content_block.id, name: plainToolName(event.content_block.name), json: "", sentAt: 0 });
+			case "content_block_delta": {
+				if (event.delta.type === "text_delta" || event.delta.type === "thinking_delta") {
+					const delta = event.delta.type === "text_delta" ? event.delta.text : event.delta.thinking;
+					if (this.partial) this.partial.text = `${this.partial.text ?? ""}${delta}`;
+					return [{ type: event.delta.type, delta }];
+				}
+				const draft = this.drafts.get(event.index);
+				if (event.delta.type !== "input_json_delta" || !draft) return [];
+				draft.json += event.delta.partial_json;
+				return Date.now() - draft.sentAt < DRAFT_INTERVAL_MS ? [] : this.draft(event.index, draft);
+			}
+			case "content_block_stop":
+				this.drafts.delete(event.index);
 				return [];
 			case "message_stop":
 				return this.closeAssistant();
@@ -118,9 +151,23 @@ export class ConversationMapper {
 		}
 	}
 
+	/**
+	 * A `tool_draft` for a tool call still streaming. Its JSON is incomplete, so only the path is picked out of it, and
+	 * the lines are counted from the escaped newlines (the longest argument dominates).
+	 */
+	private draft(index: number, draft: { id: string; name: string; json: string; sentAt: number }): AgentEvent[] {
+		this.drafts.set(index, draft);
+		draft.sentAt = Date.now();
+		const path = /"path"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(draft.json)?.[1];
+		const lines = draft.json ? draft.json.split("\\n").length : 0;
+		return [{ type: "tool_draft", id: draft.id, name: draft.name, args: path ? { path } : {}, lines }];
+	}
+
 	/** The CLI sends one complete assistant message per content block, after that block's stream events. */
 	private handleAssistant(msg: SDKAssistantMessage): AgentEvent[] {
 		this.assistantOpen = true;
+		// The block that was streaming arrives complete: the transcript gets it below.
+		this.partial = null;
 		const blocks = msg.message.content;
 		if (msg.error) {
 			const text = blocks.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n");
@@ -206,6 +253,7 @@ export class ConversationMapper {
 	}
 
 	private closeAssistant(): AgentEvent[] {
+		this.partial = null;
 		if (!this.assistantOpen) return [];
 		this.assistantOpen = false;
 		return [{ type: "assistant_end" }];

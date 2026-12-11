@@ -3,6 +3,7 @@
 import type { CreateProject, Project, RecentList, Workspace } from "@design-studio/workspace";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "@/lib/api";
+import { type StatusState, useServerStatus } from "./useServerStatus";
 
 export type RecentItem = RecentList["recent"][number];
 
@@ -46,11 +47,22 @@ interface WorkspaceData {
 	/** A short message at the bottom of the page (e.g. a failed action). */
 	notice: string | null;
 	notify(message: string | null): void;
+	/** The local server's status (agent, runs, preview browser), polled. */
+	status: StatusState;
+	refreshStatus(): void;
+	/** "workspace/project" of every project the agent is building in now. */
+	building: ReadonlySet<string>;
 }
 
 const WorkspaceContext = createContext<WorkspaceData | null>(null);
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Key of a project in `building`. */
+export const projectKey = (p: { workspaceId: string; id: string }) => `${p.workspaceId}/${p.id}`;
+
+/** After a run ends the server renders the project's thumbnail: the list is read again at these delays to show it. */
+const AFTER_RUN_RELOADS_MS = [0, 6000, 15_000];
 
 /** Loads the current workspace (its projects, the recent list) and owns every workspace/project action of the shell. */
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -93,6 +105,31 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 		document.addEventListener("visibilitychange", onVisible);
 		return () => document.removeEventListener("visibilitychange", onVisible);
 	}, [reload]);
+
+	const { state: status, refresh: refreshStatus } = useServerStatus();
+	const buildingKey = status.kind === "ok" ? status.status.busyProjects.map((p) => `${p.workspaceId}/${p.projectId}`).join("\n") : "";
+	const building = useMemo(() => new Set(buildingKey ? buildingKey.split("\n") : []), [buildingKey]);
+	// A project stopped building: show its new name, date and thumbnail (rendered by the server just after the run).
+	const wasBuilding = useRef<ReadonlySet<string>>(building);
+	const afterRun = useRef(new Set<number>());
+	useEffect(() => {
+		const ended = [...wasBuilding.current].some((key) => !building.has(key));
+		wasBuilding.current = building;
+		if (!ended) return;
+		for (const ms of AFTER_RUN_RELOADS_MS) {
+			const timer = window.setTimeout(() => {
+				afterRun.current.delete(timer);
+				void reload();
+			}, ms);
+			afterRun.current.add(timer);
+		}
+	}, [building, reload]);
+	useEffect(() => {
+		const timers = afterRun.current;
+		return () => {
+			for (const timer of timers) window.clearTimeout(timer);
+		};
+	}, []);
 
 	const workspace = workspaces.find((w) => w.current) ?? workspaces[0] ?? null;
 	const workspaceId = workspace?.id ?? null;
@@ -146,8 +183,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 			closeDialog: () => setDialog(null),
 			notice,
 			notify: setNotice,
+			status,
+			refreshStatus,
+			building,
 		}),
-		[load, workspaces, workspace, workspaceId, projects, recent, reload, dialog, notice],
+		[load, workspaces, workspace, workspaceId, projects, recent, reload, dialog, notice, status, refreshStatus, building],
 	);
 
 	return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

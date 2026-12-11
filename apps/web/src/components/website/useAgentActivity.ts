@@ -17,9 +17,11 @@ export interface AgentActivity {
 	count: number;
 	/** Files an agent tool is working on right now. */
 	files: ReadonlyMap<string, FileWork>;
+	/** When the run began (ms since the epoch; when this page saw it begin, for a run already under way); null while idle. */
+	startedAt: number | null;
 }
 
-const IDLE: AgentActivity = { busy: false, client: null, step: null, stepPath: null, count: 0, files: new Map() };
+const IDLE: AgentActivity = { busy: false, client: null, step: null, stepPath: null, count: 0, files: new Map(), startedAt: null };
 
 /** A file the agent works on stays marked at least this long, so a quick read or edit is still seen. */
 const MIN_FILE_MS = 1400;
@@ -52,12 +54,14 @@ export function useAgentActivity(studio: StudioApi | null): AgentActivity {
 		let client: string | null = null;
 		let count = 0;
 		let step: string | null = null;
+		let startedAt: number | null = busy ? Date.now() : null;
 		let stepPath: string | null = null;
 
 		const publish = () => {
 			const files = new Map<string, FileWork>();
 			for (const { file } of running.values()) if (file) files.set(file.path, file.work);
-			setActivity({ busy: busy || outsideBusy, client: busy ? null : client, step, stepPath, count, files });
+			const working = busy || outsideBusy;
+			setActivity({ busy: working, client: busy ? null : client, step, stepPath, count, files, startedAt: working ? startedAt : null });
 		};
 		const clear = () => {
 			running.clear();
@@ -65,6 +69,7 @@ export function useAgentActivity(studio: StudioApi | null): AgentActivity {
 			timers.clear();
 		};
 		const reset = () => {
+			startedAt = Date.now();
 			count = 0;
 			step = null;
 			stepPath = null;

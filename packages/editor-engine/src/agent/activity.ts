@@ -128,14 +128,12 @@ const plural = (n: number, [one, many]: readonly [string, string]) => `${n} ${n 
 
 /**
  * One line for a group of steps, in the order the kinds first appear: "Read 5 files · Listed pages · Edited 2 files ·
- * Checked the site". Countable kinds count distinct arguments (reading one file twice is one file); failed steps add
- * "1 failed". Empty when there are no steps.
+ * Checked the site". Countable kinds count distinct arguments (reading one file twice is one file). Failures show
+ * apart (see `openFailures`). Empty when there are no steps.
  */
 export function activitySummary(steps: readonly StepInfo[]): string {
 	const kinds = new Map<string, { words: ToolWords; keys: Set<string>; calls: number }>();
-	let failed = 0;
 	for (const step of steps) {
-		if (step.status === "error") failed++;
 		const key = step.name || "";
 		let kind = kinds.get(key);
 		if (!kind) {
@@ -149,8 +147,19 @@ export function activitySummary(steps: readonly StepInfo[]): string {
 	const parts = [...kinds.values()].map(({ words, keys, calls }) =>
 		words.unit ? `${words.done} ${plural(keys.size || calls, words.unit)}` : words.done,
 	);
-	if (failed) parts.push(`${failed} failed`);
 	return parts.join(" · ");
+}
+
+/**
+ * The failed steps of a group that still stand: a later call of the same tool on the same argument (a retry)
+ * supersedes an earlier failure.
+ */
+export function openFailures<T extends StepInfo>(steps: readonly T[]): T[] {
+	return steps.filter((step, i) => {
+		if (step.status !== "error") return false;
+		const arg = stepArg(step.name, step.args);
+		return !steps.slice(i + 1).some((later) => later.name === step.name && stepArg(later.name, later.args) === arg);
+	});
 }
 
 /** "<0.1 s", "0.4 s", "12 s", "1 m 05 s"; the panel's durations. */
@@ -166,6 +175,14 @@ export function formatDuration(ms: number): string {
 /** Whole seconds for a live counter ("3 s"), so it doesn't flicker through tenths. */
 export const formatElapsed = (ms: number) => `${Math.floor(Math.max(0, ms) / 1000)} s`;
 
+/** A run clock: "0:42", "4:12", "1:02:03". */
+export function formatClock(ms: number): string {
+	const total = Math.floor(Math.max(0, ms) / 1000);
+	const s = String(total % 60).padStart(2, "0");
+	const m = Math.floor(total / 60);
+	return m < 60 ? `${m}:${s}` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${s}`;
+}
+
 /**
  * "Thinking…" while streaming, "Thought for 12 s" once done. Without a duration (restored from a transcript, which
  * keeps no timing) the length of the thought stands in: "Thought · 84 words".
@@ -178,20 +195,21 @@ export function thinkingLabel(live: boolean, ms?: number, text = ""): string {
 }
 
 /**
- * A one-line preview of streaming text: the last sentence of its last non-empty line (with the one before while the
- * newest is still short), whitespace-collapsed and cut to `max` characters; the panel fades its right edge.
+ * A preview of streaming (or finished) text: its latest finished sentence, whitespace-collapsed. While the newest
+ * sentence is still being written the one before shows; a long sentence (or an unfinished first one) is cut at a word
+ * boundary with "…", never mid-word.
  */
-export function lastLine(text: string, max = 160): string {
-	const lines = text.split("\n");
-	for (let i = lines.length - 1; i >= 0; i--) {
-		const line = lines[i].replace(/\s+/g, " ").trim();
-		if (!line) continue;
-		const sentences = line.split(/(?<=[.!?])\s+/);
-		let preview = sentences[sentences.length - 1];
-		if (preview.length < 24 && sentences.length > 1) preview = `${sentences[sentences.length - 2]} ${preview}`;
-		return preview.slice(0, max);
-	}
-	return "";
+export function latestSentence(text: string, max = 220): string {
+	const flat = text.replace(/\s+/g, " ").trim();
+	if (!flat) return "";
+	const sentences = flat.split(/(?<=[.!?:])\s+/);
+	let pick = sentences[sentences.length - 1];
+	const finished = /[.!?:)"'`*]$/.test(pick);
+	if (!finished && sentences.length > 1) pick = sentences[sentences.length - 2];
+	else if (!finished && pick.includes(" ")) pick = `${pick.slice(0, pick.lastIndexOf(" "))}…`;
+	if (pick.length <= max) return pick;
+	const cut = pick.slice(0, max);
+	return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max / 2))}…`;
 }
 
 /** Files a run's code tools changed (successful writes, edits and deletes), in first-change order. */

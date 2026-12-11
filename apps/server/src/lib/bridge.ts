@@ -1,7 +1,7 @@
 /**
- * The bridge between the agents and the studio tab(s): the built-in agent's design tool calls go to the tab that sent
- * the latest prompt over its WebSocket, an outside agent's (MCP) to a tab it picks; each call resolves when that tab
- * answers. Transcript events go to every tab.
+ * The bridge between the agents and the studio tab(s): a design tool call goes to a tab that has the agent's project
+ * open (the hub picks it for the built-in agent, an outside agent's MCP session picks its own) over its WebSocket; each
+ * call resolves when that tab answers.
  */
 import type { ServerMessage, ToolOutput } from "@design-studio/protocol";
 import type { ServerWebSocket } from "bun";
@@ -19,8 +19,6 @@ interface PendingCall {
 const TOOL_TIMEOUT_MS = 120_000;
 const clients = new Set<Client>();
 const pending = new Map<string, PendingCall>();
-/** The tab design tools run in: the one that sent the latest prompt (else the newest connection). */
-let active: Client | null = null;
 
 export function broadcast(msg: ServerMessage) {
 	const s = JSON.stringify(msg);
@@ -29,17 +27,10 @@ export function broadcast(msg: ServerMessage) {
 
 export function addClient(client: Client) {
 	clients.add(client);
-	active ??= client;
-}
-
-/** The tab that sends a prompt owns the agent's edits for that run. */
-export function setActiveClient(client: Client) {
-	active = client;
 }
 
 export function removeClient(client: Client) {
 	clients.delete(client);
-	if (active === client) active = [...clients].at(-1) ?? null;
 	for (const [id, call] of pending) {
 		if (call.client !== client) continue;
 		pending.delete(id);
@@ -51,12 +42,6 @@ export function removeClient(client: Client) {
 /** The newest connected tab, or null when no studio tab is open. */
 export function newestClient(): Client | null {
 	return [...clients].at(-1) ?? null;
-}
-
-/** Runs a design tool in the active studio tab (the built-in agent's) and resolves with its result. */
-export function callStudio(name: string, args: unknown, signal?: AbortSignal): Promise<ToolOutput> {
-	if (!active) throw new Error("The Design Studio isn't open. Ask the user to open the studio in the browser and keep that tab open.");
-	return callClient(active, name, args, signal);
 }
 
 /** Runs a design tool in this studio tab and resolves with its result. */

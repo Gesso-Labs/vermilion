@@ -6,8 +6,22 @@ import { projectHref, thumbnailUrl } from "@/lib/api";
 import { timeAgo } from "@/lib/time";
 import { MoreIcon } from "../ui/icons";
 import { MenuButton, type MenuEntry } from "./Menu";
-import { AppPreview, WebsitePreview } from "./visuals/FormatPreview";
-import { errorMessage, useWorkspace } from "./WorkspaceContext";
+import { errorMessage, projectKey, useWorkspace } from "./WorkspaceContext";
+
+/** "Building…" on a project the agent is working in: a spinner and the word, over the thumbnail or after a name. */
+export function BuildingBadge({ compact = false }: { compact?: boolean }) {
+	return (
+		<span className="ws-building" data-compact={compact ? "" : undefined} data-testid="project-building">
+			<span className="ws-building-spinner" aria-hidden="true" />
+			Building…
+		</span>
+	);
+}
+
+/** Whether the agent is building in this project now (from the server's status). */
+export function useBuilding(project: Project): boolean {
+	return useWorkspace().building.has(projectKey(project));
+}
 
 /** The neutral well with the project's thumbnail (or its artboard outline) at its true aspect ratio. */
 export function ProjectThumb({ project, compact = false }: { project: Project; compact?: boolean }) {
@@ -32,12 +46,11 @@ export function ProjectThumb({ project, compact = false }: { project: Project; c
 				onError={() => setFailed(src)}
 			/>
 		);
-	} else if (project.type === "website") {
-		content = <WebsitePreview template="blank" />;
-	} else if (project.type === "app") {
-		content = <AppPreview template="dashboard" />;
-	} else {
+	} else if (project.type === "canvas") {
 		content = <span className="ws-thumb-shape" style={fit} />;
+	} else {
+		// No picture of the site yet (the server renders one once its dev server runs): say so instead of faking a page.
+		content = compact ? <span className="ws-thumb-shape" style={fit} /> : <span className="ws-thumb-empty">No preview yet</span>;
 	}
 	return (
 		<span className="ws-thumb" data-compact={compact ? "" : undefined} aria-hidden="true">
@@ -69,19 +82,27 @@ const sizeLabel = (project: Project) => (project.size ? `${project.size.width} �
 
 export function ProjectCard({ project }: { project: Project }) {
 	const entries = useProjectMenu(project);
+	const building = useBuilding(project);
 	return (
-		<article className="ws-card" data-testid="project-card" data-project={project.id} data-type={project.type}>
+		<article
+			className="ws-card"
+			data-testid="project-card"
+			data-project={project.id}
+			data-type={project.type}
+			data-building={building ? "" : undefined}
+		>
 			<a className="ws-card-link" href={projectHref(project)}>
 				<span className="ws-card-well">
 					<ProjectThumb project={project} />
 					<span className="ws-type-tag">{TYPE_LABEL[project.type]}</span>
+					{building && <BuildingBadge />}
 				</span>
 				<span className="ws-card-meta">
 					<span className="ws-card-name vm-ellipsis">{project.name}</span>
 					<span className="ws-card-detail">
 						<span className="ws-card-size">{sizeLabel(project)}</span>
 						<span aria-hidden="true">·</span>
-						<span className="vm-ellipsis">Edited {timeAgo(project.updatedAt)}</span>
+						<span className="vm-ellipsis">{building ? "The agent is working on it" : `Edited ${timeAgo(project.updatedAt)}`}</span>
 					</span>
 				</span>
 			</a>
@@ -94,14 +115,18 @@ export function ProjectCard({ project }: { project: Project }) {
 
 export function ProjectRow({ project }: { project: Project }) {
 	const entries = useProjectMenu(project);
+	const building = useBuilding(project);
 	return (
 		<li className="ws-row" data-testid="project-row" data-project={project.id} data-type={project.type}>
 			<a className="ws-row-link" href={projectHref(project)}>
 				<ProjectThumb project={project} compact />
-				<span className="ws-row-name vm-ellipsis">{project.name}</span>
+				<span className="ws-row-name">
+					<span className="vm-ellipsis">{project.name}</span>
+					{building && <BuildingBadge compact />}
+				</span>
 				<span className="ws-row-type">{TYPE_LABEL[project.type]}</span>
 				<span className="ws-row-size">{sizeLabel(project)}</span>
-				<span className="ws-row-time">{timeAgo(project.updatedAt)}</span>
+				<span className="ws-row-time">{building ? "Now" : timeAgo(project.updatedAt)}</span>
 			</a>
 			<MenuButton label={`Actions for ${project.name}`} className="ws-card-more" align="end" entries={entries}>
 				<MoreIcon size={16} />

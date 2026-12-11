@@ -1,12 +1,36 @@
 /** An omp agent session behind the adapter-neutral `AgentSession` interface. */
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
 import type { AgentEvent, AgentSession, AgentSessionState, SessionOptions } from "@design-studio/agent-core";
-import { compactArgs } from "@design-studio/agent-core";
-import type { OmpModelRegistry, OmpSdk, SessionEvent } from "./sdk.ts";
+import { compactArgs, DRAFT_INTERVAL_MS, draftLines } from "@design-studio/agent-core";
+import type { OmpMessage, OmpModelRegistry, OmpSdk, SessionEvent } from "./sdk.ts";
 import { toOmpTool } from "./tools.ts";
 import { buildTranscript, summarizeResult } from "./transcript.ts";
 
 /** omp's built-in tools the design agent keeps (planning and research). */
 const BUILTIN_TOOLS = ["web_search", "todo"];
+
+/** The file in a chat folder naming the conversation's current omp session file (new chats start new files). */
+const POINTER = "current";
+
+/** The session file of the conversation kept in `chatDir`: the one `current` names, else a new one it then names. */
+export async function currentSessionFile(chatDir: string): Promise<string> {
+	await mkdir(chatDir, { recursive: true });
+	const pointer = Bun.file(path.join(chatDir, POINTER));
+	const name = (await pointer.exists()) ? (await pointer.text()).trim() : "";
+	if (name && path.basename(name) === name) return path.join(chatDir, name);
+	const fresh = `${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`;
+	await Bun.write(pointer, fresh);
+	return path.join(chatDir, fresh);
+}
+
+/** The tool call a streaming `toolcall_start`/`toolcall_delta` event is about, with its arguments so far. */
+function draftOf(a: NonNullable<SessionEvent["assistantMessageEvent"]>) {
+	if (a.type !== "toolcall_start" && a.type !== "toolcall_delta") return undefined;
+	const block = a.contentIndex === undefined ? undefined : a.partial?.content?.[a.contentIndex];
+	if (block?.type !== "toolCall" || !block.id || !block.name) return undefined;
+	return { id: block.id, name: block.name, args: block.arguments };
+}
 
 export async function createOmpSession(
 	sdk: OmpSdk,
@@ -18,11 +42,19 @@ export async function createOmpSession(
 	const imageGenTool = options.imageGen ? sdk.imageGenTool : undefined;
 	const toolNames = [...designTools.map((t) => t.name), ...BUILTIN_TOOLS, ...(imageGenTool ? [imageGenTool.name] : [])];
 
+	// With a chat folder the conversation lives in a session file there, so it survives restarts with its model context.
+	const sessionManager = options.chatDir
+		? await sdk.SessionManager.open(await currentSessionFile(options.chatDir), options.chatDir, undefined, {
+				initialCwd: options.workDir,
+				// The user's own terminal `omp --continue` must not resume a studio conversation.
+				suppressBreadcrumb: true,
+			})
+		: sdk.SessionManager.inMemory();
 	const { session, modelFallbackMessage } = await sdk.createAgentSession({
 		cwd: options.workDir,
 		authStorage,
 		modelRegistry,
-		sessionManager: sdk.SessionManager.inMemory(),
+		sessionManager,
 		customSystemPrompt: options.systemPrompt,
 		customTools: [...designTools, ...(imageGenTool ? [imageGenTool] : [])],
 		toolNames,
@@ -38,6 +70,10 @@ export async function createOmpSession(
 	if (modelFallbackMessage) console.warn(`omp: ${modelFallbackMessage}`);
 
 	let running = false;
+	/** The assistant message being streamed (not in `session.messages` until it ends). */
+	let streaming: OmpMessage | null = null;
+	/** When each streaming tool call was last forwarded as a draft. */
+	const drafted = new Map<string, number>();
 	const listeners = new Set<(event: AgentEvent) => void>();
 	const emit = (event: AgentEvent) => {
 		for (const listener of listeners) listener(event);
@@ -50,6 +86,7 @@ export async function createOmpSession(
 				return { type: "run_start" };
 			case "agent_end": {
 				running = false;
+				drafted.clear();
 				let cost = 0;
 				let tokens = 0;
 				for (const m of ev.messages ?? []) {
@@ -61,7 +98,17 @@ export async function createOmpSession(
 			}
 			case "message_update": {
 				const a = ev.assistantMessageEvent;
-				if (a?.delta === undefined) return undefined;
+				if (!a) return undefined;
+				const draft = draftOf(a);
+				if (draft) {
+					// Forwarded at once when it starts, then at most every DRAFT_INTERVAL_MS while its arguments grow.
+					const last = drafted.get(draft.id);
+					const now = Date.now();
+					if (last !== undefined && now - last < DRAFT_INTERVAL_MS) return undefined;
+					drafted.set(draft.id, now);
+					return { type: "tool_draft", ...draft, args: compactArgs(draft.args), lines: draftLines(draft.args) };
+				}
+				if (a.delta === undefined) return undefined;
 				if (a.type === "text_delta") return { type: "text_delta", delta: a.delta };
 				if (a.type === "thinking_delta") return { type: "thinking_delta", delta: a.delta };
 				return undefined;
@@ -91,6 +138,8 @@ export async function createOmpSession(
 	}
 
 	session.subscribe((ev) => {
+		if ((ev.type === "message_start" || ev.type === "message_update") && ev.message?.role === "assistant") streaming = ev.message;
+		else if (ev.type === "message_end" || ev.type === "agent_end") streaming = null;
 		const mapped = toAgentEvent(ev);
 		if (!mapped) return;
 		for (const event of Array.isArray(mapped) ? mapped : [mapped]) emit(event);
@@ -117,7 +166,8 @@ export async function createOmpSession(
 				tools: toolNames,
 			};
 		},
-		transcript: () => buildTranscript(session.messages),
+		// Mid-run the chat ends with what streams right now, so a tab that opens then shows it.
+		transcript: () => buildTranscript(streaming ? [...session.messages, streaming] : session.messages),
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
@@ -136,6 +186,8 @@ export async function createOmpSession(
 			await session.abort();
 			await session.newSession();
 			running = false;
+			// The next start resumes the new conversation, not the old one.
+			if (options.chatDir && session.sessionFile) await Bun.write(path.join(options.chatDir, POINTER), path.basename(session.sessionFile));
 		},
 		async setModel(provider, id) {
 			const model = modelRegistry.find(provider, id);

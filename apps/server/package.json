@@ -14,6 +14,7 @@
 		"@design-studio/agent-core": "workspace:*",
 		"@design-studio/agent-omp": "workspace:*",
 		"@design-studio/code-projects": "workspace:*",
+		"@design-studio/deploy": "workspace:*",
 		"@design-studio/design-tools": "workspace:*",
 		"@design-studio/document": "workspace:*",
 		"@design-studio/protocol": "workspace:*",

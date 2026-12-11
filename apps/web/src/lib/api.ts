@@ -13,7 +13,10 @@ import {
 	Project,
 	ProjectFile,
 	ProjectList,
+	PublishConnection,
+	PublishStatus,
 	RecentList,
+	RendererStatus,
 	type SaveDocument,
 	ScreenFlow,
 	ServerStatus,
@@ -254,6 +257,39 @@ export function uploadMedia(
 export const rawFileUrl = (ws: string, p: string, path: string) =>
 	`${serverUrl()}/api${projectPath(ws, p)}/raw?path=${encodeURIComponent(path)}`;
 
+// ---------- Publishing (Vercel) ----------
+/** Whether a Vercel token is saved on the local server (the token itself never comes back). */
+export const getPublishConnection = () => request("GET", "/publish/vercel", PublishConnection);
+/** Checks the token with Vercel and saves it on the local server; fails with Vercel's reason. */
+export const connectPublish = (token: string, teamId?: string) =>
+	request("PUT", "/publish/vercel", PublishConnection, { json: teamId ? { token, teamId } : { token } });
+export const disconnectPublish = () => request("DELETE", "/publish/vercel", PublishConnection);
+export const getPublishStatus = (ws: string, p: string) => request("GET", `${projectPath(ws, p)}/publish`, PublishStatus);
+/** Starts publishing the project in the background; follow it with `getPublishStatus`. */
+export const startPublish = (ws: string, p: string) => request("POST", `${projectPath(ws, p)}/publish`, PublishStatus);
+export const cancelPublish = (ws: string, p: string) => request("DELETE", `${projectPath(ws, p)}/publish`, PublishStatus);
+
+// ---------- Skill library ----------
+/** A skill of the library (kits/web-motion) as `GET /api/library` lists it. */
+export const LibrarySkill = z.object({
+	id: z.string(),
+	title: z.string(),
+	summary: z.string(),
+	category: z.string(),
+	packages: z.array(z.string()),
+	devPackages: z.array(z.string()),
+	tags: z.array(z.string()),
+	/** The ready prompt "Add to site" puts in the agent's composer. */
+	prompt: z.string(),
+	/** Reference files; empty for art-direction guides. */
+	files: z.array(z.string()),
+});
+export type LibrarySkill = z.infer<typeof LibrarySkill>;
+/** Every skill of the library, in category order. */
+export const listLibrary = () => request("GET", "/library", z.object({ skills: z.array(LibrarySkill) })).then((r) => r.skills);
+
 // ---------- Recent & status ----------
 export const listRecent = () => request("GET", "/recent", RecentList).then((r) => r.recent);
 export const getStatus = () => request("GET", "/status", ServerStatus);
+/** Starts downloading the preview browser (the server renders screenshots and thumbnails with it); answers at once. */
+export const installRenderer = () => request("POST", "/renderer/install", RendererStatus);
