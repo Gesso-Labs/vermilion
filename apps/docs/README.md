@@ -4,7 +4,7 @@
 
 ## Purpose
 
-The public documentation site: getting started, using the studio, choosing and configuring an agent, kits, the project file format, and a gallery of designs made with the agent.
+The public documentation site: getting started, using Vermilion, choosing and configuring an agent, kits, the project file format, and a gallery of designs made with the agent.
 
 ## Intended design
 

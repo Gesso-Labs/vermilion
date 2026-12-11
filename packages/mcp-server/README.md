@@ -1,8 +1,8 @@
 # vermilion-mcp
 
-**Design it. Build it. One open-source studio, with the AI agent you already use.**
+**Design it. Build it. Open source, with the AI agent you already use.**
 
-[Vermilion](https://github.com/Gesso-Labs/vermilion) is an open-source studio where you and your AI agent design and build together: social posts, ads, slides and brand graphics on a canvas, and websites and web apps as real Next.js projects. This package connects the coding agent you already use (Claude Code, Cursor, Codex or any other [Model Context Protocol](https://modelcontextprotocol.io) client) to it, so the agent designs and builds in Vermilion with the same tools as its built-in agents while you watch it work live in the studio. It works with a Claude subscription too: Claude Code brings the model, Vermilion brings the tools.
+[Vermilion](https://github.com/Gesso-Labs/vermilion) is an open-source app where you and your AI agent design and build together: social posts, ads, slides and brand graphics on a canvas, and websites and web apps as real Next.js projects. This package connects the coding agent you already use (Claude Code, Cursor, Codex or any other [Model Context Protocol](https://modelcontextprotocol.io) client) to it, so the agent designs and builds in Vermilion with the same tools as its built-in agents while you watch it work live in Vermilion. It works with a Claude subscription too: Claude Code brings the model, Vermilion brings the tools.
 
 `vermilion-mcp` is a small stdio MCP server that forwards to the Vermilion server running on your computer (`http://localhost:4317/mcp`).
 
@@ -72,18 +72,18 @@ Set them in your client's MCP config, for example `claude mcp add vermilion -e V
 
 ## Tools
 
-- **Projects**: `vermilion_list_projects`, `vermilion_create_project` and `vermilion_open_project`. Each session works on one project at a time, and opening it returns its studio URL (`http://localhost:3001/p/<workspace>/<project>`); several sessions can work at once, each on its own project.
+- **Projects**: `vermilion_list_projects`, `vermilion_create_project` and `vermilion_open_project`. Each session works on one project at a time, and opening it returns its Vermilion URL (`http://localhost:3001/p/<workspace>/<project>`); several sessions can work at once, each on its own project.
 - **Guide**: `vermilion_guide` (a tool and a prompt) returns the built-in agent's guide for the open project's type.
-- **Canvas designs**: `design_*` tools and `find_product_images`. They run in the studio tab that has the project open; renders come back as images.
-- **Websites and web apps**: `code_*` and `site_*` tools. They run in the Vermilion server: files they write show up in the studio, the preview updates live, and screenshots come back as images.
+- **Canvas designs**: `design_*` tools and `find_product_images`. They run in the Vermilion tab that has the project open; renders come back as images.
+- **Websites and web apps**: `code_*` and `site_*` tools. They run in the Vermilion server: files they write show up in Vermilion, the preview updates live, and screenshots come back as images.
 
-The studio shows the agent's work as its own turn in the agent panel ("Claude Code is working").
+Vermilion shows the agent's work as its own turn in the agent panel ("Claude Code is working").
 
 ## How it works
 
 The server forwards every MCP message to Vermilion unchanged, so Vermilion sees your client's own name and your client sees Vermilion's tools, prompts and instructions. When Vermilion restarts, it opens a new session for you without your agent noticing.
 
-Vermilion listens on 127.0.0.1 only, and rejects browser requests from origins other than the studio, so other websites can't reach the tools. The tools reach your Vermilion projects only: no shell, and files only inside the open code project.
+Vermilion listens on 127.0.0.1 only, and rejects browser requests from origins other than Vermilion's own, so other websites can't reach the tools. The tools reach your Vermilion projects only: no shell, and files only inside the open code project.
 
 ## Development
 

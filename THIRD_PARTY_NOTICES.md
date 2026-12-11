@@ -2,7 +2,7 @@
 
 ## Lucide icons
 
-The studio's interface icons (`packages/editor-engine/src/engine/core.ts`, `S.ICONS`) are SVG path data copied from [Lucide](https://lucide.dev) (lucide-static 1.81.0).
+Vermilion's interface icons (`packages/editor-engine/src/engine/core.ts`, `S.ICONS`) are SVG path data copied from [Lucide](https://lucide.dev) (lucide-static 1.81.0).
 
 ```
 ISC License
