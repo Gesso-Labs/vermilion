@@ -76,4 +76,38 @@ export const SHOWCASE: readonly ShowcaseEntry[] = [
 			"A next-level landing page for my product: show the real product above the fold, a short headline, proof next to claims, monochrome with one accent colour.",
 		source: sourceOf("vermilion-landing"),
 	},
+	{
+		id: "hiven",
+		title: "HIVEN",
+		kind: "Website",
+		description: "A raw-honey brand where one jar stays on screen while four scenes change around it.",
+		video: "/showcase/hiven.mp4",
+		poster: "/showcase/hiven-poster.jpg",
+		width: 1440,
+		height: 900,
+		ask: {
+			label: "Brief",
+			text: "A full-screen product story for HIVEN, a raw-honey brand: one honey jar stays on screen through four scenes (a misty lake, a ring of ingredients, a hand presenting it beside three benefits, a dark kitchen), and each wheel flick plays one calm, timed transition.",
+		},
+		prompt:
+			"A full-screen product story for my brand: the product stays on screen while four scenes change around it (a calm hero, a ring of ingredients, a hand presenting it beside three benefits, a final dark scene), and each wheel flick plays one smooth, timed transition.",
+		source: sourceOf("hiven"),
+	},
+	{
+		id: "gelato-lab",
+		title: "Gelato Lab",
+		kind: "Website",
+		description: "An artisan gelato hero where a marble ring of bowls turns and the whole page changes flavour.",
+		video: "/showcase/gelato-lab.mp4",
+		poster: "/showcase/gelato-lab-poster.jpg",
+		width: 1440,
+		height: 900,
+		ask: {
+			label: "Brief",
+			text: "A full-screen hero for Gelato Lab, an artisan gelato brand: a marble lazy-susan carries five bowls and turns one step every 1.9 s, swinging the next flavour into the centre while the background, title and flavour name change with it.",
+		},
+		prompt:
+			"A full-screen hero for an artisan gelato shop: a marble ring of five bowls seen from above turns one step every couple of seconds, swinging the next flavour into the centre while the background colour, title and flavour name change with it.",
+		source: sourceOf("gelato-lab"),
+	},
 ];
