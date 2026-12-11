@@ -94,7 +94,7 @@ On first launch Vermilion sets you up in five steps: pick your agent, its model 
 
 ### Websites
 
-Each site below was built by Vermilion's agent in a website project: it wrote the Next.js code, saved the images into the site, installed what it needed, screenshotted its work at several widths and refined it. Click a clip for the full video; the complete, runnable source of each site is in [`examples/websites`](examples/websites).
+Each site below was built by Vermilion's agent in a website project: it wrote the Next.js code, brought in the images, installed what it needed, screenshotted its work at several widths and refined it. Click a clip for the full video; the complete, runnable source of each site is in [`examples/websites`](examples/websites).
 
 **MONS**: a one-screen techwear product hero recreated from a [detailed brief](examples/websites/mons/BRIEF.md). Moving the cursor paints a WebGL "unmask" trail that reveals the face under the visor, edged in cherry red; everything else drifts away from the cursor; it opens with a pixel loader and a slice-glitch wipe, and kit pieces open spec cards.
 
@@ -107,9 +107,14 @@ Each site below was built by Vermilion's agent in a website project: it wrote th
 | [![Blendy](docs/showcase/blendy.gif)](apps/web/public/showcase/blendy.mp4) | [![Vermilion landing](docs/showcase/vermilion-landing.gif)](apps/web/public/showcase/vermilion-landing.mp4) |
 | [Source](examples/websites/blendy-smoothies)                               | [Source](examples/websites/vermilion-landing)                                                               |
 
-### Ads on the canvas
+| HIVEN: raw honey, one jar through four scenes                                 | Gelato Lab: artisan gelato with a rotating bowl ring                                    |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [![HIVEN](docs/showcase/hiven.gif)](apps/web/public/showcase/hiven.mp4)       | [![Gelato Lab](docs/showcase/gelato-lab.gif)](apps/web/public/showcase/gelato-lab.mp4)  |
+| [Source](examples/websites/hiven) · [Brief](examples/websites/hiven/BRIEF.md) | [Source](examples/websites/gelato-lab) · [Brief](examples/websites/gelato-lab/BRIEF.md) |
 
-Each design below was generated from a single prompt. The agent found the real product photo on the web (`web_search` → `find_product_images` → `design_add_image`), built the ad on the canvas, rendered it, critiqued it and refined it on its own. The editable project files are in [`examples/designs`](examples/designs) (open them with **File › Open project**).
+### Designs on the canvas
+
+Each design below was generated from a single prompt. The agent found the real product photos on the web (`web_search` → `find_product_images` → `design_add_image`), built the design on the canvas, rendered it, critiqued it and refined it on its own. The editable project files are in [`examples/designs`](examples/designs) (open them with **File › Open project**).
 
 | Nike React Gato (1080×1350 feed)                               | adidas Samba OG (1080×1080 feed)                               |
 | -------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -123,9 +128,9 @@ Each design below was generated from a single prompt. The agent found the real p
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | ![Salomon XT-6 topographic poster](docs/screenshots/05-salomon-xt6.png) | ![Air Jordan 1 museum exhibit Story](docs/screenshots/06-air-jordan-1-exhibit.png) |
 
-| Arc'teryx "The Whole Kit" bundle (1080×1350 feed)                             |
-| ----------------------------------------------------------------------------- |
-| ![Arc'teryx complete-the-kit bundle ad](docs/screenshots/07-arcteryx-kit.png) |
+| Arc'teryx "The Whole Kit" bundle (1080×1350 feed)                             | "I tested 10 indoor shoes" (1280×720 YouTube thumbnail)                               |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| ![Arc'teryx complete-the-kit bundle ad](docs/screenshots/07-arcteryx-kit.png) | ![Futsal shoe test YouTube thumbnail](docs/screenshots/08-futsal-shoes-thumbnail.png) |
 
 <details>
 <summary>Prompts</summary>
