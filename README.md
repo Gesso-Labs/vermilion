@@ -13,20 +13,22 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-Vermilion is an open-source studio where you and your AI agent design and build together: social posts and ads, slides, print and brand graphics on the canvas, and websites and web apps as real Next.js projects. Everything you make is real code you own. Shape designs on the canvas, edit the code directly, or ask the agent, which designs, looks at its own result and refines it.
+Vermilion is an open-source studio where you and your AI agent build websites and web apps together, as real Next.js projects. Everything you make is real code you own. Edit the code directly, or ask the agent, which builds, looks at its own result in a real browser and refines it.
 
 Bring the agent you already use: [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi), Claude Agent with your own API key, or Claude Code, Cursor and Codex over MCP (`npx vermilion-mcp`). See the [roadmap](docs/ROADMAP.md).
 
-![Vermilion](docs/screenshots/studio.png)
+![Vermilion](docs/screenshots/website/00-hero.png)
 
 ## Workspaces
 
 Your work lives in workspaces: folders on your computer (`~/Vermilion` by default), one folder per project. Home shows what you worked on recently, All projects lets you search, rename, duplicate and delete, and **Ctrl+K** jumps to any project or action.
 
+<!-- Hidden for now (canvas screenshots).
 |                                                             |                                                                       |
 | ----------------------------------------------------------- | --------------------------------------------------------------------- |
 | ![Home](docs/screenshots/workspace/01-home.png)             | ![All projects](docs/screenshots/workspace/02-projects.png)           |
 | ![New design](docs/screenshots/workspace/03-new-design.png) | ![Command palette](docs/screenshots/workspace/04-command-palette.png) |
+-->
 
 ## Websites
 
@@ -74,12 +76,13 @@ claude mcp add vermilion -- npx -y vermilion-mcp
 
 With Vermilion running, Claude Code can also connect straight to it: `claude mcp add --transport http vermilion http://localhost:4317/mcp`. Agents that set servers up themselves (such as Cline) can follow [llms-install.md](llms-install.md).
 
-The agent gets the same tools as the built-in agents (create and open projects, design on the canvas, build websites and apps, screenshot and check its work), and you watch it work live in the studio: its own turn in the agent panel, files lighting up in the tree, the preview updating. **Agent settings → Use Vermilion from your coding agent** has the setup for Claude Code, Cursor, Codex and any stdio client; see [`packages/mcp-server`](packages/mcp-server) for details.
+The agent gets the same tools as the built-in agents (create and open projects, build websites and apps, screenshot and check its work), and you watch it work live in the studio: its own turn in the agent panel, files lighting up in the tree, the preview updating. **Agent settings → Use Vermilion from your coding agent** has the setup for Claude Code, Cursor, Codex and any stdio client; see [`packages/mcp-server`](packages/mcp-server) for details.
 
 |                                                                                      |                                                               |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
 | ![Claude Code working in a website](docs/screenshots/mcp/01-claude-code-working.png) | ![Setup in Agent settings](docs/screenshots/mcp/02-setup.png) |
 
+<!-- Hidden for now (canvas onboarding).
 ## First run
 
 On first launch Vermilion sets you up in five steps: pick your agent, its model and effort, what you're making, your brand, then describe your first design. The preview on the right follows every choice.
@@ -89,6 +92,7 @@ On first launch Vermilion sets you up in five steps: pick your agent, its model 
 | ![Welcome](docs/screenshots/onboarding/01-welcome.png)        | ![Choose your agent](docs/screenshots/onboarding/02-agent.png)     |
 | ![Model and effort](docs/screenshots/onboarding/03-model.png) | ![What are you making?](docs/screenshots/onboarding/04-format.png) |
 | ![Your brand](docs/screenshots/onboarding/05-brand.png)       | ![Your first design](docs/screenshots/onboarding/06-prompt.png)    |
+-->
 
 ## Made with the agent
 
@@ -112,6 +116,7 @@ Each site below was built by Vermilion's agent in a website project: it wrote th
 | [![HIVEN](docs/showcase/hiven.gif)](apps/web/public/showcase/hiven.mp4)       | [![Gelato Lab](docs/showcase/gelato-lab.gif)](apps/web/public/showcase/gelato-lab.mp4)  |
 | [Source](examples/websites/hiven) · [Brief](examples/websites/hiven/BRIEF.md) | [Source](examples/websites/gelato-lab) · [Brief](examples/websites/gelato-lab/BRIEF.md) |
 
+<!-- Hidden for now (canvas designs).
 ### Designs on the canvas
 
 Each design below was generated from a single prompt. The agent found the real product photos on the web (`web_search` → `find_product_images` → `design_add_image`), built the design on the canvas, rendered it, critiqued it and refined it on its own. The editable project files are in [`examples/designs`](examples/designs) (open them with **File › Open project**).
@@ -166,17 +171,20 @@ Each design below was generated from a single prompt. The agent found the real p
 </details>
 
 > Product photos and brand names belong to their owners and are used here only to demonstrate the tool. Use licensed images for real ads.
+-->
 
 ## Features
 
+<!-- Hidden for now (canvas features).
 - **Canvas**: rectangles, ellipses, lines, text, vector shapes, images and free-form code blocks. Move, resize, rotate, snap, group, align, distribute, flip, zoom and pan.
 - **Layers panel**: tree with groups, rename, hide, lock, drag to reorder or re-parent.
 - **Properties panel**: layout, opacity, blend modes, solid and gradient fills, strokes, corner radius, shadows, blur, color adjustments, typography with 16 Google Fonts.
 - **Code panel**: the code of the selected layer or the whole artboard. Edits apply to the canvas live.
 - **Design agent**: reads the design, builds and edits layers, renders the result to look at it, runs a quality check (contrast, overlaps, clipping, alignment, tiny text) and refines. Supports reference images, the current selection, model and thinking-level selection, steering mid-run and reverting a run.
+-->
 - **Bring your own agent**: omp or Claude Agent (your own Anthropic API key), switchable any time from the status badge in the top bar.
 - **Onboarding and brand kit**: a first-run setup, and a brand kit (name, colours, fonts, logo) the agent receives with every prompt.
-- **Workspaces and projects**: projects saved as folders on your computer with thumbnails, Home with recent projects, All projects with search, and a Ctrl+K command palette. Save/open `.studio.json` files and export PNG, JPG, SVG or a standalone web page.
+- **Workspaces and projects**: projects saved as folders on your computer with thumbnails, Home with recent projects, All projects with search, and a Ctrl+K command palette.
 
 ## Getting started
 
