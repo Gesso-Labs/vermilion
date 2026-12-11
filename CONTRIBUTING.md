@@ -1,6 +1,6 @@
 # Contributing to Vermilion
 
-Thanks for helping! Vermilion is an open-source studio to design and build with the AI agent you already use. Bug fixes, new features, agent adapters, kits, exporters, docs and design examples are all welcome.
+Thanks for helping! Vermilion is open source: design and build with the AI agent you already use. Bug fixes, new features, agent adapters, kits, exporters, docs and design examples are all welcome.
 
 ## How contributions flow
 
@@ -14,8 +14,8 @@ Thanks for helping! Vermilion is an open-source studio to design and build with 
 2. **Branch from `dev`**, named after the change: `feat/stroke-dash-controls`, `fix/text-wrap-on-resize`, `docs/kit-guide`.
 
    ```bash
-   git clone https://github.com/<you>/studio.git
-   cd studio
+   git clone https://github.com/<you>/vermilion.git
+   cd vermilion
    git remote add upstream https://github.com/Gesso-Labs/vermilion.git
    git fetch upstream
    git switch -c feat/my-change upstream/dev
@@ -32,20 +32,20 @@ Thanks for helping! Vermilion is an open-source studio to design and build with 
 Requirements:
 
 - [Bun](https://bun.sh) 1.4 or newer
-- For the agent: [omp](https://github.com/can1357/oh-my-pi) installed globally (`bun install -g @oh-my-pi/pi-coding-agent`) and logged in to at least one model provider. The studio itself works without it.
+- For the agent: [omp](https://github.com/can1357/oh-my-pi) installed globally (`bun install -g @oh-my-pi/pi-coding-agent`) and logged in to at least one model provider. Vermilion itself works without it.
 
 ```bash
 bun install
-bun run dev        # studio on http://localhost:3000, local server on http://localhost:4317 (agent: /ws)
+bun run dev        # Vermilion on http://localhost:3000, local server on http://localhost:4317 (agent: /ws)
 ```
 
 ## Repository layout
 
 ```
-apps/web               Next.js studio app
+apps/web               Next.js app       
 apps/server            Local server: projects on disk (HTTP API) and the bridge to the selected agent adapter
 packages/editor-engine Browser editor engine (canvas, panels, file I/O, in-browser agent tools)
-packages/protocol      Versioned studio ↔ server message schemas
+packages/protocol      Versioned app ↔ server message schemas
 packages/document      Project file format, versioning and migrations
 packages/workspace     Workspaces and projects on disk: HTTP API contract and the server's folder store
 packages/design-tools  Design tools + system prompt shared by every agent
@@ -71,7 +71,7 @@ Run the same checks as CI:
 bun run typecheck   # every workspace
 bun run lint        # Biome lint + format check (bun run format fixes formatting)
 bun test            # unit tests
-bun run build       # production build of the studio
+bun run build       # production build of Vermilion
 bun run test:e2e    # browser tests (first time: cd tests/e2e && bunx playwright install chromium)
 ```
 

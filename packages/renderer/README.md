@@ -16,4 +16,4 @@ await renderer.close();
 
 ## Planned
 
-Render designs without an open studio tab: canvas thumbnails, gallery and README images, visual regression checks in CI, server-side exports and batch rendering for ads (batch fill, auto-resize), with the same base CSS and embedded Google Fonts the studio uses (`packages/editor-engine/src/io/files.ts`), so output matches the studio's own export pixel for pixel. See [docs/ROADMAP.md](../../docs/ROADMAP.md) and [CONTRIBUTING.md](../../CONTRIBUTING.md).
+Render designs without an open Vermilion tab: canvas thumbnails, gallery and README images, visual regression checks in CI, server-side exports and batch rendering for ads (batch fill, auto-resize), with the same base CSS and embedded Google Fonts Vermilion uses (`packages/editor-engine/src/io/files.ts`), so output matches the studio's own export pixel for pixel. See [docs/ROADMAP.md](../../docs/ROADMAP.md) and [CONTRIBUTING.md](../../CONTRIBUTING.md).
