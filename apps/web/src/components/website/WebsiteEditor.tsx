@@ -30,6 +30,7 @@ import { useServerStatus } from "../workspace/useServerStatus";
 import { AgentActivityStrip, AgentRunChip, ChangedFilesChip } from "./AgentActivityStrip";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
 import { CompileBar, CompileErrorOverlay, DevServerPill, LogDrawer, StageMessage } from "./DevServerViews";
+import { LibraryPanel } from "./LibraryPanel";
 import { type CompileState, type FileEntry, isConfigFile, type LiveEvent, type SitePage } from "./live";
 import { AddMediaButton, MediaDropZone, MediaUploadList, useMediaUploads } from "./MediaUploads";
 import { mediaPrompt } from "./media";
@@ -269,6 +270,7 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 	/** The file tree shows only public/images and public/videos. */
 	const [mediaOnly, setMediaOnly] = useState(false);
 	const [logOpen, setLogOpen] = useState(false);
+	const [libraryOpen, setLibraryOpen] = useState(false);
 	const closeLog = useCallback(() => setLogOpen(false), []);
 	const [compile, setCompile] = useState<CompileState>(IDLE_COMPILE);
 	/** Files the agent changed lately, for the preview's chip (newest last). */
@@ -535,6 +537,9 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 						<span className="site-view-switch" title="Preview (Alt+1) · Code (Alt+2) · Screens (Alt+3)">
 							<Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={setView} />
 						</span>
+						<button type="button" className="btn small" aria-pressed={libraryOpen} onClick={() => setLibraryOpen((v) => !v)}>
+							Library
+						</button>
 						<AnimatePresence initial={false}>
 							{preview && (
 								<motion.div
@@ -685,6 +690,17 @@ function WebsiteWorkspace({ project, promptState }: { project: Project; promptSt
 							/>
 						</section>
 						<AnimatePresence>
+							{libraryOpen && (
+								<LibraryPanel
+									key="library"
+									onClose={() => setLibraryOpen(false)}
+									onAdd={(skill) => {
+										setLibraryOpen(false);
+										studio?.agent.open();
+										fillComposer(skill.prompt);
+									}}
+								/>
+							)}
 							{logOpen && <LogDrawer key="log" server={dev.server} onClose={closeLog} onRestart={dev.restart} />}
 						</AnimatePresence>
 						<MediaDropZone target={viewsRef} enabled={!screens} onFiles={media.add} />

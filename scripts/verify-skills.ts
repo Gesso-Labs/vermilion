@@ -302,6 +302,10 @@ async function record(dir: string): Promise<boolean> {
 		} finally {
 			await browser.close();
 		}
+		// What the Library panel can show: every clip and still now in public/library.
+		const files = await readdir(CLIPS);
+		const ids = (ext: string) => files.filter((f) => f.endsWith(ext)).map((f) => f.slice(0, -ext.length));
+		await writeFile(path.join(CLIPS, "media.json"), `${JSON.stringify({ clips: ids(".mp4"), stills: ids(".jpg") }, null, "\t")}\n`);
 	} finally {
 		// next start runs under bun x: stop the whole tree.
 		if (process.platform === "win32") await run(["taskkill", "/T", "/F", "/PID", String(server.pid)], dir);

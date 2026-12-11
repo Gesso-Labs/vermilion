@@ -114,9 +114,7 @@ export function LibraryPanel({ onClose, onAdd }: LibraryPanelProps) {
 								<div className="site-library-card-body">
 									<h3 className="site-library-card-title">{skill.title}</h3>
 									<p className="site-library-card-summary">{skill.summary}</p>
-									<p className="site-library-card-meta">
-										{skill.files.length ? [...skill.packages].join(", ") || "No packages" : "Guide"}
-									</p>
+									<p className="site-library-card-meta">{skill.files.length ? [...skill.packages].join(", ") || "No packages" : "Guide"}</p>
 								</div>
 								<button type="button" className="btn small site-library-add" onClick={() => onAdd(skill)}>
 									Add to site
@@ -162,11 +160,11 @@ function SkillPreview({ skill, clip, still }: { skill: LibrarySkill; clip: boole
 				loop
 				playsInline
 				preload="none"
-				aria-hidden="true"
 			/>
 		);
 	}
 	if (poster) {
+		// biome-ignore lint/performance/noImgElement: a small static preview still; Next.js image optimisation adds nothing
 		return <img className="site-library-media" src={poster} alt="" loading="lazy" decoding="async" />;
 	}
 	return (

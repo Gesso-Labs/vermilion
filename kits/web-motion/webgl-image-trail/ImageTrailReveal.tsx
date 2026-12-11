@@ -175,7 +175,7 @@ export function ImageTrailReveal({ top, reveal, radius = 0.12, decay = 0.965, cl
 			};
 			const start = performance.now();
 			let read = 0;
-			function render() {
+			const render = (): void => {
 				if (!visible || disposed) {
 					frame = 0;
 					return;
@@ -220,7 +220,7 @@ export function ImageTrailReveal({ top, reveal, radius = 0.12, decay = 0.965, cl
 				gl.uniform1f(gl.getUniformLocation(compositeProgram, "time"), (performance.now() - start) / 1000);
 				draw(compositeProgram);
 				frame = requestAnimationFrame(render);
-			}
+			};
 			c.dataset.ready = "true";
 			frame = requestAnimationFrame(render);
 			cleanup.push(() => {

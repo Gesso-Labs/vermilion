@@ -10,7 +10,14 @@ import type {
 } from "@design-studio/agent-core";
 import { libraryContext } from "@design-studio/design-tools";
 import type { OpenProject } from "@design-studio/design-tools/server";
-import { type ClientMessage, PROTOCOL_VERSION, type ProjectEvent, type ServerMessage, StateMessage } from "@design-studio/protocol";
+import {
+	type ClientMessage,
+	PROTOCOL_VERSION,
+	type ProjectEvent,
+	type ServerMessage,
+	StateMessage,
+	type TranscriptItem,
+} from "@design-studio/protocol";
 import type { Project } from "@design-studio/workspace";
 import { createHub, NO_AGENT, type ProjectRef } from "../src/lib/hub.ts";
 import type { UserConfig, UserConfigStore } from "../src/lib/user-config.ts";
@@ -39,8 +46,10 @@ class FakeSession implements AgentSession {
 			busy: this.busy,
 		};
 	}
-	transcript() {
-		return [{ kind: "user" as const, text: `hello ${this.providerId}` }];
+	/** What transcript() returns; a greeting by default. */
+	transcriptItems: TranscriptItem[] | null = null;
+	transcript(): TranscriptItem[] {
+		return this.transcriptItems ?? [{ kind: "user", text: `hello ${this.providerId}` }];
 	}
 	subscribe(listener: (event: AgentEvent) => void) {
 		this.listeners.add(listener);
@@ -55,7 +64,10 @@ class FakeSession implements AgentSession {
 	async abort() {
 		this.aborted++;
 	}
-	async newChat() {}
+	newChats = 0;
+	async newChat() {
+		this.newChats++;
+	}
 	async setModel() {}
 	async setThinking() {}
 	async dispose() {
@@ -308,8 +320,8 @@ describe("startup", () => {
 			thinking: "",
 			thinkingLevels: [],
 			imageGen: false,
+			useLibrary: true,
 			busy: false,
-			transcript: [],
 		});
 	});
 
@@ -325,8 +337,9 @@ describe("startup", () => {
 describe("set_agent", () => {
 	test("replaces the session, saves the choice and redraws the chat from the new session", async () => {
 		const [a, b] = [fakeProvider("a", () => available()), fakeProvider("b", () => available("b 3.1"))];
-		const { hub, store, lastState } = await setup([a, b]);
+		const { hub, store, lastState, messagesTo } = await setup([a, b]);
 		const old = a.sessions[0];
+		await hub.handleMessage({ type: "set_project", project: null }, "tab");
 		await hub.handleMessage({ type: "set_agent", id: "b" }, "tab");
 		expect(old?.aborted).toBeGreaterThan(0);
 		expect(old?.disposed).toBe(true);
@@ -335,7 +348,8 @@ describe("set_agent", () => {
 		const state = lastState();
 		expect(state.agent).toEqual({ id: "b", name: "Agent b" });
 		expect(state.harness).toBe("b 1.0");
-		expect(state.transcript).toEqual([{ kind: "user", text: "hello b" }]);
+		// Each tab redraws its chat from the new agent's session.
+		expect(messagesTo("tab").findLast((m) => m.type === "state")).toMatchObject({ transcript: [{ kind: "user", text: "hello b" }] });
 	});
 
 	test("keeps the running session when it's chosen again, and remembers the choice", async () => {
@@ -350,15 +364,17 @@ describe("set_agent", () => {
 
 	test("ignores events from the replaced session and forwards the new one's", async () => {
 		const [a, b] = [fakeProvider("a", () => available()), fakeProvider("b", () => available())];
-		const { hub, sent } = await setup([a, b]);
+		const { hub, messagesTo } = await setup([a, b]);
 		const old = a.sessions[0];
+		await hub.handleMessage({ type: "set_project", project: null }, "tab");
 		await hub.handleMessage({ type: "set_agent", id: "b" }, "tab");
-		sent.length = 0;
+		const before = messagesTo("tab").length;
 		old?.emit({ type: "text_delta", delta: "late" });
 		b.sessions[0]?.emit({ type: "text_delta", delta: "fresh" });
 		b.sessions[0]?.emit({ type: "state_changed" });
-		expect(sent.map((m) => m.type)).toEqual(["text_delta", "state"]);
-		expect(sent[0]).toEqual({ type: "text_delta", delta: "fresh" });
+		const after = messagesTo("tab").slice(before);
+		expect(after.map((m) => m.type)).toEqual(["text_delta", "state"]);
+		expect(after[0]).toEqual({ type: "text_delta", delta: "fresh" });
 	});
 
 	test("rejects unknown and unavailable agents and changes nothing", async () => {
@@ -454,7 +470,7 @@ describe("set_api_key", () => {
 		expect(b.sessions).toHaveLength(2);
 		expect(b.sessions[1]?.options.context).toEqual({ apiKeys: { anthropic: "sk-two" } });
 		expect(hub.running()?.session).toBe(b.sessions[1] as AgentSession);
-		expect(lastState().transcript).toBeDefined();
+		expect(lastState().agent?.id).toBe("b");
 	});
 
 	test("doesn't restart for the same key, another agent or a key from the environment", async () => {
@@ -511,7 +527,7 @@ describe("refresh_agents", () => {
 
 describe("without an agent", () => {
 	test("asks the user to choose one for prompts, new chats, models and thinking", async () => {
-		const { hub, active } = await setup([fakeProvider("a", () => unavailable())]);
+		const { hub } = await setup([fakeProvider("a", () => unavailable())]);
 		const messages: ClientMessage[] = [
 			{ type: "prompt", text: "Hi", images: [] },
 			{ type: "new_chat" },
@@ -522,15 +538,143 @@ describe("without an agent", () => {
 			await expect(hub.handleMessage(msg, "tab")).rejects.toThrow(NO_AGENT);
 		}
 		await hub.handleMessage({ type: "abort" }, "tab");
-		expect(active).toEqual([]);
 	});
 
 	test("forwards prompts with the studio context once an agent runs", async () => {
 		const a = fakeProvider("a", () => available());
-		const { hub, active } = await setup([a]);
+		const { hub } = await setup([a]);
 		await hub.handleMessage({ type: "prompt", text: "Hi", images: [], context: "Artboard 1" }, "tab-2");
-		expect(active).toEqual(["tab-2"]);
 		expect(a.sessions[0]?.prompts[0]).toContain("<studio_context>\nArtboard 1\n</studio_context>");
+	});
+});
+
+/** The session of a project's conversation (its chat folder is the project's folder in these tests). */
+const sessionIn = (provider: FakeProvider, dir: string | undefined) => {
+	const session = provider.sessions.find((s) => s.options.chatDir === dir && !s.disposed);
+	if (!session) throw new Error(`No session for ${dir ?? "tabs without a project"}`);
+	return session;
+};
+
+describe("one conversation per project", () => {
+	const site: ProjectRef = { workspaceId: "ws", projectId: "site", type: "website" };
+	const poster: ProjectRef = { workspaceId: "ws", projectId: "poster", type: "canvas" };
+	const setProject = (project: ProjectRef | null): ClientMessage => ({ type: "set_project", project });
+	const prompt: ClientMessage = { type: "prompt", text: "Hi", images: [] };
+	const typesTo = (messages: ServerMessage[]) => messages.map((m) => m.type);
+
+	async function twoProjects() {
+		const a = fakeProvider("a", () => available());
+		const env = await setup([a]);
+		await env.hub.handleMessage(setProject(site), "site-1");
+		await env.hub.handleMessage(setProject(poster), "poster-1");
+		await env.hub.handleMessage(setProject(site), "site-2");
+		return { a, ...env, siteSession: sessionIn(a, "/ws/ws/site"), posterSession: sessionIn(a, "/ws/ws/poster") };
+	}
+
+	test("each project gets its own session, kept in its folder, and each tab its project's chat", async () => {
+		const { a, hub, messagesTo, siteSession, posterSession } = await twoProjects();
+		// The session for tabs without a project, then one per project; two tabs on one project share it.
+		expect(a.sessions.map((s) => s.options.chatDir)).toEqual([undefined, "/ws/ws/site", "/ws/ws/poster"]);
+		const state = messagesTo("site-1").findLast((m) => m.type === "state");
+		expect(state).toMatchObject({ project: { workspaceId: "ws", projectId: "site" }, transcript: [{ kind: "user", text: "hello a" }] });
+
+		await hub.handleMessage(prompt, "poster-1");
+		expect(posterSession.prompts[0]).toContain("Open project: a canvas project.");
+		expect(siteSession.prompts).toEqual([]);
+		// A project's design tools run in a tab that has it open.
+		expect(hub.tabFor({ workspaceId: "ws", projectId: "poster" })).toBe("poster-1");
+		expect(hub.tabFor({ workspaceId: "ws", projectId: "site" })).toBe("site-2");
+	});
+
+	test("a run's events reach only its project's tabs; the others learn where the agent works", async () => {
+		const { hub, messagesTo, siteSession, posterSession } = await twoProjects();
+		const before = messagesTo("poster-1").length;
+		siteSession.busy = true;
+		siteSession.emit({ type: "run_start" });
+		siteSession.emit({ type: "tool_start", id: "t1", name: "code_write_file", args: { path: "app/page.tsx" } });
+		for (const tab of ["site-1", "site-2"]) expect(typesTo(messagesTo(tab))).toContain("tool_start");
+		const posterMessages = messagesTo("poster-1").slice(before);
+		expect(typesTo(posterMessages)).toEqual(["state"]);
+		expect(posterMessages[0]).toMatchObject({ busy: false, elsewhere: [{ workspaceId: "ws", projectId: "site", name: "site" }] });
+		expect(hub.busyProjects()).toEqual([{ workspaceId: "ws", projectId: "site" }]);
+		expect(hub.agentBusyOn({ workspaceId: "ws", projectId: "poster" })).toBe(false);
+
+		// Runs in two projects go on side by side.
+		posterSession.busy = true;
+		posterSession.emit({ type: "run_start" });
+		expect(hub.busyProjects()).toHaveLength(2);
+	});
+
+	test("a prompt shows in the project's other tabs at once, not in other projects", async () => {
+		const { hub, messagesTo } = await twoProjects();
+		const images = [{ data: "iVBORw0KGgo=", mimeType: "image/png" }];
+		await hub.handleMessage({ ...prompt, text: "Make it warmer", images, context: "Route: /" }, "site-1");
+		expect(messagesTo("site-2").findLast((m) => m.type === "user_message")).toEqual({
+			type: "user_message",
+			text: "Make it warmer",
+			images,
+		});
+		expect(typesTo(messagesTo("site-1"))).not.toContain("user_message");
+		expect(typesTo(messagesTo("poster-1"))).not.toContain("user_message");
+	});
+
+	test("new_chat starts over in the tab's project only", async () => {
+		const { hub, messagesTo, siteSession, posterSession } = await twoProjects();
+		const posterBefore = messagesTo("poster-1").length;
+		await hub.handleMessage({ type: "new_chat" }, "site-2");
+		expect([siteSession.newChats, posterSession.newChats]).toEqual([1, 0]);
+		for (const tab of ["site-1", "site-2"]) expect(messagesTo(tab).at(-1)).toMatchObject({ type: "state", transcript: expect.any(Array) });
+		expect(messagesTo("poster-1")).toHaveLength(posterBefore);
+	});
+
+	test("a tab that opens mid-run gets the run: its start, the streaming item and the calls being written", async () => {
+		let now = 1000;
+		const spy = Date.now;
+		Date.now = () => now;
+		try {
+			const { hub, messagesTo, siteSession } = await twoProjects();
+			siteSession.busy = true;
+			siteSession.emit({ type: "run_start" });
+			now = 4000;
+			siteSession.emit({ type: "tool_start", id: "t1", name: "code_read_file", args: { path: "app/page.tsx" } });
+			now = 5000;
+			siteSession.emit({ type: "tool_end", id: "t1", name: "code_read_file", isError: false, text: "", images: [] });
+			now = 6000;
+			siteSession.emit({ type: "thinking_delta", delta: "The hero needs" });
+			now = 7000;
+			siteSession.emit({ type: "tool_draft", id: "t2", name: "code_write_file", args: { path: "components/Hero.tsx" }, lines: 12 });
+			siteSession.transcriptItems = [{ kind: "tool", id: "t1", name: "code_read_file", status: "done" }];
+			await hub.handleMessage(setProject(site), "late");
+			const state = StateMessage.parse(messagesTo("late").findLast((m) => m.type === "state"));
+			expect(state.run).toEqual({
+				startedAt: 1000,
+				quietSince: 5000,
+				live: null,
+				drafts: [{ id: "t2", name: "code_write_file", args: { path: "components/Hero.tsx" }, lines: 12, startedAt: 7000 }],
+			});
+			expect(state.transcript).toEqual([
+				{ kind: "tool", id: "t1", name: "code_read_file", status: "done", startedAt: 4000, endedAt: 5000 },
+			]);
+		} finally {
+			Date.now = spy;
+		}
+	});
+
+	test("a project's conversation closes when its last tab leaves, but not during a run", async () => {
+		const { hub, siteSession, posterSession } = await twoProjects();
+		const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+		hub.clientClosed("poster-1");
+		await settled();
+		expect(posterSession.disposed).toBe(true);
+		siteSession.busy = true;
+		siteSession.emit({ type: "run_start" });
+		hub.clientClosed("site-1");
+		hub.clientClosed("site-2");
+		expect(siteSession.disposed).toBe(false);
+		siteSession.busy = false;
+		siteSession.emit({ type: "run_end", cost: 0, tokens: 0 });
+		await settled();
+		expect(siteSession.disposed).toBe(true);
 	});
 });
 
@@ -539,32 +683,15 @@ describe("set_project", () => {
 	const poster: ProjectRef = { workspaceId: "ws", projectId: "poster", type: "canvas" };
 	const setProject = (project: ProjectRef | null): ClientMessage => ({ type: "set_project", project });
 	const prompt: ClientMessage = { type: "prompt", text: "Hi", images: [] };
-
-	test("the tools work on the project of the tab that sent the latest prompt", async () => {
-		const a = fakeProvider("a", () => available());
-		const { hub, opened } = await setup([a]);
-		expect(await hub.activeProject()).toBeNull();
-		await hub.handleMessage(setProject(site), "tab-1");
-		await hub.handleMessage(setProject(poster), "tab-2");
-		expect(opened.map((o) => o.dir)).toEqual(["/ws/ws/site", "/ws/ws/poster"]);
-		// Before any prompt: the first tab that announced a project.
-		expect((await hub.activeProject())?.project.id).toBe("site");
-		await hub.handleMessage(prompt, "tab-2");
-		expect(await hub.activeProject()).toEqual({ project: projectManifest(poster), dir: "/ws/ws/poster" });
-		expect(a.sessions[0]?.prompts[0]).toContain("<studio_context>\nOpen project: a canvas project.\n</studio_context>");
-		// The active tab opens another project.
-		await hub.handleMessage(setProject(site), "tab-2");
-		expect((await hub.activeProject())?.dir).toBe("/ws/ws/site");
-		await hub.handleMessage(setProject(null), "tab-2");
-		expect(await hub.activeProject()).toBeNull();
-	});
+	/** Every prompt any session got, in order. */
+	const promptsOf = (provider: FakeProvider) => provider.sessions.flatMap((s) => s.prompts);
 
 	test("adds the project type before the studio's own context", async () => {
 		const a = fakeProvider("a", () => available());
 		const { hub } = await setup([a]);
 		await hub.handleMessage(setProject(site), "tab");
 		await hub.handleMessage({ ...prompt, context: "Route: /pricing" }, "tab");
-		expect(a.sessions[0]?.prompts[0]).toContain(
+		expect(promptsOf(a)[0]).toContain(
 			`<studio_context>\nOpen project: a website project.\n${libraryContext(true)}\nRoute: /pricing\n</studio_context>`,
 		);
 	});
@@ -607,7 +734,7 @@ describe("set_project", () => {
 		await hub.handleMessage(setProject(site), "tab");
 		await hub.handleMessage({ ...prompt, images, context: "Route: /" }, "tab");
 		expect(attachments).toEqual([{ dir: "/ws/ws/site", count: 2 }]);
-		expect(a.sessions[0]?.prompts[0]).toContain(
+		expect(promptsOf(a)[0]).toContain(
 			`Open project: a website project.\n${libraryContext(true)}\nAttached images saved in the project: .vermilion/attachments/1.png, .vermilion/attachments/2.png (place them with code_add_media).\nRoute: /`,
 		);
 
@@ -617,23 +744,26 @@ describe("set_project", () => {
 		await hub.handleMessage(setProject({ workspaceId: "ws", projectId: "broken", type: "app" }), "tab");
 		await hub.handleMessage({ ...prompt, images }, "tab");
 		expect(attachments).toHaveLength(1);
-		expect(a.sessions[0]?.prompts.slice(1).some((p) => p.includes("Attached images"))).toBe(false);
-		expect(a.sessions[0]?.prompts).toHaveLength(3);
+		expect(
+			promptsOf(a)
+				.slice(1)
+				.some((p) => p.includes("Attached images")),
+		).toBe(false);
+		expect(promptsOf(a)).toHaveLength(3);
 		expect(logs).toContain("Couldn't save the attached images: disk full");
 	});
 
-	test("when the active tab closes, the tab that announced a project last takes over", async () => {
+	test("a project's design tools move to its most recently active tab when one closes", async () => {
 		const { hub } = await setup([fakeProvider("a", () => available())]);
 		await hub.handleMessage(setProject(site), "tab-1");
-		await hub.handleMessage(setProject(poster), "tab-2");
 		await hub.handleMessage(setProject(site), "tab-3");
 		await hub.handleMessage(prompt, "tab-1");
+		const ids = { workspaceId: "ws", projectId: "site" };
+		expect(hub.tabFor(ids)).toBe("tab-1");
 		hub.clientClosed("tab-1");
-		expect((await hub.activeProject())?.project.id).toBe("site");
+		expect(hub.tabFor(ids)).toBe("tab-3");
 		hub.clientClosed("tab-3");
-		expect((await hub.activeProject())?.project.id).toBe("poster");
-		hub.clientClosed("tab-2");
-		expect(await hub.activeProject()).toBeNull();
+		expect(hub.tabFor(ids)).toBeNull();
 	});
 
 	test("a project that can't be found is reported to the tab", async () => {
@@ -680,7 +810,7 @@ describe("tabs for outside agents", () => {
 		await hub.handleMessage(setProject(site), "tab-2");
 		await hub.handleMessage({ type: "prompt", text: "Hi", images: [] }, "tab-1");
 		expect(hub.agentBusyOn(ids)).toBe(false);
-		const session = a.sessions[0];
+		const session = sessionIn(a, "/ws/ws/poster");
 		if (!session) throw new Error("no session");
 		session.busy = true;
 		expect(hub.agentBusyOn(ids)).toBe(true);

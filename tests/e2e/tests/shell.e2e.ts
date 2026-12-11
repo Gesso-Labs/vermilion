@@ -113,10 +113,14 @@ test("a run shows everywhere: the top-bar chip, the tab title and Building… on
 
 	// Home, in another tab: the card says the project is being built.
 	const home = await context.newPage();
+	await prepare(home, serverUrl, true);
 	await home.route(`${serverUrl}/api/status`, async (route) => {
 		const response = await route.fetch();
 		const status = await response.json();
-		await route.fulfill({ response, json: { ...status, busy: true, busyProjects: [{ workspaceId: project.workspaceId, projectId: project.id }] } });
+		await route.fulfill({
+			response,
+			json: { ...status, busy: true, busyProjects: [{ workspaceId: project.workspaceId, projectId: project.id }] },
+		});
 	});
 	await home.goto("/projects");
 	const card = home.locator(`[data-testid="project-card"][data-project="${project.id}"]`);
@@ -159,7 +163,11 @@ test("the preview resizes on a viewport switch and reloads once for a burst of c
 	const ref = { workspaceId: project.workspaceId, projectId: project.id };
 	for (const path of ["next.config.ts", "package.json", "tsconfig.json"]) {
 		socket().send(
-			JSON.stringify({ type: "project_event", project: ref, event: { kind: "files", added: [], changed: [path], removed: [], by: "agent" } }),
+			JSON.stringify({
+				type: "project_event",
+				project: ref,
+				event: { kind: "files", added: [], changed: [path], removed: [], by: "agent" },
+			}),
 		);
 		await page.waitForTimeout(200);
 	}
