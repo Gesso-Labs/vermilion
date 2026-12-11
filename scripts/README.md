@@ -2,8 +2,8 @@
 
 Maintenance scripts for the repository. Run them from the repository root with Bun.
 
-| Script           | Root command          | What it does                                                                                                                                           |
-| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Script           | Root command          | What it does                                                                                                                                              |
+| ---------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `screenshots.ts` | `bun run screenshots` | Regenerates `docs/screenshots/<name>.png` from `examples/designs/<name>.studio.json` by opening each design in a running Vermilion and exporting a 1× PNG |
 
 ## screenshots.ts
