@@ -223,45 +223,6 @@ Other scripts (from the repository root):
 
 The local server keeps your workspaces in `~/Vermilion` (`VERMILION_HOME` overrides it; each workspace is a folder, each project a subfolder). It accepts `--agent <omp|claude>` (or `STUDIO_AGENT`), `--model <pattern>`, `--thinking <level>` and `--no-image-gen` (run it alone with `bun --filter @design-studio/server dev`). Environment variables are listed in [`.env.example`](.env.example).
 
-## Project structure
-
-```
-apps/
-├─ web/                    Next.js app (React shell, global styles)      
-├─ server/                 Local server: projects on disk (HTTP API) and the agent bridge (WebSocket)
-└─ docs/                   (planned) Documentation site
-packages/
-├─ editor-engine/          Editor engine (strict TypeScript)
-│  ├─ engine/              Document model, geometry, styles, HTML serializer, history, autosave
-│  ├─ editor/              Canvas interactions, panels, code editor, commands and shortcuts
-│  ├─ io/                  Images, project files, exports
-│  └─ agent/               Agent chat panel and the design tools it runs in the browser
-├─ protocol/               Versioned, validated app ↔ server messages
-├─ document/               Project file format (*.studio.json), versioning and migrations
-├─ workspace/              Workspaces and projects on disk: HTTP API contract and the server's folder store
-├─ design-tools/           Design tools + system prompt shared by every agent
-├─ agent-core/             Agent adapter interface
-├─ agent-omp/              omp adapter
-├─ agent-claude/           Claude Agent adapter (Claude Agent SDK, your own API key)
-├─ config/                 Shared tsconfig presets
-├─ mcp-server/             Stdio bridge to the local server's MCP endpoint (Claude Code, Cursor, Codex)
-├─ deploy/                 Publishing to Vercel (REST API): what is uploaded, the build, the per-project site record
-├─ code-projects/          (planned) Real Next.js/React/Tailwind projects for websites and apps
-├─ renderer/               (planned) Headless rendering: thumbnails, CI, exports
-├─ exporters/              (planned) PDF, print (bleed, CMYK), React components
-├─ importers/              (planned) Figma, SVG, images
-└─ ui/                     (planned) Shared React components for the app shell   
-kits/                      (planned) Starter templates and agent know-how per design area
-examples/designs/          Editable showcase designs made by the agent
-tests/e2e/                 Browser tests (Playwright)
-scripts/                   Maintenance scripts (showcase screenshots)
-docs/                      Roadmap, architecture and screenshots
-```
-
-Folders marked _planned_ contain only a README describing the intended design; see the [roadmap](docs/ROADMAP.md).
-
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
-
 ## How the agent works
 
 1. Vermilion's web app connects to the local server over a WebSocket.
